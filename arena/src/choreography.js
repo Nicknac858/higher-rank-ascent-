@@ -249,6 +249,7 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
   m.uObjToView.value.setFromMatrix4(_m4.makeRotationFromQuaternion(_q));
   m.uViewToWorld.value.setFromMatrix4(_m4.makeRotationFromQuaternion(camera.quaternion));
   m.uPaneView.value.copy(_p);
+  m.uSlide.value = sp.x[0];
   m.uScale.value = sizeK;
   m.uOpacity.value = motion ? 1 : still;
   m.uReveal.value = motion ? s.reveal : 1;

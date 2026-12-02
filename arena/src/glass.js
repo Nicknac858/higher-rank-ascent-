@@ -18,6 +18,32 @@ import { Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
 import { FOG } from './glsl.js';
 import { fogUniforms } from './materials.js';
 
+// What the glass reflects (shared by the glass and the screen-content shaders; needs uniform uAccent).
+const ARENA_ENV = /* glsl */ `
+// What the glass reflects: the arena's light columns, the ring of light at truss height, a soft roof
+// and the accent glow of the stage below. No arc tangent here: on the owner's Intel GPU (ANGLE/D3D) its
+// branch cut produced NaN along a line across the pane. The 7 columns come from (cos az, sin az) raised
+// to the 7th power as a unit complex number, and the narrow peak from repeated squaring. Squares are
+// written out: a negative base raised to a power is NaN on D3D, and bloom spreads NaN over the frame.
+vec3 arenaEnv(vec3 r){
+  float up = r.y;
+  vec2 e = r.zx / max(length(r.zx), 1e-4);
+  vec2 z2 = vec2(e.x * e.x - e.y * e.y, 2.0 * e.x * e.y);
+  vec2 z4 = vec2(z2.x * z2.x - z2.y * z2.y, 2.0 * z2.x * z2.y);
+  vec2 z6 = vec2(z4.x * z2.x - z4.y * z2.y, z4.x * z2.y + z4.y * z2.x);
+  vec2 z7 = vec2(z6.x * e.x - z6.y * e.y, z6.x * e.y + z6.y * e.x);
+  float b = max(0.5 + 0.5 * (z7.x * 0.825336 - z7.y * 0.564642), 0.0);
+  float b2 = b * b; float b4 = b2 * b2; float b8 = b4 * b4; float b16 = b8 * b8;
+  float cols = b16 * b16 * b8 * smoothstep(-0.05, 0.3, up) * (1.0 - smoothstep(0.6, 0.95, up));
+  float re = (up - 0.38) * 8.0;
+  float ring = exp(-re * re);
+  float roof = smoothstep(0.55, 1.0, up);
+  vec3 c = vec3(0.50, 0.70, 1.0) * (cols * 1.6 + ring * 0.55 + roof * 0.35);
+  c += uAccent * 0.16 * smoothstep(0.0, -0.5, up);
+  return c;
+}
+`;
+
 export class GlassPass extends Pass {
   // `backdrop: false` skips the frosted blur (the screen-content pass uses this class for its
   // supersampled overlay); `ssTarget` lets two passes share one supersample buffer.
@@ -246,6 +272,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
       uEdge: { value: 1 },
       uSheen: { value: 0.06 },
       uFaceDim: { value: 0.42 },
+      uSlide: { value: 0 },
       uKill: { value: new THREE.Vector4(0, 0, 0, 0) },
       ...fogUniforms,
     },
@@ -272,28 +299,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
       varying float vDist;
       ${FOG}
 
-      // What the glass reflects: the arena's light columns, the ring of light at truss height, a soft roof
-      // and the accent glow of the stage below. No arc tangent here: on the owner's Intel GPU (ANGLE/D3D) its
-      // branch cut produced NaN along a line across the pane. The 7 columns come from (cos az, sin az) raised
-      // to the 7th power as a unit complex number, and the narrow peak from repeated squaring. Squares are
-      // written out: a negative base raised to a power is NaN on D3D, and bloom spreads NaN over the frame.
-      vec3 arenaEnv(vec3 r){
-        float up = r.y;
-        vec2 e = r.zx / max(length(r.zx), 1e-4);
-        vec2 z2 = vec2(e.x * e.x - e.y * e.y, 2.0 * e.x * e.y);
-        vec2 z4 = vec2(z2.x * z2.x - z2.y * z2.y, 2.0 * z2.x * z2.y);
-        vec2 z6 = vec2(z4.x * z2.x - z4.y * z2.y, z4.x * z2.y + z4.y * z2.x);
-        vec2 z7 = vec2(z6.x * e.x - z6.y * e.y, z6.x * e.y + z6.y * e.x);
-        float b = max(0.5 + 0.5 * (z7.x * 0.825336 - z7.y * 0.564642), 0.0);
-        float b2 = b * b; float b4 = b2 * b2; float b8 = b4 * b4; float b16 = b8 * b8;
-        float cols = b16 * b16 * b8 * smoothstep(-0.05, 0.3, up) * (1.0 - smoothstep(0.6, 0.95, up));
-        float re = (up - 0.38) * 8.0;
-        float ring = exp(-re * re);
-        float roof = smoothstep(0.55, 1.0, up);
-        vec3 c = vec3(0.50, 0.70, 1.0) * (cols * 1.6 + ring * 0.55 + roof * 0.35);
-        c += uAccent * 0.16 * smoothstep(0.0, -0.5, up);
-        return c;
-      }
+      ${ARENA_ENV}
 
       void main(){
         vec3 p = vObj;
@@ -381,9 +387,12 @@ export function screenContentMaterial(pane, { depth }) {
     blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: {
       map: u.map, uSize: u.uSize, uR: u.uR, uCorner: u.uCorner, uReveal: u.uReveal, uFocus: u.uFocus,
-      uOpacity: u.uOpacity, uObjToView: u.uObjToView, uKill: u.uKill,
+      uOpacity: u.uOpacity, uObjToView: u.uObjToView, uViewToWorld: u.uViewToWorld, uPaneView: u.uPaneView,
+      uScale: u.uScale, uAccent: u.uAccent, uSlide: u.uSlide, uKill: u.uKill,
       uDepth: { value: depth },
       uVivid: { value: 1.35 },
+      uGloss: { value: 1 },
+      uGlintRest: { value: new THREE.Vector2(-0.27, 0.27) }, // the pane's pose when centred (desktop)
     },
     vertexShader: /* glsl */ `
       uniform float uDepth;
@@ -396,10 +405,13 @@ export function screenContentMaterial(pane, { depth }) {
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
       uniform vec2 uSize;
-      uniform float uR, uCorner, uReveal, uFocus, uOpacity, uVivid;
-      uniform mat3 uObjToView;
+      uniform float uR, uCorner, uReveal, uFocus, uOpacity, uVivid, uGloss, uScale, uSlide, uDepth;
+      uniform vec2 uGlintRest;
+      uniform mat3 uObjToView, uViewToWorld;
+      uniform vec3 uPaneView, uAccent;
       uniform vec4 uKill;
       varying vec2 vP;
+      ${ARENA_ENV}
       void main(){
         // the flat face of the slab (same rounded rect the glass shader uses), anti-aliased
         vec2 hb = uSize * 0.5 - vec2(uR);
@@ -423,11 +435,37 @@ export function screenContentMaterial(pane, { depth }) {
         float a = clamp(c.a * (1.0 + 0.9 * (uVivid - 1.0)), 0.0, 1.0);
         vec3 rgb = st * a * (0.95 + 0.05 * uFocus) * k;
         c.a = a;
-        // faint glass sheen over the picture, sliding as the pane turns
-        if (uKill.y < 0.5) {
+        // Glass finish over the picture (light only, so it never hides the content): the arena's light
+        // columns reflected in the face, a crisp gloss streak with a broad soft sheen around it, and a soft
+        // highlight across the top as if lit from above. Turning, leaning (scroll speed) and gliding across
+        // the frame all move the reflections and the streak, so the glass glints as you scroll.
+        float g = face * uOpacity * uGloss;
+        if (g > 0.0) {
           vec3 n = normalize(uObjToView * vec3(0.0, 0.0, 1.0));
-          float se = (cuv.x + (1.0 - cuv.y) * 0.35 - (0.55 + n.x * 1.7)) * 3.2;
-          rgb += vec3(0.62, 0.78, 1.0) * exp(-se * se) * 0.035 * k;
+          vec3 pv = uObjToView * (vec3(vP, uDepth) * uScale) + uPaneView;
+          vec3 V = normalize(-pv);
+          float f1 = 1.0 - clamp(dot(n, V), 0.0, 1.0);
+          float f2 = f1 * f1;
+          float fres = f2 * f2;
+          vec3 gl = vec3(0.0);
+          // the arena's lights in the glass: faint face-on, bright as the pane turns
+          if (uKill.x < 0.5) gl += arenaEnv(uViewToWorld * reflect(-V, n)) * mix(0.025, 0.6, fres);
+          if (uKill.y < 0.5) {
+            // gloss streak: rests across the left third while the pane is centred; comes in from the right
+            // as a pane arrives, slides off left as it leaves, and wiggles with the scroll-speed lean
+            float along = cuv.x + (1.0 - cuv.y) * 0.42;
+            float pos = 0.5 + 0.6 * (n.x - uGlintRest.x) + 0.45 * (uSlide - uGlintRest.y);
+            float sw = (along - pos) * 2.6;
+            float s1 = (along - pos) * 15.0;
+            float s2 = (along - pos - 0.075) * 30.0;
+            gl += vec3(0.72, 0.84, 1.0) * (exp(-sw * sw) * 0.014 + exp(-s1 * s1) * 0.13 + exp(-s2 * s2) * 0.065);
+            // overhead light: a crisp-edged gloss across the top of the glass, brightest at the very top
+            float edgeY = 0.80 - 0.10 * cuv.x + 0.02 * sin(cuv.x * 3.1);
+            float dy = cuv.y - edgeY;
+            float top = smoothstep(-max(fwidth(dy), 1e-5), max(fwidth(dy), 1e-5), dy);
+            gl += vec3(0.78, 0.88, 1.0) * top * (0.02 + 0.034 * smoothstep(0.0, 0.22, dy));
+          }
+          rgb += gl * g;
         }
         gl_FragColor = vec4(max(rgb, vec3(0.0)), c.a * k);
       }

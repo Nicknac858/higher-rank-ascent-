@@ -331,11 +331,14 @@ async function boot() {
     contentScene.add(content);
     return { mesh, mat, content, W: SW, H: SH, spring: null };
   });
-  const syncContent = () => screens.forEach((s) => {
+  // centred pose of a pane (x of its facing normal, screen x): phones face the camera square on
+  const syncContent = (mobile = false) => screens.forEach((s) => {
+    s.content.material.uniforms.uGlintRest.value.set(mobile ? 0 : -0.27, mobile ? 0 : 0.27);
     s.mesh.updateMatrix();
     s.content.matrix.copy(s.mesh.matrix);
     s.content.matrixWorldNeedsUpdate = true;
     s.content.visible = s.mesh.visible;
+    s.content.renderOrder = s.mesh.renderOrder;
   });
 
   const reflection = createReflection(renderer, { type: bufferType });
@@ -433,7 +436,7 @@ async function boot() {
     const focusDist = placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION });
     camera.updateMatrixWorld();
     screens.forEach((s, i) => placeScreen(s, i, T, camera, { mobile, velocity, motion: MOTION, dt, snap: TEST }));
-    syncContent();
+    syncContent(mobile);
     glassPass.enabled = screens.some((s) => s.mesh.visible);
     let screenFocus = 0;
     for (let i = 0; i < 3; i++) screenFocus = Math.max(screenFocus, serviceState(i, T).focus);
