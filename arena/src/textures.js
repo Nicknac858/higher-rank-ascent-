@@ -192,7 +192,9 @@ export function makeTickerTexture({ items, height = 96, fg = BLUE_HI, accent = n
     });
   }
   g.restore();
-  return finish(c, { wrap: true, mipmaps: true });
+  const t = finish(c, { wrap: true, mipmaps: true });
+  t.anisotropy = 16; // seen at a glancing angle around the bowl; three clamps to the GPU's limit
+  return t;
 }
 
 // Underside of the halo: a dial with the rank insignia at its centre.

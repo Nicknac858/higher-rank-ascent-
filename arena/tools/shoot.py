@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 dist, out = sys.argv[1], sys.argv[2]
 which = sys.argv[3] if len(sys.argv) > 3 else 'both'
-Ts = [float(x) for x in (sys.argv[4] if len(sys.argv) > 4 else '0,1,2,3,4').split(',')]
+Ts = [x if '@' in x else float(x) for x in (sys.argv[4] if len(sys.argv) > 4 else '0,1,2,3,4').split(',')]
 extra = sys.argv[5] if len(sys.argv) > 5 else ''
 os.makedirs(out, exist_ok=True)
 
@@ -42,11 +42,18 @@ try:
                 page.screenshot(path=f'{out}/{name}-fallback.png'); continue
             log.append(f'[{name}] quality ' + json.dumps(page.evaluate('window.__hr.quality')))
             for T in Ts:
+                # an entry like 0@10.6 renders T=0 at 10.6 s after load (for timed effects)
+                el = ''
+                if isinstance(T, str) and '@' in T:
+                    T, e = T.split('@'); el = f', elapsed: {float(e)}, time: {float(e)}'; tag = f'-e{float(e):.1f}'
+                else:
+                    tag = ''
+                T = float(T)
                 unit = page.evaluate('document.querySelector(".probe").offsetHeight')
                 page.evaluate(f'window.scrollTo(0, {T} * {unit})')
                 t1 = time.time()
-                page.evaluate(f'window.__hr.renderAt({{T: {T}, frames: 2}})')
-                page.screenshot(path=f'{out}/{name}-T{T:.2f}.png')
+                page.evaluate(f'window.__hr.renderAt({{T: {T}, frames: 2{el}}})')
+                page.screenshot(path=f'{out}/{name}-T{T:.2f}{tag}.png')
                 log.append(f'[{name}] T={T} rendered in {time.time()-t1:.1f}s')
             ctx.close()
         b.close()

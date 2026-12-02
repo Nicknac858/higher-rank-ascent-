@@ -53,11 +53,14 @@ const mobileMQ = matchMedia('(max-width: 760px)');
 
 // ---------- type fitting ----------
 function fitGiant() {
+  // Desktop: the title takes about half the width (capped by the window's height) and sits above the
+  // intro, so the arena stays the picture. Phones keep the full-width stacked title.
+  const desk = !mobileMQ.matches;
   document.querySelectorAll('.giant [data-fit]').forEach((el) => {
     if (!el.offsetParent && getComputedStyle(el).display === 'none') return;
     const parent = el.parentElement;
     if (getComputedStyle(parent).display === 'none') return;
-    const avail = parent.clientWidth;
+    const avail = desk ? Math.min(heroEl.clientWidth * 0.5, innerHeight * 1.05) : parent.clientWidth;
     el.style.fontSize = '100px';
     const prev = el.style.display;
     el.style.display = 'inline-block';
@@ -115,10 +118,22 @@ let lastActive;
 let lastProg = -1;
 
 // Band of light across the title: once when the arena powers on, then tied to the scroll as the hero leaves.
+// Light across the title: once at power-up, then a slow, gentle pass every few seconds while the hero
+// rests, and tied to the scroll as it leaves.
+const SWEEP_EVERY = 8;
+const SWEEP_DUR = 2.6;
 function heroSweep(T, elapsed) {
   if (!MOTION) return -30;
   if (T > 0.015) return -25 + 150 * Math.min(1, (T - 0.015) / 0.42);
-  const k = Math.min(1, Math.max(0, (elapsed - 2.6) / 1.3));
+  let k;
+  if (elapsed < 3.9) {
+    k = Math.min(1, Math.max(0, (elapsed - 2.6) / 1.3));
+  } else {
+    const t = (elapsed - 3.9) % SWEEP_EVERY;
+    const start = SWEEP_EVERY - SWEEP_DUR;
+    if (t < start) return 125; // resting just past the right edge
+    k = (t - start) / SWEEP_DUR;
+  }
   return -25 + 150 * k * k * (3 - 2 * k);
 }
 
@@ -181,7 +196,7 @@ function fallback(reason) {
   html.dataset.fallback = reason;
   const loop = () => {
     lenis?.raf(performance.now());
-    updateDOM(window.scrollY / unit);
+    updateDOM(window.scrollY / unit, performance.now() / 1000);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -290,7 +305,9 @@ async function boot() {
   // Desktop: supersample the panes to ~2x device pixels (phones already render near that, with MSAA).
   // Screen artwork is drawn 1.5x larger on desktop to match. #noss turns it off for comparison.
   const NOSS = location.hash.slice(1).split(/[-+_,]/).includes('noss');
-  const glassSS = (dpr) => (q.mobile || NOSS ? 1 : Math.min(2, Math.max(1, 2 / dpr)));
+  // Capped at ~8.3M samples (a 4K frame) so very large windows don't tie up an integrated GPU's memory.
+  const glassSS = (dpr, w, h) => (q.mobile || NOSS ? 1
+    : Math.max(1, Math.min(2, 2 / dpr, Math.sqrt(8.3e6 / Math.max(1, w * h * dpr * dpr)))));
   const screenScale = q.mobile || NOSS ? 1 : 1.5;
   const paneGeo = paneGeometry(SW, SH, 0.035, 0.16);
   const screens = [0, 1, 2].map((k) => {
@@ -363,7 +380,7 @@ async function boot() {
     lastH = h;
     const dpr = features.dpr ?? q.dpr * gov.current.res;
     renderer.setPixelRatio(dpr);
-    glassPass.setSupersample(glassSS(dpr));
+    glassPass.setSupersample(glassSS(dpr, w, h));
     composer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

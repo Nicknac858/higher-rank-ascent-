@@ -230,10 +230,10 @@ main { position: relative; z-index: 2; }
   white-space: nowrap; color: transparent;
   background:
     linear-gradient(104deg,
-      rgba(255, 255, 255, 0) calc(var(--sweep) - 20%),
-      color-mix(in srgb, var(--accent, var(--blue)) 55%, rgba(255, 255, 255, 0)) calc(var(--sweep) - 7%),
-      rgba(255, 255, 255, 0.95) var(--sweep),
-      rgba(255, 255, 255, 0) calc(var(--sweep) + 9%)),
+      rgba(255, 255, 255, 0) calc(var(--sweep) - 12%),
+      color-mix(in srgb, var(--accent, var(--blue)) 28%, rgba(255, 255, 255, 0)) calc(var(--sweep) - 4.5%),
+      rgba(255, 255, 255, 0.8) var(--sweep),
+      rgba(255, 255, 255, 0) calc(var(--sweep) + 6%)),
     linear-gradient(180deg, #ffffff 0%, #e6ecfa 38%, #a9b6d8 57%, #d7dff4 66%, #f2f5ff 100%);
   -webkit-background-clip: text; background-clip: text;
   will-change: transform;
@@ -277,6 +277,12 @@ main { position: relative; z-index: 2; }
 .foot {
   display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
   font: 400 11px/1.5 var(--mono); letter-spacing: 0.08em; color: var(--mute);
+}
+
+/* desktop: title at about half width, above the intro (phones keep the full-width stacked title) */
+@media (min-width: 761px) {
+  .giant { order: -1; width: fit-content; margin-bottom: clamp(18px, 2.4vw, 36px); }
+  .giant .fit { font-size: min(7.5vw, 15.5vh); } /* close to the fitted size before the script runs */
 }
 
 @media (max-width: 760px) {

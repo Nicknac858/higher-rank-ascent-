@@ -171,7 +171,11 @@ export function buildArena({ quality, renderer, accent = null }) {
   stage.add(step);
 
   const tickerItems = ['HIGHER RANK', 'WEB DESIGN', 'MARKETING', 'LIVE EVENTS', 'ESPORTS'];
-  const fasciaTex = makeTickerTexture({ items: tickerItems, height: 128 });
+  // Desktop screens show the LED walls much larger than phones do, so they get 2x content and a finer
+  // diode pitch on the arena ribbon; phones keep the original (already crisp at their size).
+  const hiLed = !quality.mobile;
+  const tk = hiLed ? 2 : 1;
+  const fasciaTex = makeTickerTexture({ items: tickerItems, height: 128 * tk, width: 4096 * tk });
   // fine-pitch fascia (~4 mm diodes, 0.5 m cabinets): type reads as clean letters, not blocks
   const fasciaH = 0.4;
   const fasciaPitch = 0.004;
@@ -371,7 +375,7 @@ export function buildArena({ quality, renderer, accent = null }) {
   anim.strips.push({ mat: edges.material, group: 'halo' });
 
   // lower ticker ring
-  const tickTex = makeTickerTexture({ items: tickerItems, height: 96, fg: '#8cc6ff' });
+  const tickTex = makeTickerTexture({ items: tickerItems, height: 96 * tk, width: 4096 * tk, fg: '#8cc6ff' });
   const tickGrid = [Math.round((TAU * DIM.tickR) / 0.028), Math.round(DIM.tickH / 0.028)];
   const tick = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.tickR, DIM.tickR, DIM.tickH, 200, 1, true),
@@ -614,10 +618,16 @@ export function buildArena({ quality, renderer, accent = null }) {
   }
   root.add(new THREE.Mesh(merge(bowlGeos), M.bowl));
 
-  const ribbonTex = makeTickerTexture({ items: tickerItems, height: 96, fg: '#cfe2ff', band: '#0a2a80' });
+  const ribbonTex = makeTickerTexture({ items: tickerItems, height: 96 * tk, width: 4096 * tk, fg: '#cfe2ff', band: '#0a2a80' });
+  // 5 cm diodes (23 rows) read as blocky letters at desktop sizes: 1.8 cm (64 rows) on desktop
+  const ribbonPitch = hiLed ? 1.15 / 64 : 0.05;
+  const ribbonRows = hiLed ? 64 : 23;
   const ribbon = new THREE.Mesh(
     new THREE.CylinderGeometry(43.37, 43.37, 1.15, 360, 1, true),
-    ledMaterial({ map: ribbonTex, grid: [Math.round((TAU * 43.37) / 0.05), 23], intensity: 0.24, side: THREE.BackSide, flip: true, cab: [32, 23] }),
+    ledMaterial({
+      map: ribbonTex, grid: [Math.round((TAU * 43.37) / ribbonPitch), ribbonRows], intensity: 0.24,
+      side: THREE.BackSide, flip: true, cab: hiLed ? [89, 64] : [32, 23],
+    }),
   );
   ribbon.material.uniforms.uRepeat.value = 6;
   ribbon.position.y = 12.25;
