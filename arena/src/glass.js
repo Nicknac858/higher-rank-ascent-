@@ -5,6 +5,12 @@
 // call. One call matters: three.js resolves and invalidates a multisampled buffer after each render,
 // so panes drawn in a second call over the scene buffer could land on undefined pixels.
 //
+// Supersampling (desktop): with `ss` > 1 the panes are drawn on their own into a transparent target
+// `ss` times the frame's resolution (only the screen area they cover is cleared and drawn), then one
+// full-frame call lays them over the scene, averaging each 2x2 block. On a standard-density PC screen a
+// pane is only ~730 px wide, so this is what keeps its text, lines and rounded edges clean; phones
+// already render at ~1.75x with MSAA and keep ss = 1 (the single-call path above).
+//
 // Each pane is a rounded slab (rounded corners, fully rounded edges). Its normals come from the slab's
 // distance function per pixel, so the rim is perfectly smooth however coarse the mesh.
 import * as THREE from 'three';
@@ -13,9 +19,53 @@ import { FOG } from './glsl.js';
 import { fogUniforms } from './materials.js';
 
 export class GlassPass extends Pass {
-  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE } = {}) {
+  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE, ss = 1 } = {}) {
     super('GlassPass', glassScene, camera);
     this.needsSwap = true;
+    this.ss = ss;
+    this.size = new THREE.Vector2(1, 1);
+    this.ssTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
+    this.ssTarget.texture.name = 'Glass.Supersampled';
+    this.ssTarget.scissorTest = true;
+    this.composite = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          tFrame: { value: null },
+          tGlass: { value: this.ssTarget.texture },
+          uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+          uTexel: { value: new THREE.Vector2(1, 1) },
+          uDebug: { value: 0 },
+        },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tFrame, tGlass;
+          uniform vec4 uRect;
+          uniform vec2 uTexel; // one output pixel, in uv
+          uniform float uDebug;
+          varying vec2 vUv;
+          void main(){
+            vec4 f = texture2D(tFrame, vUv);
+            f = mix(f, vec4(1.0, 0.0, 1.0, 1.0), uDebug);
+            if (vUv.x < uRect.x || vUv.y < uRect.y || vUv.x > uRect.z || vUv.y > uRect.w) { gl_FragColor = f; return; }
+            // four bilinear taps a quarter pixel off centre: an exact 2x2 box at ss = 2, a soft tent otherwise
+            vec2 o = uTexel * 0.25;
+            vec4 g = 0.25 * (texture2D(tGlass, vUv + vec2(-o.x, -o.y)) + texture2D(tGlass, vUv + vec2(o.x, -o.y))
+                           + texture2D(tGlass, vUv + vec2(-o.x, o.y)) + texture2D(tGlass, vUv + vec2(o.x, o.y)));
+            // premultiplied panes over the frame
+            gl_FragColor = vec4(max(f.rgb * (1.0 - g.a) + g.rgb, vec3(0.0)), 1.0);
+          }
+        `,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    this.composite.frustumCulled = false;
+    this.compositeScene = new THREE.Scene();
+    this.compositeScene.add(this.composite);
+    this._clear = new THREE.Color();
+    this._box = new THREE.Box3();
+    this._v = new THREE.Vector3();
     this.blur = new KawaseBlurPass({ kernelSize: kernel, resolutionScale: scale });
     this.backdrop = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
     this.backdrop.texture.name = 'Glass.Backdrop';
@@ -47,23 +97,98 @@ export class GlassPass extends Pass {
     }
   }
 
+  // Screen-space bounds (uv) of the visible panes, padded; null when a pane reaches behind the camera.
+  paneRect() {
+    const cam = this.camera;
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    let any = false;
+    for (const m of this.scene.children) {
+      if (m === this.copy || !m.visible || !m.geometry) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        const v = this._v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m.matrixWorld);
+        v.applyMatrix4(cam.matrixWorldInverse);
+        if (v.z > -cam.near * 2) return null;
+        v.applyMatrix4(cam.projectionMatrix);
+        const u = v.x * 0.5 + 0.5;
+        const w = v.y * 0.5 + 0.5;
+        x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, w); y1 = Math.max(y1, w);
+        any = true;
+      }
+    }
+    if (!any) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+    const px = 6 / this.size.x;
+    const py = 6 / this.size.y;
+    return { x0: Math.max(0, x0 - px), y0: Math.max(0, y0 - py), x1: Math.min(1, x1 + px), y1: Math.min(1, y1 + py) };
+  }
+
   render(renderer, inputBuffer, outputBuffer) {
     this.blur.render(renderer, inputBuffer, this.backdrop);
-    this.copy.material.uniforms.tFrame.value = inputBuffer.texture;
-    renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
-    renderer.render(this.scene, this.camera);
+    const out = this.renderToScreen ? null : outputBuffer;
+    if (this.ss <= 1.01) {
+      this.copy.material.uniforms.tFrame.value = inputBuffer.texture;
+      renderer.setRenderTarget(out);
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+    // supersampled: panes alone into the big transparent target, then one call lays them over the frame
+    this.scene.updateMatrixWorld();
+    const r = this.paneRect() || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const t = this.ssTarget;
+    // clear and draw a little beyond the composite rect, so its edge taps never read stale pixels
+    const sx = Math.max(0, Math.floor(r.x0 * t.width) - 4);
+    const sy = Math.max(0, Math.floor(r.y0 * t.height) - 4);
+    const ex = Math.min(t.width, Math.ceil(r.x1 * t.width) + 4);
+    const ey = Math.min(t.height, Math.ceil(r.y1 * t.height) + 4);
+    t.scissor.set(sx, sy, Math.max(0, ex - sx), Math.max(0, ey - sy));
+    const comp = this.composite.material.uniforms;
+    comp.tFrame.value = inputBuffer.texture;
+    comp.uRect.value.set(r.x0, r.y0, r.x1, r.y1);
+    comp.uDebug.value = this.copy.material.uniforms.uDebug.value;
+    if (ex > sx && ey > sy) {
+      renderer.getClearColor(this._clear);
+      const alpha = renderer.getClearAlpha();
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(t);
+      renderer.clear(true, false, false);
+      this.copy.visible = false;
+      this.uniforms.uResolution.value.set(t.width, t.height);
+      renderer.render(this.scene, this.camera);
+      this.uniforms.uResolution.value.copy(this.size);
+      this.copy.visible = true;
+      renderer.setClearColor(this._clear, alpha);
+    }
+    renderer.setRenderTarget(out);
+    renderer.render(this.compositeScene, this.camera);
+  }
+
+  setSupersample(ss) {
+    if (Math.abs(ss - this.ss) < 0.01) return;
+    this.ss = ss;
+    this.setSize(this.size.x, this.size.y);
   }
 
   setSize(width, height) {
+    this.size.set(width, height);
     this.blur.setSize(width, height);
     const r = this.blur.resolution;
     this.backdrop.setSize(r.width, r.height);
     this.uniforms.uResolution.value.set(width, height);
+    if (this.ss > 1.01) {
+      this.ssTarget.setSize(Math.max(1, Math.round(width * this.ss)), Math.max(1, Math.round(height * this.ss)));
+    } else {
+      this.ssTarget.setSize(1, 1);
+    }
+    this.composite.material.uniforms.uTexel.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
   }
 
   dispose() {
     this.blur.dispose();
     this.backdrop.dispose();
+    this.ssTarget.dispose();
+    this.composite.geometry.dispose();
+    this.composite.material.dispose();
     this.copy.geometry.dispose();
     this.copy.material.dispose();
     super.dispose();

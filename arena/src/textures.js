@@ -287,11 +287,13 @@ export function makeKeyboardTexture() {
 }
 
 // Broadcast screens for the three services. Each carries a clear placeholder label.
-export function makeScreenTexture(kind) {
+// `scale` draws the same 1280x720 layout at a higher pixel density (1.5 on desktop).
+export function makeScreenTexture(kind, scale = 1) {
   const W = 1280;
   const H = 720;
-  const c = makeCanvas(W, H);
+  const c = makeCanvas(Math.round(W * scale), Math.round(H * scale));
   const g = c.getContext('2d');
+  g.scale(scale, scale);
 
   // transparent background: this is the content layer of a glass pane, the frosted glass shows through
   const bg = g.createLinearGradient(0, 0, 0, H);
@@ -437,5 +439,7 @@ export function makeScreenTexture(kind) {
   fitText(g, title, W - 220, 800, 64, DISPLAY, 'expanded');
   g.fillText(title, 108, H - 74);
 
-  return finish(c, { mipmaps: true, premultiply: true });
+  const t = finish(c, { mipmaps: true, premultiply: true });
+  t.anisotropy = 16; // the panes turn edge-on; three clamps this to what the GPU supports
+  return t;
 }

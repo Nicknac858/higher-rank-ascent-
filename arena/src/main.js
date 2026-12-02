@@ -287,10 +287,15 @@ async function boot() {
   // glass panes live in their own scene, drawn by the glass pass over a frosted copy of the frame
   const glassScene = new THREE.Scene();
   const glassPass = new GlassPass(glassScene, camera, { type: bufferType });
+  // Desktop: supersample the panes to ~2x device pixels (phones already render near that, with MSAA).
+  // Screen artwork is drawn 1.5x larger on desktop to match. #noss turns it off for comparison.
+  const NOSS = location.hash.slice(1).split(/[-+_,]/).includes('noss');
+  const glassSS = (dpr) => (q.mobile || NOSS ? 1 : Math.min(2, Math.max(1, 2 / dpr)));
+  const screenScale = q.mobile || NOSS ? 1 : 1.5;
   const paneGeo = paneGeometry(SW, SH, 0.035, 0.16);
   const screens = [0, 1, 2].map((k) => {
     const mat = glassMaterial({
-      map: makeScreenTexture(k), W: SW, H: SH, r: 0.035, corner: 0.16,
+      map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,
       accent: ACCENT ? ACCENT.hex : 0x2f6dff, shared: glassPass.uniforms,
     });
     const mesh = new THREE.Mesh(paneGeo, mat);
@@ -358,6 +363,7 @@ async function boot() {
     lastH = h;
     const dpr = features.dpr ?? q.dpr * gov.current.res;
     renderer.setPixelRatio(dpr);
+    glassPass.setSupersample(glassSS(dpr));
     composer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -407,7 +413,7 @@ async function boot() {
 
   // #stats on the link (or ?stats) shows frame rate and render resolution for tuning.
   let statsEl = null;
-  if (location.hash === '#stats' || DIAG.size > 1 || ['crack', 'nosmaa', 'nosharp', 'noenv', 'nosheen', 'noedge', 'noback', 'noblur', 'flat'].some((k) => DIAG.has(k)) || params.has('stats')) {
+  if (location.hash === '#stats' || DIAG.size > 1 || ['crack', 'nosmaa', 'nosharp', 'noenv', 'nosheen', 'noedge', 'noback', 'noblur', 'flat', 'noss'].some((k) => DIAG.has(k)) || params.has('stats')) {
     statsEl = document.createElement('div');
     statsEl.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:60;font:500 12px/1.4 ui-monospace,monospace;color:#cfe2ff;background:rgba(0,0,0,.72);padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre';
     document.body.appendChild(statsEl);
@@ -421,7 +427,7 @@ async function boot() {
     if (now - statsAt < 400) return;
     statsAt = now;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.profile} · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step}\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.profile} · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
   }
 
   let raf = 0;

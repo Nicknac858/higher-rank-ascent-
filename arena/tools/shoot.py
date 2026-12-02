@@ -25,7 +25,8 @@ try:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=args, headless=True)
         configs = []
         if which in ('desktop', 'both'):
-            configs.append(('desktop', dict(viewport={'width': 1280, 'height': 720}, device_scale_factor=1)))
+            vw, vh = (int(v) for v in os.environ.get('VIEW', '1280x720').split('x'))
+            configs.append(('desktop', dict(viewport={'width': vw, 'height': vh}, device_scale_factor=1)))
         if which in ('mobile', 'both'):
             configs.append(('mobile', dict(viewport={'width': 390, 'height': 844}, device_scale_factor=1, is_mobile=True, has_touch=True)))
         for name, cfg in configs:
