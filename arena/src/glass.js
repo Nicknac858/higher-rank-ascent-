@@ -19,12 +19,15 @@ import { FOG } from './glsl.js';
 import { fogUniforms } from './materials.js';
 
 export class GlassPass extends Pass {
-  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE, ss = 1 } = {}) {
+  // `backdrop: false` skips the frosted blur (the screen-content pass uses this class for its
+  // supersampled overlay); `ssTarget` lets two passes share one supersample buffer.
+  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE, ss = 1, backdrop = true, ssTarget = null } = {}) {
     super('GlassPass', glassScene, camera);
     this.needsSwap = true;
     this.ss = ss;
     this.size = new THREE.Vector2(1, 1);
-    this.ssTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
+    this.ownsTarget = !ssTarget;
+    this.ssTarget = ssTarget || new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
     this.ssTarget.texture.name = 'Glass.Supersampled';
     this.ssTarget.scissorTest = true;
     this.composite = new THREE.Mesh(
@@ -66,7 +69,7 @@ export class GlassPass extends Pass {
     this._clear = new THREE.Color();
     this._box = new THREE.Box3();
     this._v = new THREE.Vector3();
-    this.blur = new KawaseBlurPass({ kernelSize: kernel, resolutionScale: scale });
+    this.blur = backdrop ? new KawaseBlurPass({ kernelSize: kernel, resolutionScale: scale }) : null;
     this.backdrop = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
     this.backdrop.texture.name = 'Glass.Backdrop';
     this.uniforms = {
@@ -90,6 +93,7 @@ export class GlassPass extends Pass {
   }
 
   initialize(renderer, alpha, frameBufferType) {
+    if (!this.blur) return;
     this.blur.initialize(renderer, alpha, frameBufferType);
     // blur in the scene's own (half-float) format, so dark gradients behind the glass don't band
     if (frameBufferType !== undefined) {
@@ -124,7 +128,7 @@ export class GlassPass extends Pass {
   }
 
   render(renderer, inputBuffer, outputBuffer) {
-    this.blur.render(renderer, inputBuffer, this.backdrop);
+    if (this.blur) this.blur.render(renderer, inputBuffer, this.backdrop);
     const out = this.renderToScreen ? null : outputBuffer;
     if (this.ss <= 1.01) {
       this.copy.material.uniforms.tFrame.value = inputBuffer.texture;
@@ -171,22 +175,24 @@ export class GlassPass extends Pass {
 
   setSize(width, height) {
     this.size.set(width, height);
-    this.blur.setSize(width, height);
-    const r = this.blur.resolution;
-    this.backdrop.setSize(r.width, r.height);
+    if (this.blur) {
+      this.blur.setSize(width, height);
+      const r = this.blur.resolution;
+      this.backdrop.setSize(r.width, r.height);
+    }
     this.uniforms.uResolution.value.set(width, height);
     if (this.ss > 1.01) {
       this.ssTarget.setSize(Math.max(1, Math.round(width * this.ss)), Math.max(1, Math.round(height * this.ss)));
-    } else {
+    } else if (this.ownsTarget) {
       this.ssTarget.setSize(1, 1);
     }
     this.composite.material.uniforms.uTexel.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
   }
 
   dispose() {
-    this.blur.dispose();
+    this.blur?.dispose();
     this.backdrop.dispose();
-    this.ssTarget.dispose();
+    if (this.ownsTarget) this.ssTarget.dispose();
     this.composite.geometry.dispose();
     this.composite.material.dispose();
     this.copy.geometry.dispose();
@@ -239,6 +245,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
       uOpacity: { value: 1 },
       uEdge: { value: 1 },
       uSheen: { value: 0.06 },
+      uFaceDim: { value: 0.42 },
       uKill: { value: new THREE.Vector4(0, 0, 0, 0) },
       ...fogUniforms,
     },
@@ -257,7 +264,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
       uniform sampler2D tBackdrop;
       uniform vec2 uResolution;
       uniform vec2 uSize;
-      uniform float uR, uCorner, uScale, uReveal, uFocus, uOpacity, uEdge, uSheen;
+      uniform float uR, uCorner, uScale, uReveal, uFocus, uOpacity, uEdge, uSheen, uFaceDim;
       uniform mat3 uObjToView, uViewToWorld;
       uniform vec3 uPaneView, uAccent;
       uniform vec4 uKill; // diagnostics: x env reflection, y sheen, z edge + lip, w backdrop (skipped, not zeroed)
@@ -321,8 +328,9 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
         float diag = cuv.x * 0.82 + (1.0 - cuv.y) * 0.18;
         float wipe = uReveal * 1.25 - 0.1;
         float rev = smoothstep(diag - 0.02, diag, wipe) * face;
-        vec4 c = texture2D(map, cuv);                     // premultiplied alpha
-        col = col * (1.0 - c.a * rev) + c.rgb * 1.15 * rev * (0.62 + 0.38 * uFocus);
+        // The content itself is drawn by the screen-content pass after tone mapping (true colours, no bloom
+        // halo); here the face only darkens into smoked glass behind it, so the content reads like a screen.
+        col *= mix(1.0, uFaceDim, rev);
         // the content powers on behind a crisp hairline
         float wipeLine = (1.0 - smoothstep(0.0, max(fwidth(diag), 1e-6) * 1.5, abs(diag - wipe - 0.01))) * step(uReveal, 0.98) * face;
         col += vec3(0.45, 0.68, 1.0) * wipeLine;
@@ -331,7 +339,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
         vec3 R = reflect(-V, n);
         if (uKill.x < 0.5) {
           vec3 Rw = uViewToWorld * R;
-          col += arenaEnv(Rw) * mix(0.10, 1.0, fres) * (1.0 - 0.4 * rim);
+          col += arenaEnv(Rw) * mix(0.07, 1.0, fres) * (1.0 - 0.4 * rim);
         }
 
         // a broad sheen across the face; it slides as the pane turns, so light sweeps over the glass
@@ -351,6 +359,77 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
 
         // last line of defence: max() returns the non-NaN operand on D3D, so a stray NaN can't reach bloom
         gl_FragColor = vec4(max(applyFog(col, vDist), vec3(0.0)), uOpacity);
+      }
+    `,
+  });
+}
+
+// The screen content of a pane, drawn after tone mapping, bloom and vignette by a second GlassPass (no
+// backdrop): the artwork shows its own colours like a real display, crisp, with no glow halo around white
+// type. It shares the pane's uniforms (reveal, focus, opacity, size), sits on the pane's front face, and
+// keeps a faint sheen so it still reads as being behind glass. Output is premultiplied.
+export function screenContentMaterial(pane, { depth }) {
+  const u = pane.uniforms;
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    uniforms: {
+      map: u.map, uSize: u.uSize, uR: u.uR, uCorner: u.uCorner, uReveal: u.uReveal, uFocus: u.uFocus,
+      uOpacity: u.uOpacity, uObjToView: u.uObjToView, uKill: u.uKill,
+      uDepth: { value: depth },
+      uVivid: { value: 1.35 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uDepth;
+      varying vec2 vP;
+      void main(){
+        vP = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, uDepth, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      uniform vec2 uSize;
+      uniform float uR, uCorner, uReveal, uFocus, uOpacity, uVivid;
+      uniform mat3 uObjToView;
+      uniform vec4 uKill;
+      varying vec2 vP;
+      void main(){
+        // the flat face of the slab (same rounded rect the glass shader uses), anti-aliased
+        vec2 hb = uSize * 0.5 - vec2(uR);
+        float cr = max(uCorner - uR, 0.001);
+        vec2 q2 = abs(vP) - (hb - vec2(cr));
+        float d2 = length(max(q2, 0.0)) + min(max(q2.x, q2.y), 0.0) - cr;
+        float aa = max(fwidth(d2), 1e-5);
+        float face = 1.0 - smoothstep(-aa, aa, d2);
+        vec2 cuv = vP / uSize + 0.5;
+        float diag = cuv.x * 0.82 + (1.0 - cuv.y) * 0.18;
+        float wipe = uReveal * 1.25 - 0.1;
+        float rev = smoothstep(diag - 0.02, diag, wipe) * face;
+        vec4 c = texture2D(map, cuv);                     // premultiplied, sRGB-decoded
+        float k = rev * uOpacity;
+        // display punch: the artwork's translucent fills read solid and its colours saturated, like a
+        // bright LED screen seen through dark glass (white type stays white)
+        vec3 st = c.rgb / max(c.a, 1e-4);
+        float lum = dot(st, vec3(0.2126, 0.7152, 0.0722));
+        st = max(mix(vec3(lum), st, uVivid), vec3(0.0));
+        st = min(st * (1.0 + 0.12 * (uVivid - 1.0) * 2.0), vec3(1.0));
+        float a = clamp(c.a * (1.0 + 0.9 * (uVivid - 1.0)), 0.0, 1.0);
+        vec3 rgb = st * a * (0.95 + 0.05 * uFocus) * k;
+        c.a = a;
+        // faint glass sheen over the picture, sliding as the pane turns
+        if (uKill.y < 0.5) {
+          vec3 n = normalize(uObjToView * vec3(0.0, 0.0, 1.0));
+          float se = (cuv.x + (1.0 - cuv.y) * 0.35 - (0.55 + n.x * 1.7)) * 3.2;
+          rgb += vec3(0.62, 0.78, 1.0) * exp(-se * se) * 0.035 * k;
+        }
+        gl_FragColor = vec4(max(rgb, vec3(0.0)), c.a * k);
       }
     `,
   });

@@ -8,7 +8,7 @@ import {
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
 import { fogUniforms } from './materials.js';
-import { GlassPass, paneGeometry, glassMaterial } from './glass.js';
+import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
 import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.js';
 import { detectQuality, Governor } from './quality.js';
@@ -310,6 +310,10 @@ async function boot() {
     : Math.max(1, Math.min(2, 2 / dpr, Math.sqrt(8.3e6 / Math.max(1, w * h * dpr * dpr)))));
   const screenScale = q.mobile || NOSS ? 1 : 1.5;
   const paneGeo = paneGeometry(SW, SH, 0.035, 0.16);
+  const contentGeo = new THREE.PlaneGeometry(SW, SH);
+  // screen content: its own pass after tone mapping, sharing the glass pass's supersample buffer
+  const contentScene = new THREE.Scene();
+  const contentPass = new GlassPass(contentScene, camera, { type: bufferType, backdrop: false, ssTarget: glassPass.ssTarget });
   const screens = [0, 1, 2].map((k) => {
     const mat = glassMaterial({
       map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,
@@ -319,7 +323,19 @@ async function boot() {
     mesh.frustumCulled = false;
     mesh.visible = false;
     glassScene.add(mesh);
-    return { mesh, mat, W: SW, H: SH, spring: null };
+    // the picture on the pane's face, drawn after tone mapping by contentPass (follows the pane each frame)
+    const content = new THREE.Mesh(contentGeo, screenContentMaterial(mat, { depth: 0.0352 }));
+    content.frustumCulled = false;
+    content.matrixAutoUpdate = false;
+    content.visible = false;
+    contentScene.add(content);
+    return { mesh, mat, content, W: SW, H: SH, spring: null };
+  });
+  const syncContent = () => screens.forEach((s) => {
+    s.mesh.updateMatrix();
+    s.content.matrix.copy(s.mesh.matrix);
+    s.content.matrixWorldNeedsUpdate = true;
+    s.content.visible = s.mesh.visible;
   });
 
   const reflection = createReflection(renderer, { type: bufferType });
@@ -357,6 +373,7 @@ async function boot() {
   const mainPass = new EffectPass(camera, ...effects);
   composer.addPass(mainPass);
   if (q.smaa && !DIAG.has('nosmaa')) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  composer.addPass(contentPass);
   const finishPass = DIAG.has('nosharp') ? new EffectPass(camera, grain) : new EffectPass(camera, sharpen, grain);
   finishPass.dithering = true;
   composer.addPass(finishPass);
@@ -381,6 +398,7 @@ async function boot() {
     const dpr = features.dpr ?? q.dpr * gov.current.res;
     renderer.setPixelRatio(dpr);
     glassPass.setSupersample(glassSS(dpr, w, h));
+    contentPass.setSupersample(glassSS(dpr, w, h));
     composer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -415,6 +433,7 @@ async function boot() {
     const focusDist = placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION });
     camera.updateMatrixWorld();
     screens.forEach((s, i) => placeScreen(s, i, T, camera, { mobile, velocity, motion: MOTION, dt, snap: TEST }));
+    syncContent();
     glassPass.enabled = screens.some((s) => s.mesh.visible);
     let screenFocus = 0;
     for (let i = 0; i < 3; i++) screenFocus = Math.max(screenFocus, serviceState(i, T).focus);
@@ -486,7 +505,10 @@ async function boot() {
   try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile lazily */ }
   screens.forEach((s) => { s.mesh.visible = true; });
   try { await renderer.compileAsync(glassScene, camera); } catch (e) { /* compile lazily */ }
+  syncContent();
+  try { await renderer.compileAsync(contentScene, camera); } catch (e) { /* compile lazily */ }
   screens.forEach((s) => { s.mesh.visible = false; });
+  syncContent();
 
   if (TEST) {
     html.classList.add('gl-ready', 'test');
