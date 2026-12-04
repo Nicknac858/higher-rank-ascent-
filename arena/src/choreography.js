@@ -255,6 +255,6 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
   m.uReveal.value = motion ? s.reveal : 1;
   m.uFocus.value = s.focus;
   m.uEdge.value = 1 + 1.2 * (1 - s.focus);
-  m.uSheen.value = 0.06 + 0.3 * (1 - s.focus);
+  m.uSheen.value = 0.012 + 0.035 * (1 - s.focus);
   return s;
 }

@@ -295,6 +295,25 @@ main { position: relative; z-index: 2; }
 .arena-tab:active { transform: translateY(0) scale(0.99); }
 .arena-tab:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 @keyframes tab-spin { to { --spin: 360deg; } }
+/* a soft glow behind the tab that carries the same colours round with the edge */
+.tab-halo {
+  position: absolute; inset: -6px; z-index: -3; border-radius: 22px; pointer-events: none;
+  background: conic-gradient(from var(--spin), #2f7dff, #9d00ff, #ff3d9a, #ffb547, #2ff3d2, #2f7dff);
+  filter: blur(14px); opacity: 0.75;
+  animation: tab-spin 4.5s linear infinite; /* --spin doesn't inherit, so the glow keeps its own clock */
+}
+/* a light sweep across the face, every few seconds, like light catching a polished plate */
+.tab-shine { position: absolute; inset: 2px; z-index: 0; border-radius: 14px; overflow: hidden; pointer-events: none; }
+.tab-shine::before {
+  content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 38%;
+  background: linear-gradient(100deg, rgba(255,255,255,0) 0, rgba(255,255,255,0.08) 30%, rgba(255,255,255,0.55) 48%, rgba(255,244,214,0.75) 52%, rgba(255,255,255,0.08) 70%, rgba(255,255,255,0) 100%);
+  transform: translateX(-140%) skewX(-18deg); mix-blend-mode: screen;
+  animation: tab-shine 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.arena-tab .cup, .tab-words { position: relative; z-index: 1; }
+.arena-tab:hover .tab-shine::before, .arena-tab:focus-visible .tab-shine::before { animation-duration: 1.4s; }
+.arena-tab:hover .tab-halo, .arena-tab:focus-visible .tab-halo { opacity: 1; filter: blur(18px); animation-duration: 1.6s; }
+@keyframes tab-shine { 0%, 55% { transform: translateX(-140%) skewX(-18deg); } 85%, 100% { transform: translateX(330%) skewX(-18deg); } }
 
 /* close */
 .close {
@@ -350,7 +369,8 @@ main { position: relative; z-index: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arena-tab { animation: none; }
+  .arena-tab, .tab-halo, .tab-shine::before { animation: none; }
+  .tab-shine { display: none; }
   #gl { transition: none; }
   .menu-pill { transition: none; }
   .menu a.cta::after, .btn.primary::after { display: none; }

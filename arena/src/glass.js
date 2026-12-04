@@ -1,7 +1,7 @@
 // Broadcast windows as rigid, slightly see-through glass.
 //
-// GlassPass runs right after the scene render: it blurs the frame at quarter resolution (the frosted
-// backdrop), then draws a copy of the frame plus the glass panes into the next buffer in ONE render
+// GlassPass runs right after the scene render: the panes see the scene through clear glass (the sharp
+// frame itself; `frost: true` brings back the old quarter-resolution blur behind them), then draws a copy of the frame plus the glass panes into the next buffer in ONE render
 // call. One call matters: three.js resolves and invalidates a multisampled buffer after each render,
 // so panes drawn in a second call over the scene buffer could land on undefined pixels.
 //
@@ -47,7 +47,7 @@ vec3 arenaEnv(vec3 r){
 export class GlassPass extends Pass {
   // `backdrop: false` skips the frosted blur (the screen-content pass uses this class for its
   // supersampled overlay); `ssTarget` lets two passes share one supersample buffer.
-  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE, ss = 1, backdrop = true, ssTarget = null } = {}) {
+  constructor(glassScene, camera, { type = THREE.UnsignedByteType, scale = 0.25, kernel = KernelSize.LARGE, ss = 1, backdrop = true, frost = false, ssTarget = null } = {}) {
     super('GlassPass', glassScene, camera);
     this.needsSwap = true;
     this.ss = ss;
@@ -95,7 +95,8 @@ export class GlassPass extends Pass {
     this._clear = new THREE.Color();
     this._box = new THREE.Box3();
     this._v = new THREE.Vector3();
-    this.blur = backdrop ? new KawaseBlurPass({ kernelSize: kernel, resolutionScale: scale }) : null;
+    this.clear = backdrop && !frost; // clear glass: panes read the sharp frame directly
+    this.blur = backdrop && frost ? new KawaseBlurPass({ kernelSize: kernel, resolutionScale: scale }) : null;
     this.backdrop = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
     this.backdrop.texture.name = 'Glass.Backdrop';
     this.uniforms = {
@@ -155,6 +156,7 @@ export class GlassPass extends Pass {
 
   render(renderer, inputBuffer, outputBuffer) {
     if (this.blur) this.blur.render(renderer, inputBuffer, this.backdrop);
+    else if (this.clear) this.uniforms.tBackdrop.value = inputBuffer.texture;
     const out = this.renderToScreen ? null : outputBuffer;
     if (this.ss <= 1.01) {
       this.copy.material.uniforms.tFrame.value = inputBuffer.texture;
@@ -321,12 +323,12 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
         float f1 = 1.0 - ndv;
         float fres = f1 * f1 * f1 * f1;
 
-        // frosted backdrop, bent gently across the face and strongly around the rounded rim
+        // clear glass: the arena shows through sharp and nearly untinted, bent only where the edge rounds off
         vec2 suv = gl_FragCoord.xy / uResolution;
-        vec2 off = n.xy * (0.006 + 0.05 * rim * rim);
+        vec2 off = n.xy * (0.0015 + 0.045 * rim * rim);
         vec3 back = vec3(0.05, 0.06, 0.1);
         if (uKill.w < 0.5) back = texture2D(tBackdrop, suv - off).rgb;
-        vec3 col = back * vec3(0.60, 0.68, 0.84) + vec3(0.008, 0.013, 0.026) * (0.6 + 0.4 * suv.y);
+        vec3 col = back * mix(vec3(0.93, 0.95, 0.99), vec3(0.62, 0.72, 0.88), rim);
 
         // content on the face; its transparent parts let the glass show through
         vec2 cuv = p.xy / uSize + 0.5;
@@ -345,7 +347,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
         vec3 R = reflect(-V, n);
         if (uKill.x < 0.5) {
           vec3 Rw = uViewToWorld * R;
-          col += arenaEnv(Rw) * mix(0.07, 1.0, fres) * (1.0 - 0.4 * rim);
+          col += arenaEnv(Rw) * mix(0.02, 0.45, fres) * (1.0 - 0.4 * rim);
         }
 
         // a broad sheen across the face; it slides as the pane turns, so light sweeps over the glass
@@ -449,7 +451,7 @@ export function screenContentMaterial(pane, { depth }) {
           float fres = f2 * f2;
           vec3 gl = vec3(0.0);
           // the arena's lights in the glass: faint face-on, bright as the pane turns
-          if (uKill.x < 0.5) gl += arenaEnv(uViewToWorld * reflect(-V, n)) * mix(0.025, 0.6, fres);
+          if (uKill.x < 0.5) gl += arenaEnv(uViewToWorld * reflect(-V, n)) * mix(0.01, 0.6, fres);
           if (uKill.y < 0.5) {
             // gloss streak: rests across the left third while the pane is centred; comes in from the right
             // as a pane arrives, slides off left as it leaves, and wiggles with the scroll-speed lean
@@ -458,12 +460,13 @@ export function screenContentMaterial(pane, { depth }) {
             float sw = (along - pos) * 2.6;
             float s1 = (along - pos) * 15.0;
             float s2 = (along - pos - 0.075) * 30.0;
-            gl += vec3(0.72, 0.84, 1.0) * (exp(-sw * sw) * 0.014 + exp(-s1 * s1) * 0.13 + exp(-s2 * s2) * 0.065);
+            gl += vec3(0.72, 0.84, 1.0) * (exp(-sw * sw) * 0.003 + exp(-s1 * s1) * 0.13 + exp(-s2 * s2) * 0.065);
             // overhead light: a crisp-edged gloss across the top of the glass, brightest at the very top
             float edgeY = 0.80 - 0.10 * cuv.x + 0.02 * sin(cuv.x * 3.1);
             float dy = cuv.y - edgeY;
             float top = smoothstep(-max(fwidth(dy), 1e-5), max(fwidth(dy), 1e-5), dy);
-            gl += vec3(0.78, 0.88, 1.0) * top * (0.02 + 0.034 * smoothstep(0.0, 0.22, dy));
+            // only a thin bright band along the very top edge: clean glass, no milky veil
+            gl += vec3(0.78, 0.88, 1.0) * top * (0.004 + 0.03 * smoothstep(0.16, 0.2, dy));
           }
           rgb += gl * g;
         }

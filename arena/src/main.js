@@ -255,7 +255,7 @@ async function boot() {
   const SH = 2.7;
   // glass panes live in their own scene, drawn by the glass pass over a frosted copy of the frame
   const glassScene = new THREE.Scene();
-  const glassPass = new GlassPass(glassScene, camera, { type: bufferType });
+  const glassPass = new GlassPass(glassScene, camera, { type: bufferType, frost: /(^#|[-+_,])frost\b/.test(location.hash) });
   // Desktop: supersample the panes to ~2x device pixels (phones already render near that, with MSAA).
   // Screen artwork is drawn 1.5x larger on desktop to match. #noss turns it off for comparison.
   const NOSS = location.hash.slice(1).split(/[-+_,]/).includes('noss');
@@ -406,7 +406,7 @@ async function boot() {
 
   // #stats on the link (or ?stats) shows frame rate and render resolution for tuning.
   let statsEl = null;
-  if (location.hash === '#stats' || DIAG.size > 1 || ['crack', 'nosmaa', 'nosharp', 'noenv', 'nosheen', 'noedge', 'noback', 'noblur', 'flat', 'noss'].some((k) => DIAG.has(k)) || params.has('stats')) {
+  if (location.hash === '#stats' || DIAG.size > 1 || ['frost', 'crack', 'nosmaa', 'nosharp', 'noenv', 'nosheen', 'noedge', 'noback', 'noblur', 'flat', 'noss'].some((k) => DIAG.has(k)) || params.has('stats')) {
     statsEl = document.createElement('div');
     statsEl.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:60;font:500 12px/1.4 ui-monospace,monospace;color:#cfe2ff;background:rgba(0,0,0,.72);padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre';
     document.body.appendChild(statsEl);
