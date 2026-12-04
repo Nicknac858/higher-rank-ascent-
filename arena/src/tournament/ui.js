@@ -1,4 +1,5 @@
-// The team grid: ten cards in two columns, each tied to its station by a light lead.
+// The team grid: ten chevron banners in two bowed columns, each pointing at its station
+// and tied to it by a light lead.
 import * as THREE from 'three';
 import { TEAMS } from './teams.js';
 
@@ -23,13 +24,15 @@ export function buildGrid({ onHover, onPick }) {
     card.type = 'button';
     card.className = 'card';
     const title = document.createElement('strong');
-    title.textContent = `Team ${team.id}`;
-    card.appendChild(title);
+    title.textContent = String(team.id).padStart(2, '0'); // the number on the front of its desk
+    const seats = document.createElement('span');
+    seats.className = 'seats';
+    card.append(title, seats);
     team.seats.forEach((name) => {
       const seat = document.createElement('span');
       seat.className = name ? 'seat named' : 'seat';
       seat.textContent = name || 'Open seat';
-      card.appendChild(seat);
+      seats.appendChild(seat);
     });
     card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Show this station.`);
     card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover(i); });
