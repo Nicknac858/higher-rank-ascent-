@@ -15,7 +15,7 @@ export function shots(aspect) {
     stage: tall ? shot(0, 23, 18.5, [0, 1.2, 0], 56, 0.11) : shot(0, 15.9, 8.7, [0, 1.8, 0], wideFov, 0.012),
     // behind a duo's chairs, looking across their screens at the trophy
     team: (angle) => shot(angle, tall ? DESK_R + 7.4 : DESK_R + 4.7, tall ? 5.6 : 4.1, [Math.sin(angle) * 2.6, 1.9, Math.cos(angle) * 2.6], tall ? 56 : 42, tall ? 0.08 : 0),
-    trophy: tall ? shot(0.5, 12.5, 4.0, [0, 3.0, 0], 52, 0.06) : shot(0.5, 8.4, 3.1, [0, 3.05, 0], 40, 0.02),
+    trophy: tall ? shot(0.5, 12.5, 4.0, [0, 3.0, 0], 52, 0.06) : shot(0.5, 9.0, 3.7, [0, 3.1, 0], 40, 0.02),
   };
 }
 

@@ -15,6 +15,7 @@ import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
+import { buildTrophy } from './trophy.js';
 import { BOOT_ORDER } from './teams.js';
 import { shots, createRig } from './camera.js';
 
@@ -96,6 +97,9 @@ async function boot() {
   scene.add(arena.root);
   const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M });
   scene.add(stage.root);
+  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css });
+  scene.add(trophy.root);
+  let ignited = false;
   // a satin stage top, so the centre light spreads instead of showing as a hot dot
   arena.M.stageTop.roughness = 0.55;
   arena.M.stageTop.clearcoatRoughness = 0.42;
@@ -200,6 +204,7 @@ async function boot() {
     const seq = state.enteredAt === null ? -1 : elapsed - state.enteredAt;
     state.seq = seq;
     const motion = MOTION ? 1 : 0;
+    const rise = seq < 0 ? 0 : clamp01((seq - 2.0) / 1.6);
 
     if (state.mode === 'dive' && seq >= DIVE) state.mode = 'stage';
     skipEl.hidden = state.mode !== 'dive';
@@ -219,11 +224,18 @@ async function boot() {
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
     key.intensity = 0.9 * lit;
     back.intensity = 0.8 * lit;
-    core.intensity = 34 * lit;
+    core.intensity = (34 - 24 * rise) * lit;
+
+    // the trophy rises out of the pedestal, then the stone catches light
+    const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
+    if (seq >= 3.15 && !ignited) { ignited = true; trophy.pulse(time); }
+    const surge = 0;
+    trophy.update({ time, dt, rise, ignite, surge, motion });
 
     const power = powerAt(elapsed, !MOTION);
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
-    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.35;
+    // the rig's centre column flares as the trophy arrives, then stays soft behind it
+    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.16 + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge;
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
@@ -290,6 +302,7 @@ async function boot() {
     window.__hr = {
       quality: q,
       state,
+      view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
       renderAt({ seq = -1, frames = 2 } = {}) {
         if (seq >= 0 && state.mode === 'gate') { clock = 6; enter(); }
         const elapsed = seq < 0 ? 6 : 6 + seq;
