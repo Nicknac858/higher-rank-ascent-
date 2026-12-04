@@ -34,6 +34,36 @@ function monitorTexture(team, accent) {
     g.textBaseline = 'alphabetic';
     g.font = `800 78px ${DISPLAY}`;
     g.fillText(`TEAM ${team.id}`, 30, 122);
+    if (team.confirmed) {
+      // locked in: the player tag big, a gold-to-aqua CONFIRMED chip with a tick, and a rainbow bar
+      g.font = `800 40px ${DISPLAY}`;
+      g.fillStyle = '#ffffff';
+      g.fillText((named[0] || 'ZB PRO').toUpperCase(), 32, 182);
+      const cg = g.createLinearGradient(32, 0, 330, 0);
+      cg.addColorStop(0, '#ffb547');
+      cg.addColorStop(1, '#2ff3d2');
+      g.fillStyle = cg;
+      g.beginPath();
+      g.roundRect(30, 200, 300, 46, 23);
+      g.fill();
+      g.strokeStyle = '#120626';
+      g.lineWidth = 7;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(52, 223);
+      g.lineTo(62, 234);
+      g.lineTo(82, 212);
+      g.stroke();
+      g.fillStyle = '#120626';
+      g.font = `800 28px ${DISPLAY}`;
+      g.fillText('CONFIRMED', 96, 234);
+      const bar = g.createLinearGradient(0, 0, W, 0);
+      ['#2f7dff', '#9d00ff', '#ff3d9a', '#ffb547', '#2ff3d2'].forEach((c, k) => bar.addColorStop(k / 4, c));
+      g.fillStyle = bar;
+      g.fillRect(0, H - 22, W, 22);
+      return;
+    }
     g.font = `500 30px ${MONO}`;
     g.fillStyle = '#c9a8ff';
     g.fillText(named.length ? named.join(' + ').toUpperCase() : 'SEAT OPEN', 32, 180);

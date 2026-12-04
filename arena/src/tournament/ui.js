@@ -7,6 +7,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const openCount = (team) => team.seats.filter((s) => !s).length;
 
 export function teamSummary(team) {
+  if (team.confirmed) return 'Both ZB pros confirmed.';
   const open = openCount(team);
   const names = team.seats.filter(Boolean).join(' + ');
   if (open === 2) return '2 open seats. Invite only.';
@@ -22,7 +23,7 @@ export function buildGrid({ onHover, onPick }) {
     const li = document.createElement('li');
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'card';
+    card.className = team.confirmed ? 'card confirmed' : 'card';
     const title = document.createElement('strong');
     title.textContent = String(team.id).padStart(2, '0'); // the number on the front of its desk
     const seats = document.createElement('span');
@@ -31,7 +32,15 @@ export function buildGrid({ onHover, onPick }) {
     team.seats.forEach((name) => {
       const seat = document.createElement('span');
       seat.className = name ? 'seat named' : 'seat';
-      seat.textContent = name || 'Open seat';
+      if (name && team.confirmed) {
+        const who = document.createElement('b');
+        who.textContent = name;
+        const tick = document.createElement('i');
+        tick.textContent = 'Confirmed';
+        seat.append(who, tick);
+      } else {
+        seat.textContent = name || 'Open seat';
+      }
       seats.appendChild(seat);
     });
     card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Show this station.`);
