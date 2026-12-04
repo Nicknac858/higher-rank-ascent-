@@ -337,6 +337,7 @@ async function boot() {
     const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
     if (seq >= 3.15 && !ignited) { ignited = true; trophy.pulse(time); }
     trophy.update({ time, dt, rise, ignite, surge, motion });
+    trophy.faceName(camera, dt, motion);
 
     // ambient crackle: a hint from the stands, busy during the power-up, then calm
     const rate = seq < 0 ? (elapsed > 1.8 ? 0.9 : 0) : seq < 4.8 ? 8 : state.mode === 'team' ? 1.5 : 4;

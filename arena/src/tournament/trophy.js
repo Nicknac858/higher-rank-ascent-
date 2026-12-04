@@ -130,10 +130,11 @@ function shockMaterial(accent) {
   });
 }
 
-// The plate on the pedestal: the Higher Rank chevrons either side of the name, on dark glass edged in
-// the site's colours (blue, ultraviolet, magenta, gold).
+// The name band on the pedestal: a smooth collar round the middle step with the name three times;
+// it turns gently so one name always faces the camera, from the front and from every team's close-up. Higher Rank chevrons at each end, dark glass edged in the site's
+// colours (blue, ultraviolet, magenta, gold). No soft glows: they bloomed into a haze.
 function nameplate() {
-  const W = 1024, H = 336;
+  const W = 2048, H = 260;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -143,57 +144,55 @@ function nameplate() {
   bg.addColorStop(1, '#09051a');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
-  // a faint diagonal sheen across the plate
-  const sh = g.createLinearGradient(0, 0, W, H);
-  sh.addColorStop(0.3, 'rgba(255,255,255,0)');
-  sh.addColorStop(0.42, 'rgba(255,255,255,0.07)');
-  sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-  g.fillStyle = sh;
-  g.fillRect(0, 0, W, H);
   const rim = g.createLinearGradient(0, 0, W, 0);
-  rim.addColorStop(0, '#2f7dff');
-  rim.addColorStop(0.35, '#9d00ff');
-  rim.addColorStop(0.7, '#ff3d9a');
-  rim.addColorStop(1, '#ffb547');
-  g.strokeStyle = rim;
-  g.lineWidth = 14;
-  g.strokeRect(7, 7, W - 14, H - 14);
-  g.strokeStyle = 'rgba(255,255,255,0.35)';
-  g.lineWidth = 2;
-  g.strokeRect(20, 20, W - 40, H - 40);
-  // the brand chevrons (the site's 20x20 mark), glowing
+  ['#2f7dff', '#9d00ff', '#ff3d9a', '#ffb547', '#ff3d9a', '#9d00ff', '#2f7dff'].forEach((col, k, all) => rim.addColorStop(k / (all.length - 1), col));
+  g.fillStyle = rim;
+  g.fillRect(0, 0, W, 11);
+  g.fillRect(0, H - 11, W, 11);
+  g.fillStyle = 'rgba(255,255,255,0.4)';
+  g.fillRect(0, 18, W, 2);
+  g.fillRect(0, H - 20, W, 2);
+  // the brand chevrons (the site's 20x20 mark)
   const mark = new Path2D('M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z');
-  const chev = (x, flip) => {
+  const chev = (x, warm) => {
     g.save();
-    g.translate(x, H / 2 - 10.8 * 7.5);
-    g.scale(7.5, 7.5);
+    g.translate(x, H / 2 - 10.8 * 6.4);
+    g.scale(6.4, 6.4);
     const cg = g.createLinearGradient(0, 3, 0, 18);
-    cg.addColorStop(0, flip ? '#ffd48a' : '#9fd0ff');
+    cg.addColorStop(0, warm ? '#ffd48a' : '#9fd0ff');
     cg.addColorStop(0.5, '#c04bff');
     cg.addColorStop(1, '#ff3d9a');
-    g.shadowColor = '#b54bff';
-    g.shadowBlur = 3;
     g.fillStyle = cg;
     g.fill(mark);
     g.restore();
   };
-  chev(40, false);
-  chev(W - 40 - 150, true);
-  const tg = g.createLinearGradient(0, H / 2 - 55, 0, H / 2 + 55);
+  // four marks: one at each end and one either side of the name
+  const tg = g.createLinearGradient(0, H / 2 - 50, 0, H / 2 + 50);
   tg.addColorStop(0, '#ffffff');
   tg.addColorStop(1, '#dcc4ff');
   g.fillStyle = tg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `800 108px ${DISPLAY}`;
-  g.shadowColor = 'rgba(157,0,255,0.9)';
-  g.shadowBlur = 18;
-  g.fillText('HIGHER RANK', W / 2, H / 2 + 6, W - 2 * 196);
+  const room = W - 2 * 400;
+  let size = 118;
+  g.font = `800 ${size}px ${DISPLAY}`;
+  size = Math.floor(size * Math.min(1, room / g.measureText('HIGHER RANK').width));
+  g.font = `800 ${size}px ${DISPLAY}`;
+  const tw = g.measureText('HIGHER RANK').width;
+  chev(W / 2 - tw / 2 - 170, false);
+  chev(W / 2 + tw / 2 + 40, true);
+  g.lineJoin = 'round';
+  g.lineWidth = 7;
+  g.strokeStyle = '#0b0418';
+  g.strokeText('HIGHER RANK', W / 2, H / 2 + 6);
+  g.fillText('HIGHER RANK', W / 2, H / 2 + 6);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
+
+const _p = new THREE.Vector3();
 
 export function buildTrophy({ accent, accentCss }) {
   const root = new THREE.Group();
@@ -210,8 +209,14 @@ export function buildTrophy({ accent, accentCss }) {
   body.add(new THREE.Mesh(merge([step(0.98, 0.92, 0.2, 0), step(0.7, 0.7, 0.3, 0.24), step(0.4, 0.17, 0.36, 0.58)]).toNonIndexed(), forged));
   forged.flatShading = true;
   body.add(new THREE.Mesh(merge([step(0.84, 0.84, 0.04, 0.2), step(0.52, 0.52, 0.04, 0.54), step(0.2, 0.2, 0.03, 0.94)]), trim));
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.17), new THREE.MeshBasicMaterial({ map: nameplate(), toneMapped: false }));
-  plate.position.set(0, 0.39, 0.7 * Math.cos(Math.PI / 8) + 0.006);
+  // the name collar: a smooth ring just outside the middle step's corners, the name three times round
+  // (one centred on the front at rest). Kept under the bloom threshold so the letters stay crisp.
+  const band = new THREE.CylinderGeometry(0.712, 0.712, 0.17, 96, 1, true, -Math.PI, 2 * Math.PI);
+  const bandMap = nameplate();
+  bandMap.wrapS = THREE.RepeatWrapping;
+  bandMap.repeat.x = 3;
+  const plate = new THREE.Mesh(band, new THREE.MeshBasicMaterial({ map: bandMap, color: new THREE.Color(0.66, 0.66, 0.66), toneMapped: false }));
+  plate.position.y = 0.39;
   body.add(plate);
 
   // the turning head: crystal and chevrons
@@ -256,6 +261,15 @@ export function buildTrophy({ accent, accentCss }) {
     top: new THREE.Vector3(0, PED_TOP + 3.57 * SCALE, 0),
     pulse(time) { shockAt = time; },
     // rise: 0 hidden in the pedestal, 1 standing. ignite: the stone lights. surge: the drop-in burst.
+    // turn the collar so the nearest of its three names faces the camera
+    faceName(camera, dt, motion) {
+      plate.getWorldPosition(_p);
+      const az = Math.atan2(camera.position.x - _p.x, camera.position.z - _p.z) - root.rotation.y - body.rotation.y;
+      const step = (2 * Math.PI) / 3;
+      let d = az - plate.rotation.y;
+      d -= Math.round(d / step) * step;
+      plate.rotation.y += motion ? d * Math.min(1, dt * 3) : d;
+    },
     update({ time, dt, rise, ignite, surge, motion }) {
       const k = 1 - Math.pow(1 - rise, 3);
       body.visible = rise > 0.001;
