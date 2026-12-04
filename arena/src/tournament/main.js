@@ -207,7 +207,8 @@ async function boot() {
     const tier = (Math.random() * 3) | 0;
     from.set(Math.sin(a) * (0.5 + 0.16 * tier), 2.6 + 0.55 * tier, Math.cos(a) * (0.5 + 0.16 * tier));
     if (!target) target = to.set(Math.sin(a) * 2.2, 0.91, Math.cos(a) * 2.2);
-    sparks.strike(from, target, opts);
+    // no thrown light here: it blooms into a white spot on the chevrons
+    sparks.strike(from, target, { light: false, ...opts });
   }
   let trophyIdle = 1.5;
   const struck = new Array(stage.pods.length).fill(false);

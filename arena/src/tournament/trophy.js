@@ -158,7 +158,7 @@ export function buildTrophy({ accent, accentCss }) {
   const accentCol = new THREE.Color(accent);
 
   const forged = new THREE.MeshPhysicalMaterial({ color: 0x241a36, metalness: 1.0, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 2.0 });
-  const chrome = new THREE.MeshPhysicalMaterial({ color: 0xbfa2ee, metalness: 1.0, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 2.6, emissive: accentCol, emissiveIntensity: 0, flatShading: true });
+  const chrome = new THREE.MeshPhysicalMaterial({ color: 0xbfa2ee, metalness: 1.0, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.28, envMapIntensity: 2.6, emissive: accentCol, emissiveIntensity: 0, flatShading: true });
   const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 0, 0), toneMapped: false });
 
   // plinth: two eight-sided steps and a neck, with light in the seams
@@ -228,7 +228,7 @@ export function buildTrophy({ accent, accentCss }) {
       crystalMat.uniforms.uSurge.value = surge;
       trim.color.copy(accentCol).multiplyScalar(0.25 + 3.4 * ignite + 5 * surge);
       chrome.emissiveIntensity = 0.05 * ignite + 0.35 * surge;
-      keyLight.intensity = 30 * rise;
+      keyLight.intensity = 20 * rise;
       underLight.intensity = 10 * ignite + 22 * surge;
       const s = (time - shockAt) / 1.5;
       shock.visible = s >= 0 && s < 1 && !!motion;
