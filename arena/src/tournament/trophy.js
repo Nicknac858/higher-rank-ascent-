@@ -130,21 +130,65 @@ function shockMaterial(accent) {
   });
 }
 
-function nameplate(accentCss) {
+// The plate on the pedestal: the Higher Rank chevrons either side of the name, on dark glass edged in
+// the site's colours (blue, ultraviolet, magenta, gold).
+function nameplate() {
+  const W = 1024, H = 336;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#12081f';
-  g.fillRect(0, 0, 512, 128);
-  g.strokeStyle = accentCss;
-  g.lineWidth = 8;
-  g.strokeRect(4, 4, 504, 120);
-  g.fillStyle = '#f2e9ff';
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#22103d');
+  bg.addColorStop(1, '#09051a');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  // a faint diagonal sheen across the plate
+  const sh = g.createLinearGradient(0, 0, W, H);
+  sh.addColorStop(0.3, 'rgba(255,255,255,0)');
+  sh.addColorStop(0.42, 'rgba(255,255,255,0.07)');
+  sh.addColorStop(0.5, 'rgba(255,255,255,0)');
+  g.fillStyle = sh;
+  g.fillRect(0, 0, W, H);
+  const rim = g.createLinearGradient(0, 0, W, 0);
+  rim.addColorStop(0, '#2f7dff');
+  rim.addColorStop(0.35, '#9d00ff');
+  rim.addColorStop(0.7, '#ff3d9a');
+  rim.addColorStop(1, '#ffb547');
+  g.strokeStyle = rim;
+  g.lineWidth = 14;
+  g.strokeRect(7, 7, W - 14, H - 14);
+  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.lineWidth = 2;
+  g.strokeRect(20, 20, W - 40, H - 40);
+  // the brand chevrons (the site's 20x20 mark), glowing
+  const mark = new Path2D('M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z');
+  const chev = (x, flip) => {
+    g.save();
+    g.translate(x, H / 2 - 10.8 * 7.5);
+    g.scale(7.5, 7.5);
+    const cg = g.createLinearGradient(0, 3, 0, 18);
+    cg.addColorStop(0, flip ? '#ffd48a' : '#9fd0ff');
+    cg.addColorStop(0.5, '#c04bff');
+    cg.addColorStop(1, '#ff3d9a');
+    g.shadowColor = '#b54bff';
+    g.shadowBlur = 3;
+    g.fillStyle = cg;
+    g.fill(mark);
+    g.restore();
+  };
+  chev(40, false);
+  chev(W - 40 - 150, true);
+  const tg = g.createLinearGradient(0, H / 2 - 55, 0, H / 2 + 55);
+  tg.addColorStop(0, '#ffffff');
+  tg.addColorStop(1, '#dcc4ff');
+  g.fillStyle = tg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `800 56px ${DISPLAY}`;
-  g.fillText('HIGHER RANK', 256, 68, 460);
+  g.font = `800 108px ${DISPLAY}`;
+  g.shadowColor = 'rgba(157,0,255,0.9)';
+  g.shadowBlur = 18;
+  g.fillText('HIGHER RANK', W / 2, H / 2 + 6, W - 2 * 196);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -166,7 +210,7 @@ export function buildTrophy({ accent, accentCss }) {
   body.add(new THREE.Mesh(merge([step(0.98, 0.92, 0.2, 0), step(0.7, 0.7, 0.3, 0.24), step(0.4, 0.17, 0.36, 0.58)]).toNonIndexed(), forged));
   forged.flatShading = true;
   body.add(new THREE.Mesh(merge([step(0.84, 0.84, 0.04, 0.2), step(0.52, 0.52, 0.04, 0.54), step(0.2, 0.2, 0.03, 0.94)]), trim));
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.125), new THREE.MeshBasicMaterial({ map: nameplate(accentCss), toneMapped: false }));
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.17), new THREE.MeshBasicMaterial({ map: nameplate(), toneMapped: false }));
   plate.position.set(0, 0.39, 0.7 * Math.cos(Math.PI / 8) + 0.006);
   body.add(plate);
 

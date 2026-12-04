@@ -149,7 +149,49 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .team-view h3, .drop-view .big { margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase; text-shadow: 0 2px 30px #000; }
 .team-view h3 { font-size: clamp(30px, 4vw, 66px); }
 .team-view p, .drop-view .sub { margin: 0 0 8px; font-size: clamp(16px, 1.4vw, 22px); color: var(--body); text-shadow: 0 2px 14px #000; }
-.drop-view .big { font-size: clamp(44px, min(8.6vw, 14vh), 168px); line-height: 0.92; }
+/* Drop in: "Invite only" sits in a ticket ringed by the site's colours, the same moving edge as the
+   main site's Enter the arena tab, so the two read as one family */
+.drop-view .big {
+  --spin: 0deg;
+  position: relative; isolation: isolate; padding: 0.34em 0.8em 0.3em;
+  font-size: clamp(28px, min(4.8vw, 8.5vh), 84px); line-height: 1; letter-spacing: 0.01em; text-shadow: none;
+  border-radius: 0.34em; animation: tab-spin 4.5s linear infinite, badge-pop 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.25) both;
+}
+.drop-view .big::before {
+  content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit;
+  background: conic-gradient(from var(--spin), #2f7dff, #9d00ff, #ff3d9a, #ffb547, #2ff3d2, #2f7dff);
+}
+.drop-view .big::after {
+  content: ''; position: absolute; inset: 3px; z-index: -1; border-radius: calc(0.34em - 3px);
+  background: linear-gradient(115deg, rgba(30, 8, 62, 0.95), rgba(8, 12, 34, 0.93) 60%, rgba(40, 6, 40, 0.93));
+}
+.badge-halo {
+  --spin: 0deg;
+  position: absolute; inset: -10px; z-index: -3; border-radius: 0.5em; pointer-events: none;
+  background: conic-gradient(from var(--spin), #2f7dff, #9d00ff, #ff3d9a, #ffb547, #2ff3d2, #2f7dff);
+  filter: blur(22px); opacity: 0.8; animation: tab-spin 4.5s linear infinite;
+}
+.badge-word {
+  display: block;
+  background: linear-gradient(90deg, #ffffff, #e9d4ff 35%, #9fd0ff 68%, #ffd48a);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 14px rgba(192, 75, 255, 0.55));
+}
+/* "10 duos take the stage": the number set big in the site's warm-to-violet colours, the words in the
+   wide display face beside it */
+.drop-view .sub { display: flex; align-items: center; gap: 0.55em; margin: 6px 0 10px; text-shadow: none; animation: badge-pop 0.55s 0.12s cubic-bezier(0.2, 0.9, 0.25, 1.25) both; }
+.drop-view .sub .num {
+  font-weight: 800; font-stretch: 125%; font-size: clamp(34px, min(3.6vw, 6.4vh), 64px); line-height: 0.9; letter-spacing: -0.02em;
+  background: linear-gradient(160deg, #ffd48a, #ff3d9a 45%, #b54bff);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 12px rgba(255, 61, 154, 0.5));
+}
+.drop-view .sub .words {
+  padding-left: 0.6em; border-left: 2px solid; border-image: linear-gradient(#2f7dff, #9d00ff, #ff3d9a) 1;
+  font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: clamp(15px, min(1.45vw, 2.6vh), 26px); line-height: 1.05; letter-spacing: 0.02em;
+  color: #f4ecff; max-width: 9.5em; text-align: left; filter: drop-shadow(0 2px 10px #000);
+}
+@keyframes badge-pop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: none; } }
 .arena-ui.focus .headline, .arena-ui.focus .deck, .arena-ui.focus .grid, .arena-ui.focus .leads { opacity: 0; visibility: hidden; }
 .arena-ui.dropping { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 
@@ -187,6 +229,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .drop-view .big, .badge-halo, .drop-view .sub { animation: none; }
   .gate, .headline, .deck, .card, .arena-ui.dropping { transition: none; }
   .card .seat { animation: none !important; }
 }
