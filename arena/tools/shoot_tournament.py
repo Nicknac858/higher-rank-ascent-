@@ -40,10 +40,10 @@ try:
                     js, item = item[3:].rsplit('@', 1)
                     page.evaluate(js)
                 seq = -1 if item == 'g' else float(item)
-                calls = page.evaluate(f'window.__hr.renderAt({{seq: {seq}}})')
+                calls = page.evaluate(f'window.__hr.renderAt({{seq: {seq}, warm: 24}})')
                 if seq >= 0:
                     page.wait_for_timeout(1100)  # let CSS transitions finish
-                    page.evaluate(f'window.__hr.renderAt({{seq: {seq}}})')
+                    page.evaluate(f'window.__hr.renderAt({{seq: {seq}, warm: 24, frames: 4}})')
                 page.screenshot(path=f'{out}/{name}-{i}-{"gate" if seq < 0 else item}.png')
                 log.append(f'[{name}] {item}: {calls} draw calls (last pass)')
         b.close()

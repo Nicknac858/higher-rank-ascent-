@@ -16,6 +16,7 @@ import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy } from './trophy.js';
+import { buildSparks } from './sparks.js';
 import { BOOT_ORDER, TEAMS } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
@@ -153,6 +154,8 @@ async function boot() {
   const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css });
   scene.add(trophy.root);
   let ignited = false;
+  const sparks = buildSparks({ accent: ACCENT.hex, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
+  scene.add(sparks.root);
   // a satin stage top, so the centre light spreads instead of showing as a hot dot
   arena.M.stageTop.roughness = 0.55;
   arena.M.stageTop.clearcoatRoughness = 0.42;
@@ -190,6 +193,19 @@ async function boot() {
   composer.addPass(finish);
 
   const anchors = stage.pods.map((p) => p.anchor);
+
+  // arcs off the trophy itself: from a point on a chevron to the stage or out to a desk
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  function trophyArc(target, opts) {
+    const a = Math.random() * Math.PI * 2;
+    const tier = (Math.random() * 3) | 0;
+    from.set(Math.sin(a) * (0.5 + 0.16 * tier), 2.6 + 0.55 * tier, Math.cos(a) * (0.5 + 0.16 * tier));
+    if (!target) target = to.set(Math.sin(a) * 2.2, 0.91, Math.cos(a) * 2.2);
+    sparks.strike(from, target, opts);
+  }
+  let trophyIdle = 1.5;
+  const struck = new Array(stage.pods.length).fill(false);
 
   // ---------- sizing ----------
   let viewH = innerHeight;
@@ -291,6 +307,12 @@ async function boot() {
       const at = 1.0 + BOOT_ORDER.indexOf(p.i) * 0.14;
       const boot = seq < 0 ? 0 : clamp01((seq - at) / 0.55);
       p.power = 0.1 * clamp01(elapsed - 0.8) + 0.9 * boot;
+      // each station crackles as its power comes on
+      if (MOTION && boot > 0 && boot < 1 && !struck[p.i]) {
+        struck[p.i] = true;
+        sparks.strikePod(p, { width: 0.07, sparks: 22 });
+        sparks.strikePod(p, { light: false });
+      }
       p.slot.uniforms.uDraw.value = seq < 0 ? clamp01((elapsed - 1.2) / 1.6) : 1;
       const lit = state.hover === p.i || state.team === p.i;
       // a wave runs round the stations as the drop hits
@@ -307,6 +329,18 @@ async function boot() {
     const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
     if (seq >= 3.15 && !ignited) { ignited = true; trophy.pulse(time); }
     trophy.update({ time, dt, rise, ignite, surge, motion });
+
+    // ambient crackle: a hint from the stands, busy during the power-up, then calm
+    const rate = seq < 0 ? (elapsed > 1.8 ? 0.9 : 0) : seq < 4.8 ? 8 : state.mode === 'team' ? 1.5 : 4;
+    if (MOTION) {
+      if (seq >= 3.15 && seq < 4.0 && Math.random() < dt * 16) trophyArc(null, { width: 0.07 });
+      if (surge > 0.25 && Math.random() < dt * 22 * surge) {
+        trophyArc(Math.random() < 0.6 ? stage.pods[(Math.random() * 10) | 0].strikes.corners[(Math.random() * 4) | 0] : null, { width: 0.075, amp: 0.1, sparks: 18 });
+      }
+      trophyIdle -= dt;
+      if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.045, sparks: 8 }); trophyIdle = 1.2 + Math.random() * 2.2; }
+    }
+    sparks.update({ dt, camera, rate, hot: state.mode === 'team' ? state.team : state.hover, motion: MOTION });
 
     const power = powerAt(elapsed, !MOTION);
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
@@ -380,9 +414,10 @@ async function boot() {
       quality: q,
       state,
       view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
-      renderAt({ seq = -1, frames = 2 } = {}) {
+      renderAt({ seq = -1, frames = 2, warm = 0 } = {}) {
         if (seq >= 0 && state.mode === 'gate') { clock = 6; enter(); }
         const elapsed = seq < 0 ? 6 : 6 + seq;
+        for (let i = 0; i < warm; i++) { sparks.update({ dt: 1 / 60, camera, rate: seq < 0 ? 0.6 : 5, hot: state.hover, motion: MOTION }); }
         for (let i = 0; i < frames; i++) renderFrame({ time: elapsed + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
         return renderer.info.render.calls;
       },
