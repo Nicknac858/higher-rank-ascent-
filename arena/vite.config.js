@@ -12,7 +12,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: single ? [viteSingleFile()] : [],
-    define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
+    define: {
+      __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')),
+      // the one-file tournament copy has no home page beside it to link to
+      __STANDALONE__: JSON.stringify(mode === 'tournament'),
+    },
     build: {
       outDir: mode === 'single' ? 'dist-single' : mode === 'tournament' ? 'dist-tournament' : 'dist',
       rollupOptions: { input },

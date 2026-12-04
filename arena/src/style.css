@@ -288,6 +288,7 @@ main { position: relative; z-index: 2; }
 @media (max-width: 760px) {
   .menu a:not(.cta), .menu-pill { display: none; }
   .menu a.cta { padding: 12px 15px; font-size: 13px; }
+  .menu a.to-tourney { display: inline-block; padding: 12px 9px; font-size: 13px; }
   .brand span { font-size: 13px; }
   .hero-row { display: block; margin-bottom: 18px; }
   .scroll { display: none; }
@@ -301,6 +302,11 @@ main { position: relative; z-index: 2; }
     background: linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 30%, rgba(0,0,0,0) 52%);
   }
   .foot { flex-direction: column; gap: 4px; }
+}
+
+/* narrow phones: the chevron alone stands for the brand so Tournament and the main action both fit */
+@media (max-width: 460px) {
+  body:not(.tourney) .brand span { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

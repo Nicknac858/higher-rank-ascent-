@@ -28,11 +28,16 @@ const MOTION = !REDUCED;
 const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
 // arriving from the main site's "Tournament" link skips the gate and dives straight in
 const AUTO_ENTER = location.hash.split(/[-+_,#]/).includes('enter');
-const DIVE = 2.8; // seconds
+const DIVE = 2.4; // seconds
 
 const html = document.documentElement;
 html.style.setProperty('--accent', ACCENT.css);
 const $ = (s) => document.querySelector(s);
+if (__STANDALONE__) {
+  $('.menu').remove();
+  $('.brand').removeAttribute('href');
+  $('.brand').setAttribute('aria-label', 'Higher Rank');
+}
 const gateEl = $('.gate');
 const skipEl = $('.skip-dive');
 const uiEl = $('.arena-ui');
@@ -269,7 +274,7 @@ async function boot() {
     state.enteredAt = clock;
     gateEl.classList.add('gone');
     skipEl.hidden = !MOTION;
-    diveFor = set.tall ? 2.2 : DIVE; // a shorter flight on phones
+    diveFor = set.tall ? 2.0 : DIVE; // a shorter flight on phones
     rig.go(set.stage, clock, MOTION ? diveFor : 0, { dip: set.tall ? 3 : 4.2, swing: -0.62 });
     if (!MOTION) { state.enteredAt = clock - 60; showStageUI(); uiEl.classList.add('show-head'); }
   }
