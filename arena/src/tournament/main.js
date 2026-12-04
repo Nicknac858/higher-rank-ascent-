@@ -16,7 +16,8 @@ import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy } from './trophy.js';
-import { BOOT_ORDER } from './teams.js';
+import { BOOT_ORDER, TEAMS } from './teams.js';
+import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
 
 const params = new URLSearchParams(location.search);
@@ -40,10 +41,61 @@ const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
 // ---------- page state (works with or without WebGL) ----------
 const state = {
-  mode: 'gate', // gate | dive | stage
+  mode: 'gate', // gate | dive | stage | team | drop
   enteredAt: null,
   seq: 0, // seconds since the visitor entered
+  hover: -1,
+  team: -1,
+  dropAt: null,
 };
+const teamEl = $('.team-view');
+const dropViewEl = $('.drop-view');
+// the 3D scene plugs its camera moves in here once it is running
+const scene3d = { toTeam() {}, toStage() {}, toTrophy() {} };
+
+const grid = buildGrid({
+  onHover: (i) => { state.hover = i; },
+  onPick: (i) => {
+    state.mode = 'team';
+    state.team = i;
+    state.hover = -1;
+    uiEl.classList.add('focus');
+    teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
+    teamEl.querySelector('p').textContent = teamSummary(TEAMS[i]);
+    teamEl.hidden = false;
+    teamEl.querySelector('button').focus({ preventScroll: true });
+    scene3d.toTeam(i);
+  },
+});
+
+function drop() {
+  state.mode = 'drop';
+  state.hover = -1;
+  uiEl.classList.add('dropping');
+  dropViewEl.hidden = false;
+  dropViewEl.querySelector('button').focus({ preventScroll: true });
+  scene3d.toTrophy();
+}
+
+function backToGrid() {
+  if (state.mode !== 'team' && state.mode !== 'drop') return;
+  const from = state.mode;
+  const team = state.team;
+  state.mode = 'stage';
+  state.team = -1;
+  state.dropAt = null;
+  uiEl.classList.remove('focus', 'dropping');
+  teamEl.hidden = true;
+  dropViewEl.hidden = true;
+  scene3d.toStage();
+  // hand keyboard focus back to where the visitor came from
+  const el = from === 'drop' ? $('.drop') : document.querySelectorAll('.card')[team];
+  el?.focus({ preventScroll: true });
+  state.hover = -1;
+}
+
+$('.drop').addEventListener('click', drop);
+document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', backToGrid));
 
 function showStageUI() {
   uiEl.hidden = false;
@@ -55,6 +107,7 @@ function fallback(reason) {
   state.mode = 'stage';
   showStageUI();
   uiEl.classList.add('show-head');
+  grid.update({ draw: 99, camera: new THREE.PerspectiveCamera(), anchors: TEAMS.map(() => new THREE.Vector3()), hot: -1 });
 }
 
 async function boot() {
@@ -136,6 +189,8 @@ async function boot() {
   finish.dithering = true;
   composer.addPass(finish);
 
+  const anchors = stage.pods.map((p) => p.anchor);
+
   // ---------- sizing ----------
   let viewH = innerHeight;
   let lastW = 0;
@@ -144,7 +199,19 @@ async function boot() {
   let set = shots(innerWidth / innerHeight);
   const rig = createRig();
   const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
-  const shotFor = () => (state.mode === 'gate' ? set.gate : set.stage);
+  const shotFor = () => {
+    if (state.mode === 'gate') return set.gate;
+    if (state.mode === 'team') return set.team(stage.pods[state.team].angle);
+    return state.mode === 'drop' ? set.trophy : set.stage;
+  };
+  scene3d.toTeam = (i) => rig.go(set.team(stage.pods[i].angle), clock, MOTION ? 1.5 : 0);
+  scene3d.toStage = () => rig.go(set.stage, clock, MOTION ? 1.3 : 0);
+  scene3d.toTrophy = () => {
+    state.dropAt = clock;
+    secondPulse = false;
+    trophy.pulse(performance.now() / 1000);
+    rig.go(set.trophy, clock, MOTION ? 1.3 : 0, { dip: 0.6, swing: 0.5 });
+  };
 
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth;
@@ -178,6 +245,7 @@ async function boot() {
 
   // ---------- entering ----------
   let clock = 0; // seconds since the scene first rendered
+  let secondPulse = false;
   function enter() {
     if (state.mode !== 'gate') return;
     state.mode = MOTION ? 'dive' : 'stage';
@@ -194,7 +262,7 @@ async function boot() {
   }
   gateEl.addEventListener('click', enter);
   skipEl.addEventListener('click', skip);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') skip(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { skip(); backToGrid(); } });
 
   // ---------- frame ----------
   function renderFrame({ time, elapsed, dt }) {
@@ -213,12 +281,21 @@ async function boot() {
 
     const focusDist = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
 
+    // "Drop in": a burst from the trophy that every station answers
+    const dropT = state.dropAt === null ? -1 : elapsed - state.dropAt;
+    const surge = dropT < 0 || !MOTION ? 0 : dropT < 0.9 ? dropT / 0.9 : Math.exp(-(dropT - 0.9) * 1.3);
+    if (dropT >= 0.9 && !secondPulse) { secondPulse = true; trophy.pulse(time); }
+
     // stations: faint standby at the gate, then a power-up chain as you arrive
     stage.pods.forEach((p) => {
       const at = 1.0 + BOOT_ORDER.indexOf(p.i) * 0.14;
       const boot = seq < 0 ? 0 : clamp01((seq - at) / 0.55);
       p.power = 0.1 * clamp01(elapsed - 0.8) + 0.9 * boot;
       p.slot.uniforms.uDraw.value = seq < 0 ? clamp01((elapsed - 1.2) / 1.6) : 1;
+      const lit = state.hover === p.i || state.team === p.i;
+      // a wave runs round the stations as the drop hits
+      const wave = surge * Math.max(0, Math.sin(dropT * 9 - BOOT_ORDER.indexOf(p.i) * 0.7));
+      p.hot = Math.max(damp(p.hot, lit ? 1 : 0, 9, dt), wave);
     });
     stage.update({ time, motion });
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
@@ -229,7 +306,6 @@ async function boot() {
     // the trophy rises out of the pedestal, then the stone catches light
     const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
     if (seq >= 3.15 && !ignited) { ignited = true; trophy.pulse(time); }
-    const surge = 0;
     trophy.update({ time, dt, rise, ignite, surge, motion });
 
     const power = powerAt(elapsed, !MOTION);
@@ -242,6 +318,7 @@ async function boot() {
     reflFrame++;
     if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
     composer.render(dt);
+    if (!uiEl.hidden) grid.update({ draw: seq - 2.5, camera, anchors, hot: state.hover });
   }
   let reflFrame = 0;
 

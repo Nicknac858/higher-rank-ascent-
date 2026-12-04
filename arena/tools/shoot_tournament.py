@@ -1,13 +1,13 @@
 """Screenshot the tournament page with headless Chrome + SwiftShader.
 
 usage: python3 -I tools/shoot_tournament.py <dist_dir> <out_dir> <desktop|mobile|both> <shots> [query]
-shots: comma list. "g" = gate, a number = seconds after entering, "js:<expr>@<seq>" runs page JS first.
+shots: list separated by |. "g" = gate, a number = seconds after entering, "js:<expr>@<seq>" runs page JS first.
 """
 import sys, os, time, json, subprocess, socket
 from playwright.sync_api import sync_playwright
 
 dist, out, which = sys.argv[1], sys.argv[2], sys.argv[3]
-items = sys.argv[4].split(',')
+items = sys.argv[4].split('|')
 extra = sys.argv[5] if len(sys.argv) > 5 else ''
 os.makedirs(out, exist_ok=True)
 s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
