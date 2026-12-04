@@ -67,7 +67,7 @@ function flatTorus(r, tube, y, radial = 6, tubular = 256) {
 
 
 // mergeGeometries needs matching index/attribute layouts; normalise first.
-function merge(geos) {
+export function merge(geos) {
   const anyNonIndexed = geos.some((g) => !g.index);
   const list = geos.map((g0) => {
     const g = anyNonIndexed && g0.index ? g0.toNonIndexed() : g0;
@@ -125,7 +125,85 @@ function buildTruss(R, Y, segs, w, t, material, lacing = true) {
   return group;
 }
 
-export function buildArena({ quality, renderer, accent = null }) {
+// ---------- furniture (shared with the tournament stage) ----------
+export const rbox = (w, h, d, r, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
+export const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+};
+const _bm = new THREE.Matrix4();
+export const place = (list, yaw, pos) => {
+  _bm.makeRotationY(yaw).setPosition(pos);
+  return list.map((g) => g.applyMatrix4(_bm));
+};
+
+export function chair() {
+  const L = []; const Mt = []; const P = []; const A = [];
+  // five-star base with casters
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * TAU + 0.3;
+    Mt.push(at(rbox(0.05, 0.035, 0.31, 0.012), Math.sin(a) * 0.165, 0.085, Math.cos(a) * 0.165, -0.12, a));
+    P.push(at(new THREE.CylinderGeometry(0.03, 0.03, 0.034, 12), Math.sin(a) * 0.31, 0.032, Math.cos(a) * 0.31, 0, a, Math.PI / 2));
+  }
+  Mt.push(at(new THREE.CylinderGeometry(0.052, 0.06, 0.06, 16), 0, 0.1, 0));
+  Mt.push(at(new THREE.CylinderGeometry(0.021, 0.021, 0.3, 12), 0, 0.27, 0));
+  P.push(at(new THREE.CylinderGeometry(0.036, 0.04, 0.13, 16), 0, 0.19, 0));
+  Mt.push(at(rbox(0.24, 0.04, 0.24, 0.012), 0, 0.42, 0));
+  // seat with side bolsters
+  L.push(at(rbox(0.38, 0.085, 0.46, 0.035, 3), 0, 0.48, 0.02));
+  for (const sx of [-1, 1]) L.push(at(rbox(0.075, 0.12, 0.48, 0.035, 3), sx * 0.225, 0.5, 0.02));
+  // armrests
+  for (const sx of [-1, 1]) {
+    P.push(at(rbox(0.035, 0.22, 0.07, 0.012), sx * 0.3, 0.55, -0.04));
+    P.push(at(rbox(0.09, 0.03, 0.27, 0.013), sx * 0.3, 0.675, -0.01));
+  }
+  // backrest, tilted back about its base
+  const back = [];
+  const backA = [];
+  back.push(at(rbox(0.44, 0.7, 0.075, 0.035, 3), 0, 0.38, -0.02));
+  back.push(at(rbox(0.31, 0.2, 0.075, 0.035, 3), 0, 0.82, -0.02));
+  for (const sx of [-1, 1]) {
+    back.push(at(rbox(0.08, 0.6, 0.12, 0.04, 3), sx * 0.25, 0.33, 0.005, 0, -sx * 0.1));
+    back.push(at(rbox(0.095, 0.2, 0.11, 0.04, 3), sx * 0.235, 0.7, 0.0, 0, -sx * 0.28));
+    backA.push(at(rbox(0.014, 0.56, 0.014, 0.006), sx * 0.212, 0.34, 0.068, 0, -sx * 0.1));
+  }
+  back.push(at(rbox(0.24, 0.11, 0.065, 0.03, 3), 0, 0.82, 0.05));
+  back.push(at(rbox(0.3, 0.12, 0.06, 0.03, 3), 0, 0.2, 0.05));
+  for (const g of [...back, ...backA]) { g.rotateX(-0.2); g.translate(0, 0.5, -0.22); }
+  L.push(...back);
+  A.push(...backA);
+  return { L, Mt, P, A };
+}
+
+export function deskSet() {
+  const P = []; const S = []; const K = []; const Pd = [];
+  // monitor: base, neck, back housing, thin-bezel panel, screen
+  P.push(at(rbox(0.27, 0.014, 0.2, 0.006), 0, 0.007, 0.0));
+  P.push(at(rbox(0.06, 0.3, 0.026, 0.009), 0, 0.165, -0.05, -0.1));
+  const head = [];
+  head.push(rbox(0.3, 0.2, 0.05, 0.02));
+  head[0].translate(0, -0.02, -0.04);
+  head.push(rbox(0.62, 0.365, 0.022, 0.006));
+  const scr = new THREE.PlaneGeometry(0.604, 0.344);
+  scr.translate(0, 0.004, 0.0115);
+  for (const g of [...head, scr]) { g.rotateX(-0.06); g.translate(0, 0.37, -0.025); }
+  P.push(...head);
+  S.push(scr);
+  // keyboard (backlit keys on top), mouse pad and mouse to the player's right
+  P.push(at(rbox(0.36, 0.022, 0.13, 0.007), -0.04, 0.011, 0.3));
+  const top = new THREE.PlaneGeometry(0.34, 0.11);
+  top.rotateX(-Math.PI / 2);
+  top.translate(-0.04, 0.0225, 0.3);
+  K.push(top);
+  Pd.push(at(rbox(0.4, 0.004, 0.32, 0.002), 0.34, 0.002, 0.28));
+  P.push(at(rbox(0.064, 0.036, 0.12, 0.028, 3), 0.36, 0.022, 0.3));
+  return { P, S, K, Pd };
+}
+
+export function buildArena({ quality, renderer, accent = null, booths = true, tickerItems = ['HIGHER RANK', 'WEB DESIGN', 'MARKETING', 'LIVE EVENTS', 'ESPORTS'] }) {
   const ACC = accent ? accent.hex : null;
   const root = new THREE.Group();
   const anim = {
@@ -170,7 +248,6 @@ export function buildArena({ quality, renderer, accent = null }) {
   const step = new THREE.Mesh(arcBox(DIM.stageR, DIM.stageR + 0.9, 0, 0.32, 0, TAU, 160), M.metalDark);
   stage.add(step);
 
-  const tickerItems = ['HIGHER RANK', 'WEB DESIGN', 'MARKETING', 'LIVE EVENTS', 'ESPORTS'];
   // Desktop screens show the LED walls much larger than phones do, so they get 2x content and a finer
   // diode pitch on the arena ribbon; phones keep the original (already crisp at their size).
   const hiLed = !quality.mobile;
@@ -223,84 +300,8 @@ export function buildArena({ quality, renderer, accent = null }) {
     leather: [], metal: [], plastic: [], piping: [], screen: [], keys: [], pad: [],
   };
   const deskGeos0 = [];
-  const rbox = (w, h, d, r, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-  const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
-    if (rx) g.rotateX(rx);
-    if (ry) g.rotateY(ry);
-    if (rz) g.rotateZ(rz);
-    g.translate(x, y, z);
-    return g;
-  };
-  const _bm = new THREE.Matrix4();
-  const place = (list, yaw, pos) => {
-    _bm.makeRotationY(yaw).setPosition(pos);
-    return list.map((g) => g.applyMatrix4(_bm));
-  };
-
-  function chair() {
-    const L = []; const Mt = []; const P = []; const A = [];
-    // five-star base with casters
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * TAU + 0.3;
-      Mt.push(at(rbox(0.05, 0.035, 0.31, 0.012), Math.sin(a) * 0.165, 0.085, Math.cos(a) * 0.165, -0.12, a));
-      P.push(at(new THREE.CylinderGeometry(0.03, 0.03, 0.034, 12), Math.sin(a) * 0.31, 0.032, Math.cos(a) * 0.31, 0, a, Math.PI / 2));
-    }
-    Mt.push(at(new THREE.CylinderGeometry(0.052, 0.06, 0.06, 16), 0, 0.1, 0));
-    Mt.push(at(new THREE.CylinderGeometry(0.021, 0.021, 0.3, 12), 0, 0.27, 0));
-    P.push(at(new THREE.CylinderGeometry(0.036, 0.04, 0.13, 16), 0, 0.19, 0));
-    Mt.push(at(rbox(0.24, 0.04, 0.24, 0.012), 0, 0.42, 0));
-    // seat with side bolsters
-    L.push(at(rbox(0.38, 0.085, 0.46, 0.035, 3), 0, 0.48, 0.02));
-    for (const sx of [-1, 1]) L.push(at(rbox(0.075, 0.12, 0.48, 0.035, 3), sx * 0.225, 0.5, 0.02));
-    // armrests
-    for (const sx of [-1, 1]) {
-      P.push(at(rbox(0.035, 0.22, 0.07, 0.012), sx * 0.3, 0.55, -0.04));
-      P.push(at(rbox(0.09, 0.03, 0.27, 0.013), sx * 0.3, 0.675, -0.01));
-    }
-    // backrest, tilted back about its base
-    const back = [];
-    const backA = [];
-    back.push(at(rbox(0.44, 0.7, 0.075, 0.035, 3), 0, 0.38, -0.02));
-    back.push(at(rbox(0.31, 0.2, 0.075, 0.035, 3), 0, 0.82, -0.02));
-    for (const sx of [-1, 1]) {
-      back.push(at(rbox(0.08, 0.6, 0.12, 0.04, 3), sx * 0.25, 0.33, 0.005, 0, -sx * 0.1));
-      back.push(at(rbox(0.095, 0.2, 0.11, 0.04, 3), sx * 0.235, 0.7, 0.0, 0, -sx * 0.28));
-      backA.push(at(rbox(0.014, 0.56, 0.014, 0.006), sx * 0.212, 0.34, 0.068, 0, -sx * 0.1));
-    }
-    back.push(at(rbox(0.24, 0.11, 0.065, 0.03, 3), 0, 0.82, 0.05));
-    back.push(at(rbox(0.3, 0.12, 0.06, 0.03, 3), 0, 0.2, 0.05));
-    for (const g of [...back, ...backA]) { g.rotateX(-0.2); g.translate(0, 0.5, -0.22); }
-    L.push(...back);
-    A.push(...backA);
-    return { L, Mt, P, A };
-  }
-
-  function deskSet() {
-    const P = []; const S = []; const K = []; const Pd = [];
-    // monitor: base, neck, back housing, thin-bezel panel, screen
-    P.push(at(rbox(0.27, 0.014, 0.2, 0.006), 0, 0.007, 0.0));
-    P.push(at(rbox(0.06, 0.3, 0.026, 0.009), 0, 0.165, -0.05, -0.1));
-    const head = [];
-    head.push(rbox(0.3, 0.2, 0.05, 0.02));
-    head[0].translate(0, -0.02, -0.04);
-    head.push(rbox(0.62, 0.365, 0.022, 0.006));
-    const scr = new THREE.PlaneGeometry(0.604, 0.344);
-    scr.translate(0, 0.004, 0.0115);
-    for (const g of [...head, scr]) { g.rotateX(-0.06); g.translate(0, 0.37, -0.025); }
-    P.push(...head);
-    S.push(scr);
-    // keyboard (backlit keys on top), mouse pad and mouse to the player's right
-    P.push(at(rbox(0.36, 0.022, 0.13, 0.007), -0.04, 0.011, 0.3));
-    const top = new THREE.PlaneGeometry(0.34, 0.11);
-    top.rotateX(-Math.PI / 2);
-    top.translate(-0.04, 0.0225, 0.3);
-    K.push(top);
-    Pd.push(at(rbox(0.4, 0.004, 0.32, 0.002), 0.34, 0.002, 0.28));
-    P.push(at(rbox(0.064, 0.036, 0.12, 0.028, 3), 0.36, 0.022, 0.3));
-    return { P, S, K, Pd };
-  }
-
-  for (const side of [-1, 1]) {
+  // the tournament page builds its own duo stations instead of these two team desks
+  for (const side of booths ? [-1, 1] : []) {
     const tc = side * Math.PI / 2;
     const span = 0.62;
     deskGeos0.push(arcBox(4.0, 4.75, DIM.stageH, 0.74, tc - span, tc + span, 40));
@@ -326,14 +327,16 @@ export function buildArena({ quality, renderer, accent = null }) {
       B.piping.push(...place(c.A, yaw, cPos));
     }
   }
-  stage.add(new THREE.Mesh(merge(deskGeos0), M.metalDark));
-  stage.add(new THREE.Mesh(merge(B.leather), M.chair));
-  stage.add(new THREE.Mesh(merge(B.metal), M.chairMetal));
-  stage.add(new THREE.Mesh(merge(B.plastic), M.plastic));
-  stage.add(new THREE.Mesh(merge(B.piping), pipingMat));
-  stage.add(new THREE.Mesh(merge(B.screen), monitorMat));
-  stage.add(new THREE.Mesh(merge(B.keys), keyboardMat));
-  stage.add(new THREE.Mesh(merge(B.pad), M.matte));
+  if (booths) {
+    stage.add(new THREE.Mesh(merge(deskGeos0), M.metalDark));
+    stage.add(new THREE.Mesh(merge(B.leather), M.chair));
+    stage.add(new THREE.Mesh(merge(B.metal), M.chairMetal));
+    stage.add(new THREE.Mesh(merge(B.plastic), M.plastic));
+    stage.add(new THREE.Mesh(merge(B.piping), pipingMat));
+    stage.add(new THREE.Mesh(merge(B.screen), monitorMat));
+    stage.add(new THREE.Mesh(merge(B.keys), keyboardMat));
+    stage.add(new THREE.Mesh(merge(B.pad), M.matte));
+  }
 
   // ---------- halo ----------
   const halo = new THREE.Group();

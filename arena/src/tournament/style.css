@@ -1,0 +1,146 @@
+/* Tournament page. Builds on the home page's fonts, nav, glass and buttons (../style.css). */
+body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height: 100vh; height: 100svh; }
+.tourney main { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.tourney main button, .tourney main .grid { pointer-events: auto; }
+.tourney [hidden] { display: none !important; }
+.tourney .poster { filter: hue-rotate(40deg) brightness(0.6); }
+
+.shade {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0) 22%),
+    linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 30%);
+}
+
+.tourney .menu a.back { display: inline-block; }
+
+/* primary actions in the tournament's ultraviolet */
+.tourney .btn { border: 0; cursor: pointer; font-family: var(--sans); }
+.tourney .btn.primary {
+  background:
+    radial-gradient(120px 60px at var(--gx) var(--gy), rgba(255,255,255,0.32), rgba(255,255,255,0) 70%),
+    linear-gradient(180deg, #b84bff 0%, #9d00ff 52%, #7a00d6 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.12), 0 10px 30px -8px rgba(157,0,255,0.9);
+}
+.tourney .btn.primary:hover {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.65), inset 0 0 0 1px rgba(255,255,255,0.18), 0 12px 40px -6px rgba(157,0,255,1);
+}
+
+/* gate */
+.gate {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 0 var(--pad) clamp(28px, 6vh, 72px); text-align: center; cursor: pointer; pointer-events: auto;
+  transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.6s;
+}
+.gate.gone { opacity: 0; transform: scale(1.12); visibility: hidden; pointer-events: none; }
+.gate h1 {
+  margin: 0 0 clamp(20px, 3.4vh, 36px); font-weight: 800; font-stretch: 125%; text-transform: uppercase;
+  font-size: clamp(30px, min(3.5vw, 7vh), 78px); line-height: 0.92; letter-spacing: -0.012em;
+  text-shadow: 0 0.04em 0.3em rgba(0,0,0,0.85);
+}
+.gate h1 br { display: none; }
+.hint { margin: 12px 0 0; font: 500 11px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
+
+.skip-dive {
+  position: absolute; right: var(--pad); bottom: var(--pad);
+  font: 600 13px/1 var(--sans); color: var(--ink); background: rgba(10,6,22,0.6); cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; padding: 11px 18px;
+}
+
+/* stage */
+.arena-ui { position: absolute; inset: 0; }
+.headline {
+  position: absolute; left: 50%; top: clamp(70px, 10.5vh, 120px); transform: translateX(-50%);
+  margin: 0; width: max-content; max-width: calc(100vw - 2 * var(--pad)); text-align: center;
+  font-weight: 800; font-stretch: 125%; text-transform: uppercase;
+  font-size: clamp(22px, min(2.8vw, 5vh), 54px); line-height: 1; letter-spacing: -0.008em;
+  text-shadow: 0 2px 24px rgba(0,0,0,0.9);
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.headline span { color: var(--accent-hi); }
+.deck {
+  position: absolute; left: 50%; bottom: clamp(14px, 3vh, 34px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; width: max-content; max-width: 100vw;
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.invites { margin: 0; font-weight: 650; font-size: clamp(15px, 1.2vw, 19px); text-shadow: 0 2px 14px #000; }
+.deck .drop { min-width: 190px; font-size: 17px; text-transform: uppercase; font-stretch: 125%; font-weight: 800; letter-spacing: 0.04em; }
+.tba { margin: 0; font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; color: var(--mute); text-align: center; }
+.arena-ui:not(.show-head) .headline, .arena-ui:not(.show-head) .deck { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
+.arena-ui:not(.show-head) .deck button { pointer-events: none; }
+
+/* team cards */
+.grid { position: absolute; top: 50%; margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(6px, 1.2vh, 14px); width: clamp(168px, 14vw, 280px); transform: translateY(-50%); }
+.grid-left { left: var(--pad); }
+.grid-right { right: var(--pad); }
+.card {
+  --draw: 0;
+  position: relative; width: 100%; display: grid; grid-template-columns: 1fr auto; row-gap: 5px; align-items: center;
+  padding: clamp(8px, 1.1vh, 13px) 14px; text-align: left; cursor: pointer; color: var(--ink); font-family: var(--sans);
+  border: 0; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.015) 60%), rgba(12,6,26,0.66);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 0 0 1px rgba(184,110,255,0.34), 0 10px 28px -14px #000;
+  opacity: 0; transform: translateX(var(--from, -26px)); clip-path: inset(0 0 0 0 round 12px);
+  transition: opacity 0.4s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, background-color 0.2s;
+}
+.grid-right .card { --from: 26px; }
+.card.in { opacity: 1; transform: none; }
+.card strong { grid-column: 1 / -1; font-weight: 800; font-stretch: 125%; font-size: clamp(12px, 0.95vw, 16px); text-transform: uppercase; letter-spacing: 0.03em; }
+.card .seat { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font: 400 clamp(10px, 0.72vw, 12px)/1.2 var(--mono); letter-spacing: 0.08em; color: var(--mute); text-transform: uppercase; }
+.card .seat::before { content: ''; width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--accent-hi); transform: rotate(45deg); }
+.card .seat.named { color: var(--ink); }
+.card .seat.named::before { background: var(--accent-hi); }
+.card:hover, .card:focus-visible, .card.hot {
+  background-color: rgba(60,10,110,0.8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), inset 0 0 0 1px #c47bff, 0 0 26px -4px rgba(157,0,255,0.85);
+}
+.leads { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.leads path { fill: none; stroke: rgba(184,110,255,0.55); stroke-width: 1.2; }
+.leads path.hot { stroke: #e2c2ff; stroke-width: 2; filter: drop-shadow(0 0 5px #9d00ff); }
+.leads circle { fill: #e2c2ff; }
+
+/* one team up close */
+.team-view, .drop-view {
+  position: absolute; left: 50%; bottom: clamp(18px, 5vh, 60px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; width: max-content; max-width: calc(100vw - 2 * var(--pad));
+}
+.team-view h3, .drop-view .big { margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase; text-shadow: 0 2px 30px #000; }
+.team-view h3 { font-size: clamp(30px, 4vw, 66px); }
+.team-view p, .drop-view .sub { margin: 0 0 8px; font-size: clamp(16px, 1.4vw, 22px); color: var(--body); text-shadow: 0 2px 14px #000; }
+.drop-view .big { font-size: clamp(44px, min(8.6vw, 14vh), 168px); line-height: 0.92; }
+.arena-ui.focus .headline, .arena-ui.focus .deck, .arena-ui.focus .grid, .arena-ui.focus .leads { opacity: 0; visibility: hidden; }
+.arena-ui.dropping { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
+
+/* phones and tall windows: the stage on top, two columns of five below */
+@media (max-aspect-ratio: 9/10) {
+  .headline { top: 62px; width: 100%; font-size: clamp(19px, 6vw, 40px); padding: 0 14px; }
+  .headline span { display: block; }
+  .grid { top: auto; bottom: 150px; width: calc(50% - 18px); gap: 5px; transform: none; }
+  .grid-left { left: 12px; }
+  .grid-right { right: 12px; }
+  .card { grid-template-columns: 1fr auto auto; column-gap: 6px; padding: 8px 10px; row-gap: 0; }
+  .card strong { grid-column: auto; font-size: 12px; }
+  .card .seat { grid-column: auto; font-size: 0; gap: 0; }
+  .card .seat::before { width: 9px; height: 9px; }
+  .leads { display: none; }
+  .deck { bottom: 12px; gap: 7px; }
+  .invites { font-size: 14px; }
+  .deck .btn { min-height: 46px; }
+}
+
+/* short landscape windows */
+@media (max-height: 560px) and (min-aspect-ratio: 9/10) {
+  .headline { top: 54px; font-size: 18px; }
+  .grid { gap: 4px; width: 150px; }
+  .card { padding: 4px 10px; row-gap: 1px; }
+  .card .seat { display: none; }
+  .tba, .invites { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate, .headline, .deck, .card, .arena-ui.dropping { transition: none; }
+}
+
+/* without WebGL: the grid and copy over the still image */
+html.no-gl .gate { display: none; }
+html.no-gl .leads { display: none; }

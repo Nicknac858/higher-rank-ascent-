@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>Higher Rank duos tournament — Zero Build, invite only</title>
+    <meta name="description" content="An invite-only Zero Build duos tournament from Higher Rank: 10 teams of 2 and one trophy. Invitations going out soon." />
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="tourney">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div class="poster" aria-hidden="true"></div>
+    <div class="shade" aria-hidden="true"></div>
+
+    <header class="nav">
+      <a class="brand" href="./index.html" aria-label="Higher Rank, back to the main site">
+        <svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg>
+        <span>Higher Rank</span>
+      </a>
+      <nav class="menu" aria-label="Primary">
+        <a class="back" href="./index.html">Main site</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- before the dive -->
+      <section class="gate" aria-labelledby="gate-title">
+        <h1 id="gate-title">Zero Build. <br />Duos. <br />One trophy.</h1>
+        <button class="btn primary enter" type="button">Enter the stage</button>
+        <p class="hint">or click anywhere</p>
+      </section>
+
+      <button class="skip-dive" type="button" hidden>Skip</button>
+
+      <!-- on the stage -->
+      <section class="arena-ui" aria-label="Tournament stage" hidden>
+        <h2 class="headline">Zero Build. Duos. <span>One trophy.</span></h2>
+        <svg class="leads" aria-hidden="true"></svg>
+        <ol class="grid grid-left" aria-label="Teams 1 to 5"></ol>
+        <ol class="grid grid-right" aria-label="Teams 6 to 10" start="6"></ol>
+        <div class="deck">
+          <p class="invites">20 invitations going out soon.</p>
+          <button class="btn primary drop" type="button">Drop in</button>
+          <p class="tba">Date, prize and rules to be announced.</p>
+        </div>
+        <div class="team-view" hidden>
+          <h3></h3>
+          <p></p>
+          <button class="btn ghost back-grid" type="button">Back to the grid</button>
+        </div>
+      </section>
+
+      <div class="drop-view" role="status" aria-live="polite" hidden>
+        <p class="big">Invite only.</p>
+        <p class="sub">10 duos take the stage.</p>
+        <button class="btn ghost back-grid" type="button">Back to the grid</button>
+      </div>
+    </main>
+
+    <script type="module" src="/src/tournament/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,310 @@
+// The tournament page: the same arena, with ten duo stations on the stage. You arrive looking at
+// it from the stands, click, and the camera dives to centre stage while the stations power up.
+import '../style.css';
+import './style.css';
+import * as THREE from 'three';
+import {
+  EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
+  VignetteEffect, SMAAEffect, SMAAPreset,
+} from 'postprocessing';
+import { buildArena, buildEnvironment } from '../arena.js';
+import { fogUniforms } from '../materials.js';
+import { setAccent } from '../textures.js';
+import { powerAt } from '../choreography.js';
+import { detectQuality, Governor } from '../quality.js';
+import { createReflection } from '../reflection.js';
+import { GrainEffect, SharpenEffect } from '../effects.js';
+import { buildDuoStage } from './stage.js';
+import { BOOT_ORDER } from './teams.js';
+import { shots, createRig } from './camera.js';
+
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+const REDUCED = params.has('reduced') || (matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion'));
+const MOTION = !REDUCED;
+const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
+// arriving from the main site's "Tournament" link skips the gate and dives straight in
+const AUTO_ENTER = location.hash.split(/[-+_,#]/).includes('enter');
+const DIVE = 2.8; // seconds
+
+const html = document.documentElement;
+html.style.setProperty('--accent', ACCENT.css);
+const $ = (s) => document.querySelector(s);
+const gateEl = $('.gate');
+const skipEl = $('.skip-dive');
+const uiEl = $('.arena-ui');
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
+
+// ---------- page state (works with or without WebGL) ----------
+const state = {
+  mode: 'gate', // gate | dive | stage
+  enteredAt: null,
+  seq: 0, // seconds since the visitor entered
+};
+
+function showStageUI() {
+  uiEl.hidden = false;
+}
+
+function fallback(reason) {
+  html.classList.add('no-gl');
+  html.dataset.fallback = reason;
+  state.mode = 'stage';
+  showStageUI();
+  uiEl.classList.add('show-head');
+}
+
+async function boot() {
+  const q = detectQuality(params);
+  if (q.profile === 'light') html.classList.add('lite');
+  if (params.has('nogl')) return fallback('forced');
+  if (!q.ok) return fallback(q.reason);
+  if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
+
+  const canvas = document.getElementById('gl');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+  } catch (e) {
+    return fallback('renderer-failed');
+  }
+  renderer.setClearColor(0x000000, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  const bufferType = halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(fogUniforms.uFogColor.value.getHex(), fogUniforms.uFogDensity.value);
+  scene.background = fogUniforms.uFogColor.value.clone();
+  scene.environment = buildEnvironment(renderer);
+  const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 420);
+  camera.layers.enable(1);
+
+  await Promise.race([
+    Promise.all([
+      document.fonts.load('800 100px "Archivo HR"'),
+      document.fonts.load('500 20px "Plex Mono HR"'),
+    ]),
+    new Promise((r) => setTimeout(r, 2500)),
+  ]).catch(() => {});
+
+  setAccent(ACCENT.css);
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, tickerItems: ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'ONE TROPHY', 'INVITE ONLY'] });
+  scene.add(arena.root);
+  const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M });
+  scene.add(stage.root);
+  // a satin stage top, so the centre light spreads instead of showing as a hot dot
+  arena.M.stageTop.roughness = 0.55;
+  arena.M.stageTop.clearcoatRoughness = 0.42;
+
+  // stage lighting so the desks and chairs read: a soft key from the house side and a
+  // violet glow from the centre of the stage, where the trophy stands
+  const key = new THREE.DirectionalLight(0xc9bcff, 0);
+  key.position.set(5, 11, 12);
+  const core = new THREE.PointLight(ACCENT.hex, 0, 16, 1.6);
+  core.position.set(0, 3.6, 0);
+  const back = new THREE.DirectionalLight(0x7f9bff, 0);
+  back.position.set(-9, 8, -12);
+  scene.add(key, core, back);
+
+  const reflection = createReflection(renderer, { type: bufferType });
+  const floorU = arena.floor.material.uniforms;
+  const reflHide = [...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh)];
+  if (q.cheap) {
+    arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
+    arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uCheap.value = 1; });
+    floorU.uCheap.value = 1;
+  }
+  floorU.uTexMatrix.value = reflection.textureMatrix;
+
+  const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.85, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
+  const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.64 });
+  composer.addPass(new EffectPass(camera, bloom, tone, vignette));
+  if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
+  finish.dithering = true;
+  composer.addPass(finish);
+
+  // ---------- sizing ----------
+  let viewH = innerHeight;
+  let lastW = 0;
+  let lastH = 0;
+  let pendingResize = 0;
+  let set = shots(innerWidth / innerHeight);
+  const rig = createRig();
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  const shotFor = () => (state.mode === 'gate' ? set.gate : set.stage);
+
+  function resize(force = false) {
+    const w = canvas.clientWidth || innerWidth;
+    const h = canvas.clientHeight || innerHeight;
+    if (!force && w === lastW && Math.abs(h - lastH) < 2) return;
+    lastW = w;
+    lastH = h;
+    const dpr = q.dpr * gov.current.res;
+    renderer.setPixelRatio(dpr);
+    composer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
+    floorU.tRefl.value = reflection.sharp;
+    floorU.tReflBlur.value = reflection.blurred;
+    viewH = h * dpr;
+    set = shots(w / h);
+    rig.retarget(shotFor());
+  }
+  resize(true);
+  rig.go(set.gate, 0);
+  addEventListener('resize', () => { pendingResize = Math.max(pendingResize, 1); });
+
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  if (matchMedia('(pointer: fine)').matches && MOTION) {
+    addEventListener('pointermove', (e) => {
+      pointer.tx = (e.clientX / innerWidth) * 2 - 1;
+      pointer.ty = (e.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+  }
+
+  // ---------- entering ----------
+  let clock = 0; // seconds since the scene first rendered
+  function enter() {
+    if (state.mode !== 'gate') return;
+    state.mode = MOTION ? 'dive' : 'stage';
+    state.enteredAt = clock;
+    gateEl.classList.add('gone');
+    skipEl.hidden = !MOTION;
+    rig.go(set.stage, clock, MOTION ? DIVE : 0, { dip: set.tall ? 3 : 4.2, swing: -0.62 });
+    if (!MOTION) { state.enteredAt = clock - 60; showStageUI(); uiEl.classList.add('show-head'); }
+  }
+  function skip() {
+    if (state.mode !== 'dive') return;
+    state.enteredAt = clock - 60;
+    rig.go(set.stage, clock, 0.5);
+  }
+  gateEl.addEventListener('click', enter);
+  skipEl.addEventListener('click', skip);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') skip(); });
+
+  // ---------- frame ----------
+  function renderFrame({ time, elapsed, dt }) {
+    clock = elapsed;
+    pointer.x = damp(pointer.x, pointer.tx, 2.5, dt);
+    pointer.y = damp(pointer.y, pointer.ty, 2.5, dt);
+    const seq = state.enteredAt === null ? -1 : elapsed - state.enteredAt;
+    state.seq = seq;
+    const motion = MOTION ? 1 : 0;
+
+    if (state.mode === 'dive' && seq >= DIVE) state.mode = 'stage';
+    skipEl.hidden = state.mode !== 'dive';
+    if (seq >= 2.2 && uiEl.hidden) showStageUI();
+    if (seq >= 3.4) uiEl.classList.add('show-head');
+
+    const focusDist = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
+
+    // stations: faint standby at the gate, then a power-up chain as you arrive
+    stage.pods.forEach((p) => {
+      const at = 1.0 + BOOT_ORDER.indexOf(p.i) * 0.14;
+      const boot = seq < 0 ? 0 : clamp01((seq - at) / 0.55);
+      p.power = 0.1 * clamp01(elapsed - 0.8) + 0.9 * boot;
+      p.slot.uniforms.uDraw.value = seq < 0 ? clamp01((elapsed - 1.2) / 1.6) : 1;
+    });
+    stage.update({ time, motion });
+    const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
+    key.intensity = 0.9 * lit;
+    back.intensity = 0.8 * lit;
+    core.intensity = 34 * lit;
+
+    const power = powerAt(elapsed, !MOTION);
+    arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.35;
+    arena.anim.dust.material.uniforms.uFocus.value = focusDist;
+    arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
+    scene.updateMatrixWorld();
+    reflFrame++;
+    if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    composer.render(dt);
+  }
+  let reflFrame = 0;
+
+  // #stats shows frame rate and render resolution for tuning
+  let statsEl = null;
+  if (location.hash.includes('stats') || params.has('stats')) {
+    statsEl = document.createElement('div');
+    statsEl.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:60;font:500 12px/1.4 ui-monospace,monospace;color:#e7d8ff;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre';
+    document.body.appendChild(statsEl);
+  }
+  let fps = 60;
+  let statsAt = 0;
+
+  let raf = 0;
+  let last = performance.now();
+  let start = null;
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    const dtMs = now - last;
+    last = now;
+    const dt = Math.min(0.1, Math.max(0.001, dtMs / 1000));
+    if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
+    if (start === null) start = now;
+    const elapsed = (now - start) / 1000;
+    renderFrame({ time: now / 1000, elapsed, dt });
+    if (AUTO_ENTER && state.mode === 'gate' && elapsed > 0.5) enter();
+    gov.sample(dtMs, now);
+    if (statsEl && dtMs > 0) {
+      fps = fps * 0.94 + (1000 / dtMs) * 0.06;
+      if (now - statsAt > 400) {
+        statsAt = now;
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+      }
+    }
+  }
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    cancelAnimationFrame(raf);
+    html.classList.remove('gl-ready');
+    gateEl.classList.add('gone');
+    fallback('context-lost');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (TEST) return;
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = performance.now(); raf = requestAnimationFrame(loop); }
+  });
+
+  // compile before the first visible frame so the dive doesn't stutter
+  rig.apply(camera, 0, { time: 0, pointer, motion: false });
+  try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile lazily */ }
+
+  html.classList.add('gl-ready');
+  if (TEST) {
+    // deterministic frames for screenshots: enter at 6 s, then look `seq` seconds into the visit
+    window.__hr = {
+      quality: q,
+      state,
+      renderAt({ seq = -1, frames = 2 } = {}) {
+        if (seq >= 0 && state.mode === 'gate') { clock = 6; enter(); }
+        const elapsed = seq < 0 ? 6 : 6 + seq;
+        for (let i = 0; i < frames; i++) renderFrame({ time: elapsed + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
+        return renderer.info.render.calls;
+      },
+    };
+    window.__hrReady = true;
+    return;
+  }
+  raf = requestAnimationFrame(loop);
+}
+
+boot().catch((e) => {
+  console.error(e);
+  gateEl.classList.add('gone');
+  fallback('boot-error');
+});
