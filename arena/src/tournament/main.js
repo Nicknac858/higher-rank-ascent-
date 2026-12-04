@@ -262,13 +262,15 @@ async function boot() {
   // ---------- entering ----------
   let clock = 0; // seconds since the scene first rendered
   let secondPulse = false;
+  let diveFor = DIVE;
   function enter() {
     if (state.mode !== 'gate') return;
     state.mode = MOTION ? 'dive' : 'stage';
     state.enteredAt = clock;
     gateEl.classList.add('gone');
     skipEl.hidden = !MOTION;
-    rig.go(set.stage, clock, MOTION ? DIVE : 0, { dip: set.tall ? 3 : 4.2, swing: -0.62 });
+    diveFor = set.tall ? 2.2 : DIVE; // a shorter flight on phones
+    rig.go(set.stage, clock, MOTION ? diveFor : 0, { dip: set.tall ? 3 : 4.2, swing: -0.62 });
     if (!MOTION) { state.enteredAt = clock - 60; showStageUI(); uiEl.classList.add('show-head'); }
   }
   function skip() {
@@ -290,7 +292,7 @@ async function boot() {
     const motion = MOTION ? 1 : 0;
     const rise = seq < 0 ? 0 : clamp01((seq - 2.0) / 1.6);
 
-    if (state.mode === 'dive' && seq >= DIVE) state.mode = 'stage';
+    if (state.mode === 'dive' && seq >= diveFor) state.mode = 'stage';
     skipEl.hidden = state.mode !== 'dive';
     if (seq >= 2.2 && uiEl.hidden) showStageUI();
     if (seq >= 3.4) uiEl.classList.add('show-head');
@@ -344,6 +346,9 @@ async function boot() {
 
     const power = powerAt(elapsed, !MOTION);
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    // on a tall screen the hanging screens would cover the headline: they rise out on the way in
+    const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
+    arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
     // the rig's centre column flares as the trophy arrives, then stays soft behind it
     arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.16 + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge;
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;

@@ -33,6 +33,7 @@ try:
             page.wait_for_function('window.__hrReady === true || document.documentElement.classList.contains("no-gl")', timeout=240000)
             if page.evaluate('document.documentElement.classList.contains("no-gl")'):
                 log.append(f'[{name}] fallback ' + page.evaluate('document.documentElement.dataset.fallback'))
+                page.wait_for_timeout(1500)
                 page.screenshot(path=f'{out}/{name}-fallback.png'); continue
             for i, item in enumerate(items):
                 js = None
@@ -41,8 +42,8 @@ try:
                     page.evaluate(js)
                 seq = -1 if item == 'g' else float(item)
                 calls = page.evaluate(f'window.__hr.renderAt({{seq: {seq}, warm: 24}})')
+                page.wait_for_timeout(1100)  # let CSS transitions finish
                 if seq >= 0:
-                    page.wait_for_timeout(1100)  # let CSS transitions finish
                     page.evaluate(f'window.__hr.renderAt({{seq: {seq}, warm: 24, frames: 4}})')
                 page.screenshot(path=f'{out}/{name}-{i}-{"gate" if seq < 0 else item}.png')
                 log.append(f'[{name}] {item}: {calls} draw calls (last pass)')
