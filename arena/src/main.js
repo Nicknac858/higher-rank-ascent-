@@ -179,6 +179,7 @@ function updateDOM(T, elapsed = 99) {
     side = Math.max(side, s.text);
     const y = MOTION ? -s.u * (mobile ? 50 : 90) : 0;
     el.style.opacity = s.text.toFixed(3);
+    el.style.pointerEvents = s.text > 0.5 ? 'auto' : 'none'; // so the arena tab can be clicked once it shows
     el.style.transform = mobile ? `translate3d(0, ${y.toFixed(1)}px, 0)` : `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0)`;
   });
   const heroFade = 1 - Math.min(1, Math.max(0, (T - 0.22) / 0.42));

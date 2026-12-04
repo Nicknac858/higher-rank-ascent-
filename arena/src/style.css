@@ -259,6 +259,43 @@ main { position: relative; z-index: 2; }
 }
 .svc p { margin: 0; max-width: 25em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.55; color: var(--body); }
 
+/* the way into the tournament: a ticket-shaped tab ringed by every colour of the site, running like a lit LED edge */
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.arena-tab {
+  --spin: 0deg;
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 14px;
+  margin-top: clamp(22px, 3.2vh, 34px); padding: 12px 28px 12px 16px;
+  color: #fff; text-decoration: none; border-radius: 16px;
+  box-shadow: 0 0 28px rgba(157, 0, 255, 0.45), 0 0 60px rgba(47, 125, 255, 0.25);
+  animation: tab-spin 4.5s linear infinite;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
+}
+.arena-tab::before {
+  content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit;
+  background: conic-gradient(from var(--spin), #2f7dff, #9d00ff, #ff3d9a, #ffb547, #2ff3d2, #2f7dff);
+}
+.arena-tab::after {
+  content: ''; position: absolute; inset: 2px; z-index: -1; border-radius: 14px;
+  background: linear-gradient(115deg, rgba(30, 8, 62, 0.96), rgba(8, 12, 34, 0.94) 60%, rgba(40, 6, 40, 0.94));
+}
+.arena-tab .cup { width: 46px; height: 60px; flex: none; filter: drop-shadow(0 0 8px rgba(192, 75, 255, 0.9)); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tab-words { display: grid; gap: 4px; }
+.tab-title {
+  font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: clamp(18px, 1.5vw, 24px); line-height: 1; letter-spacing: 0.01em;
+  background: linear-gradient(90deg, #ffffff, #d9b8ff 40%, #8cc6ff 70%, #ffd48a);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.tab-sub { font-size: 13px; line-height: 1.2; color: #c9b8ec; }
+.arena-tab:hover, .arena-tab:focus-visible {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 36px rgba(157, 0, 255, 0.75), 0 0 80px rgba(255, 61, 154, 0.35);
+  animation-duration: 1.6s;
+}
+.arena-tab:hover .cup, .arena-tab:focus-visible .cup { transform: translateY(-4px) rotate(-6deg); }
+.arena-tab:active { transform: translateY(0) scale(0.99); }
+.arena-tab:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+@keyframes tab-spin { to { --spin: 360deg; } }
+
 /* close */
 .close {
   position: relative; height: 100vh; height: 100svh; min-height: 560px;
@@ -298,6 +335,9 @@ main { position: relative; z-index: 2; }
   .giant { line-height: 0.82; }
   .svc { left: var(--pad); right: var(--pad); top: auto; bottom: calc(var(--pad) + 6svh); width: auto; transform: none; }
   .svc h2 { font-size: clamp(30px, 9vw, 44px); margin-bottom: 12px; }
+  .arena-tab { margin-top: 16px; padding: 10px 20px 10px 12px; gap: 12px; }
+  .arena-tab .cup { width: 38px; height: 50px; }
+  .tab-sub { font-size: 12px; }
   .veil-side {
     background: linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 30%, rgba(0,0,0,0) 52%);
   }
@@ -310,6 +350,7 @@ main { position: relative; z-index: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .arena-tab { animation: none; }
   #gl { transition: none; }
   .menu-pill { transition: none; }
   .menu a.cta::after, .btn.primary::after { display: none; }
