@@ -4,7 +4,7 @@
 //       swings in on a diagonal, settles, then swings out
 //   4   close: high above the rig, looking down on the stage
 import * as THREE from 'three';
-import { DIM } from './arena.js';
+import { DIM } from './dims.js';
 
 const clamp = THREE.MathUtils.clamp;
 const smooth = (a, b, x) => {

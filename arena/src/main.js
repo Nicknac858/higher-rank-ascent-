@@ -13,6 +13,7 @@ import { makeScreenTexture, setAccent } from './textures.js';
 import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.js';
 import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
+import { walkCamera, walkPower, WALK } from './walkout.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
 
 const params = new URLSearchParams(location.search);
@@ -208,6 +209,8 @@ const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
 async function boot() {
   const q = detectQuality(params);
+  // offline renders: ?dpr=N fixes the render resolution
+  if (TEST && params.get('dpr')) q.dpr = +params.get('dpr');
   if (q.profile === 'light') html.classList.add('lite');
   if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
@@ -382,12 +385,15 @@ async function boot() {
   let velocity = 0;
   let startTime = null;
 
-  function renderFrame({ T, time, elapsed, dt }) {
+  function renderFrame({ T, time, elapsed, dt, walk = null }) {
     const mobile = camera.aspect < 0.9 || mobileMQ.matches;
-    const power = powerAt(elapsed, !MOTION);
+    // walk: seconds into the walkout intro (offline video render only)
+    const power = walk === null ? powerAt(elapsed, !MOTION) : Object.assign(walkPower(walk), { lockT: walk });
     pointer.x = damp(pointer.x, pointer.tx, 2.5, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.5, dt);
-    const focusDist = placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION });
+    const focusDist = walk === null
+      ? placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION })
+      : walkCamera(camera, walk, { mobile, time });
     camera.updateMatrixWorld();
     screens.forEach((s, i) => placeScreen(s, i, T, camera, { mobile, velocity, motion: MOTION, dt, snap: TEST }));
     syncContent(mobile);
@@ -476,6 +482,14 @@ async function boot() {
         velocity = vel;
         for (let i = 0; i < frames; i++) renderFrame({ T, time: time + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
         updateDOM(T, elapsed);
+        return true;
+      },
+      // one frame of the walkout at t seconds; sub > 1 averages that many sub-frames over 1/fps
+      // (motion blur) via the canvas; returns nothing, read the canvas afterwards
+      walk: WALK,
+      walkAt({ t = 0, fps = 30, warm = 2 } = {}) {
+        // a couple of warm frames so temporal bits (reflection, springs) are settled
+        for (let i = warm; i >= 0; i--) renderFrame({ T: 0, time: 20 + t - i / fps, elapsed: 30, dt: 1 / fps, walk: Math.max(0, t - i / fps) });
         return true;
       },
     };

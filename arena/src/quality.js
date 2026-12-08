@@ -31,13 +31,18 @@ export function detectQuality(params) {
   let tier = mobile ? 2 : 3;
   if (forced === 'low') tier = 1;
   else if (forced === 'mid') tier = 2;
-  else if (forced === 'high') tier = 3;
+  else if (forced === 'high' || forced === 'film') tier = 3;
   const q = { ...TIERS[tier], mobile, software, gpu: gpu.renderer, ok: true, profile: 'full', smaa: false, cheap: false, reflEvery: 1, reflHide: false, bloomScale: 1, targetMs: 21 };
   // Built-in laptop/desktop graphics (measured on an Intel HD 530): keep native resolution
   // and cut the costly effects instead — MSAA and the full reflection were the big ones.
   const integrated = !mobile && /intel|iris|uhd graphics|hd graphics|radeon\(tm\) graphics|radeon vega|mali|powervr/i.test(gpu.renderer) && !/arc/i.test(gpu.renderer);
   if ((integrated && !forced) || forced === 'light') {
     Object.assign(q, { tier: 2, profile: 'light', msaa: 0, smaa: true, cheap: true, refl: 0.3, reflEvery: 2, reflHide: true, bloomScale: 0.5, washes: 0, crowd: 14000, dust: 260, realSpots: 2, targetMs: 36 });
+  }
+  // film: offline video renders, no frame budget
+  if (forced === 'film') {
+    Object.assign(q, { profile: 'film', crowd: 40000, dust: 520, msaa: 4, refl: 0.8, spots: 16, washes: 12, realSpots: 4, trussSegs: 128 });
+    return q;
   }
   if (mobile) {
     q.dpr = Math.min(window.devicePixelRatio || 1, 1.75);

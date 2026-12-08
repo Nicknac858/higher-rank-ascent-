@@ -3,6 +3,8 @@
 // Angles use three.js' lathe/cylinder convention: position = (r sin t, y, r cos t),
 // so t = 0 points at the hero camera (+Z).
 import * as THREE from 'three';
+import { DIM } from './dims.js';
+import { buildTunnel, BOWL_GAP, BARRIER_GAP, lockTarget } from './walkout.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
@@ -14,21 +16,7 @@ import { makeHaloTexture, makeTickerTexture, makeUndersideTexture, makeMonitorTe
 const TAU = Math.PI * 2;
 const polar = (r, t, y) => new THREE.Vector3(r * Math.sin(t), y, r * Math.cos(t));
 
-export const DIM = {
-  stageR: 7.5,
-  stageH: 0.9,
-  haloY: 10.9,
-  haloR: 6.0,
-  haloH: 2.6,
-  tickY: 8.75,
-  tickR: 4.7,
-  tickH: 0.8,
-  trussY: 15.6,
-  trussR: 10.5,
-  outerY: 19.8,
-  outerR: 17.0,
-  floorR: 26.6,
-};
+export { DIM };
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -58,8 +46,10 @@ function arcBox(r0, r1, y0, h, t0, t1, seg = 32) {
 }
 
 // Horizontal ring tube (torus lying flat) at radius r, height y.
-function flatTorus(r, tube, y, radial = 6, tubular = 256) {
-  const g = new THREE.TorusGeometry(r, tube, radial, tubular);
+// gap: half-angle of an opening centred on +z (the walkout tunnel side), 0 for a full ring
+function flatTorus(r, tube, y, radial = 6, tubular = 256, gap = 0) {
+  const g = new THREE.TorusGeometry(r, tube, radial, tubular, Math.PI * 2 - 2 * gap);
+  if (gap) g.rotateZ(Math.PI / 2 + gap);
   g.rotateX(Math.PI / 2);
   g.translate(0, y, 0);
   return g;
@@ -537,11 +527,11 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   {
     const wallMat = M.metalDark.clone();
     wallMat.side = THREE.DoubleSide;
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(24.3, 24.3, 1.1, 256, 1, true), wallMat);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(24.3, 24.3, 1.1, 256, 1, true, BARRIER_GAP, Math.PI * 2 - 2 * BARRIER_GAP), wallMat);
     wall.position.y = 0.55;
     root.add(wall);
-    root.add(new THREE.Mesh(flatTorus(24.3, 0.045, 1.12, 6, 400), M.metal));
-    const led = new THREE.Mesh(flatTorus(24.26, 0.016, 0.9, 6, 400), stripMaterial({ color: 0x2f7dff, intensity: 1.5 }));
+    root.add(new THREE.Mesh(flatTorus(24.3, 0.045, 1.12, 6, 400, BARRIER_GAP), M.metal));
+    const led = new THREE.Mesh(flatTorus(24.26, 0.016, 0.9, 6, 400, BARRIER_GAP), stripMaterial({ color: 0x2f7dff, intensity: 1.5 }));
     root.add(led);
     anim.strips.push({ mat: led.material, group: 'rings' });
   }
@@ -611,15 +601,23 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   const gap = THREE.MathUtils.degToRad(1.6);
   const bowlGeos = [];
   for (let s = 0; s < sections; s++) {
-    const p0 = (s / sections) * TAU + gap / 2;
-    const len = TAU / sections - gap;
     for (const prof of [lowerProfile, upperProfile]) {
+      // the lower bowl opens wider at angle 0 for the walkout tunnel
+      const g0 = prof === lowerProfile && s === 0 ? BOWL_GAP : gap / 2;
+      const g1 = prof === lowerProfile && s === sections - 1 ? BOWL_GAP : gap / 2;
+      const p0 = (s / sections) * TAU + g0;
+      const len = TAU / sections - g0 - g1;
       const g = new THREE.LatheGeometry(prof, 18, p0, len).toNonIndexed();
       g.computeVertexNormals();
       bowlGeos.push(g);
     }
   }
   root.add(new THREE.Mesh(merge(bowlGeos), M.bowl));
+  {
+    const tunnel = buildTunnel(M, ACC);
+    root.add(tunnel.group);
+    anim.strips.push(...tunnel.strips);
+  }
 
   const ribbonTex = makeTickerTexture({ items: tickerItems, height: 96 * tk, width: 4096 * tk, fg: '#cfe2ff', band: '#0a2a80' });
   // 5 cm diodes (23 rows) read as blocky letters at desktop sizes: 1.8 cm (64 rows) on desktop
@@ -637,7 +635,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   root.add(ribbon);
   anim.leds.push({ mesh: ribbon, group: 'ticker', speed: 0.004 });
   const rails = new THREE.Mesh(
-    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400), flatTorus(43.36, 0.03, 13.0, 6, 400), flatTorus(43.36, 0.03, 11.45, 6, 400)]),
+    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400, BOWL_GAP), flatTorus(43.36, 0.03, 13.0, 6, 400), flatTorus(43.36, 0.03, 11.45, 6, 400)]),
     stripMaterial({ color: 0x2f7dff, intensity: 2.2 }),
   );
   root.add(rails);
@@ -658,6 +656,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
           const py = row.y + 0.55 + rand() * 0.25;
           // keep the hero camera's aisle clear
           if (Math.hypot(pr * Math.sin(t), py - 6.6, pr * Math.cos(t) - 33) < 6.5) continue;
+          // and the walkout tunnel's slot
+          if (row.r < 43 && Math.abs(pr * Math.sin(t)) < 3.0 && Math.cos(t) > 0) continue;
           pts.push([pr, py, t]);
         }
       }
@@ -754,7 +754,9 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   const tmpQ = new THREE.Quaternion();
   const PI2 = Math.PI / 2;
 
-  function aimBeams(time, motion) {
+  const _lock = new THREE.Vector3();
+  function aimBeams(time, motion, lock = 0, lockT = 0) {
+    if (lock > 0) lockTarget(lockT, _lock);
     const tm = time * motion;
     let poolIdx = 0;
     const pools = floorMat.uniforms.uPools.value;
@@ -769,6 +771,16 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
           const rr = 4.5 + 7.5 * (0.5 + 0.5 * Math.sin(tm * 0.09 + b.seed * 1.7));
           b.target.copy(polar(rr, tt, 0));
           if (rr < DIM.stageR) b.target.y = DIM.stageH;
+        }
+        // walkout: the moving heads swing onto the walker (a small spread so the pools overlap)
+        // (every third head; the rest keep their show), each sweeping across the walker's path in
+        // opposite pairs so the shafts cross in frame
+        if (lock > 0 && b.i % 3 === 0) {
+          const side = (b.i / 3) % 2 ? 1 : -1;
+          tmpV.copy(_lock);
+          tmpV.x += side * 6.5 * Math.sin(lockT * 1.25 + b.seed);
+          tmpV.z -= 2.5 + 4.0 * (0.5 + 0.5 * Math.sin(lockT * 0.8 + b.seed * 2.0));
+          b.target.lerp(tmpV, lock);
         }
       } else {
         const tt = b.t + Math.PI + 0.25 * Math.sin(tm * 0.05 + b.seed);
@@ -786,7 +798,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
       if (b.kind === 'spot' && !b.toCrowd && poolIdx < MAX_POOLS) {
         const radius = Math.max(0.6, b.len * Math.tan(b.half) * 1.25);
         pools[poolIdx].set(b.target.x, b.target.y, b.target.z, radius);
-        const k = (b.power || 0) * b.gain * 1.4 / (radius * 0.9);
+        // locked onto the walker the pools pile up in one place: keep them from blowing out the floor
+        const k = (b.power || 0) * b.gain * 1.4 / (radius * 0.9) * (1 - 0.8 * lock);
         poolCols[poolIdx].set(b.color.r * k, b.color.g * k, b.color.b * k);
         poolIdx++;
       }
@@ -822,7 +835,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
 
     halo.rotation.y = time * 0.035 * motion;
 
-    aimBeams(time, motion);
+    const lock = P.lockOn || 0;
+    aimBeams(time, motion, lock, P.lockT || 0);
     const nb = anim.beams.length;
     anim.beams.forEach((b, idx) => {
       const local = THREE.MathUtils.clamp(P.beams * (nb + 6) - idx * 0.9, 0, 1);
@@ -836,7 +850,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
     for (const s of anim.spots) {
       s.light.position.copy(s.beam.pos);
       s.light.target.position.copy(s.beam.target);
-      s.light.intensity = 2600 * (s.beam.power || 0);
+      s.light.intensity = 2600 * (s.beam.power || 0) * (1 - 0.75 * lock);
     }
     anim.haloLight.intensity = 260 * P.halo;
     anim.rim.intensity = 0.15 * P.haze;
