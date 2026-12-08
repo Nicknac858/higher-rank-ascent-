@@ -13,7 +13,7 @@ import { makeScreenTexture, setAccent } from './textures.js';
 import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.js';
 import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
-import { walkCamera, walkPower, WALK } from './walkout.js';
+import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
 
 const params = new URLSearchParams(location.search);
@@ -474,6 +474,7 @@ async function boot() {
   syncContent();
 
   if (TEST) {
+    let flashes = null;
     html.classList.add('gl-ready', 'test');
     window.__hr = {
       quality: q,
@@ -488,8 +489,13 @@ async function boot() {
       // (motion blur) via the canvas; returns nothing, read the canvas afterwards
       walk: WALK,
       walkAt({ t = 0, fps = 30, warm = 2 } = {}) {
+        if (!flashes) { flashes = buildFlashes(); scene.add(flashes.points); }
         // a couple of warm frames so temporal bits (reflection, springs) are settled
-        for (let i = warm; i >= 0; i--) renderFrame({ T: 0, time: 20 + t - i / fps, elapsed: 30, dt: 1 / fps, walk: Math.max(0, t - i / fps) });
+        for (let i = warm; i >= 0; i--) {
+          const tt = Math.max(0, t - i / fps);
+          flashes.update(tt, camera, viewH);
+          renderFrame({ T: 0, time: 20 + t - i / fps, elapsed: 30, dt: 1 / fps, walk: tt });
+        }
         return true;
       },
     };

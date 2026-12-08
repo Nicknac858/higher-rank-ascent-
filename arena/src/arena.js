@@ -755,7 +755,30 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   const PI2 = Math.PI / 2;
 
   const _lock = new THREE.Vector3();
-  function aimBeams(time, motion, lock = 0, lockT = 0) {
+  // Concert show (walkout only): P.show 0..1 blends every head from its normal look into fast
+  // multi-colour sweeps, and P.drop 0..1 into ballyhoo circles round the stage (the halo moment).
+  const SHOW_COLS = [0xff2bd6, 0x2ff3d2, 0xffb547, ACC ?? 0x9d00ff, 0x4f8dff, 0xffffff].map((h) => new THREE.Color(h));
+  const _showC = new THREE.Color();
+  const _showV = new THREE.Vector3();
+  function showAim(b, st, drop, out) {
+    const dir = b.i % 2 ? 1 : -1;
+    if (b.kind === 'wash') {
+      out.copy(polar(6 + 5 * Math.sin(st * 1.1 + b.seed), b.t + Math.PI + dir * 0.6 * Math.sin(st * 1.4 + b.seed), 0));
+    } else if (b.toCrowd) {
+      // across the crowd, fast
+      out.copy(polar(34, b.t + dir * 0.9 * Math.sin(st * 1.9 + b.seed), 4 + 5 * (0.5 + 0.5 * Math.sin(st * 2.3 + b.seed))));
+    } else {
+      // fans across the stage and the floor
+      out.copy(polar(3 + 10 * (0.5 + 0.5 * Math.sin(st * 2.1 + b.seed * 1.3)), b.t + Math.PI * 0.82 + dir * 1.1 * Math.sin(st * 1.6 + b.seed), 0));
+    }
+    if (drop > 0) {
+      // ballyhoo: every head circles the stage, alternate directions
+      _showV.copy(polar(2.5 + 3.5 * (0.5 + 0.5 * Math.sin(st * 3.0 + b.seed)), b.t + dir * st * 2.6, DIM.stageH));
+      out.lerp(_showV, drop);
+    }
+    return out;
+  }
+  function aimBeams(time, motion, lock = 0, lockT = 0, show = 0, drop = 0, st = 0) {
     if (lock > 0) lockTarget(lockT, _lock);
     const tm = time * motion;
     let poolIdx = 0;
@@ -772,6 +795,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
           b.target.copy(polar(rr, tt, 0));
           if (rr < DIM.stageR) b.target.y = DIM.stageH;
         }
+        if (show > 0) b.target.lerp(showAim(b, st, drop, _showV.clone()), show);
         // walkout: the moving heads swing onto the walker (a small spread so the pools overlap)
         // (every third head; the rest keep their show), each sweeping across the walker's path in
         // opposite pairs so the shafts cross in frame
@@ -785,6 +809,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
       } else {
         const tt = b.t + Math.PI + 0.25 * Math.sin(tm * 0.05 + b.seed);
         b.target.copy(polar(9 + 3 * Math.sin(tm * 0.04 + b.seed), tt, 0));
+        if (show > 0) b.target.lerp(showAim(b, st, drop, _showV.clone()), show);
       }
       b.dir.subVectors(b.target, b.pos);
       b.len = b.dir.length();
@@ -836,12 +861,29 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
     halo.rotation.y = time * 0.035 * motion;
 
     const lock = P.lockOn || 0;
-    aimBeams(time, motion, lock, P.lockT || 0);
+    const show = P.show || 0;
+    const st = P.showT || 0;
+    aimBeams(time, motion, lock, P.lockT || 0, show, P.drop || 0, st);
     const nb = anim.beams.length;
+    // show beat: 128 bpm; each head punches on alternate beats (never the whole rig at once)
+    const beat = st * (128 / 60);
     anim.beams.forEach((b, idx) => {
       const local = THREE.MathUtils.clamp(P.beams * (nb + 6) - idx * 0.9, 0, 1);
       const snap = local > 0 && local < 1 ? 1.0 + 1.6 * (1 - local) : 1.0;
-      b.power = local * snap;
+      let punch = 1;
+      if (show > 0) {
+        if (!b.base) b.base = b.color.clone();
+        // colour chase: steps a colour per beat, offset per head
+        _showC.copy(SHOW_COLS[(Math.floor(beat * 0.5) + b.i * 2 + (b.kind === 'wash' ? 3 : 0)) % SHOW_COLS.length]);
+        b.color.copy(b.base).lerp(_showC, show);
+        b.beam.material.uniforms.uColor.value.copy(b.color);
+        const ph = beat + (b.i % 2) * 1.0;
+        if (Math.floor(ph) % 2 === 0) punch = 1 + show * 0.9 * Math.exp(-(ph - Math.floor(ph)) / 0.18);
+      } else if (b.base) {
+        b.color.copy(b.base);
+        b.beam.material.uniforms.uColor.value.copy(b.color);
+      }
+      b.power = local * snap * punch;
       const base = b.kind === 'wash' ? 0.028 : 0.36;
       b.beam.material.uniforms.uIntensity.value = base * b.gain * b.power;
       b.beam.material.uniforms.uTime.value = time;
@@ -851,6 +893,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
       s.light.position.copy(s.beam.pos);
       s.light.target.position.copy(s.beam.target);
       s.light.intensity = 2600 * (s.beam.power || 0) * (1 - 0.75 * lock);
+      if (show > 0 || s.base) { if (!s.base) s.base = s.light.color.clone(); s.light.color.copy(s.base).lerp(s.beam.color, show); }
     }
     anim.haloLight.intensity = 260 * P.halo;
     anim.rim.intensity = 0.15 * P.haze;

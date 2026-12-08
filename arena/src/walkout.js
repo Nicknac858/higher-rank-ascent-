@@ -135,38 +135,132 @@ export function buildTunnel(M, accentHex = null) {
 // ---------- timeline ----------
 // t = seconds since the tap. The poster (frame before the tap) is walkPower(0) with nothing struck.
 export const WALK = {
-  walkEnd: 3.2, // reach the floor
-  craneEnd: 5.8, // land on the opening view
-  end: 6.4, // hold, then hand over to the live site
+  mouth: 3.2, // step out of the tunnel
+  walkEnd: 6.2, // stop on the floor
+  craneEnd: 9.2, // land on the opening view
+  end: 10.2, // hold, then hand over to the live site
+  hit2: 6.5, // halo ignites (second bass hit)
 };
 
 export function walkPower(t) {
   const p = {
-    tunnel: ramp(0.0, 0.5, t),
+    tunnel: ramp(0.0, 0.6, t),
     portal: t > 0.04 ? 1 : 0,
-    haze: 0.25 + 0.75 * ramp(1.2, 1.2, t),
-    rings: ramp(0.9, 1.0, t),
-    dust: 0.2 + 0.8 * ramp(3.6, 1.0, t),
-    stage: 0.15 + 0.85 * ramp(2.2, 0.8, t),
-    desks: ramp(2.6, 0.6, t),
-    halo: ramp(3.35, 0.55, t),
-    under: ramp(1.0, 0.8, t),
-    ticker: ramp(1.1, 1.0, t),
-    beams: ramp(0.12, 0.9, t),
-    crowd: 0.08 + 0.92 * ramp(0.55, 0.7, t),
+    haze: 0.25 + 0.75 * ramp(1.6, 1.5, t),
+    rings: ramp(1.2, 1.2, t),
+    dust: 0.2 + 0.8 * ramp(6.8, 1.2, t),
+    stage: 0.15 + 0.85 * ramp(3.6, 1.0, t),
+    desks: ramp(4.2, 0.6, t),
+    halo: ramp(WALK.hit2, 0.6, t),
+    under: ramp(1.4, 1.0, t),
+    ticker: ramp(1.5, 1.2, t),
+    beams: ramp(0.15, 1.2, t),
+    crowd: 0.08 + 0.92 * ramp(0.6, 1.4, t),
     waveAngle: 0,
     waveOn: 0,
     waveWidth: 40,
   };
-  // the roar: one wave all the way round the bowl, starting behind you
-  const w = ramp(0.6, 1.9, t);
-  if (w > 0 && w < 1) {
-    p.waveAngle = w * Math.PI * 2;
-    p.waveOn = Math.sin(w * Math.PI);
+  // the roar: a wave all the way round the bowl as you walk out, another as the halo lights
+  for (const [a, d, dir] of [[1.0, 2.4, 1], [7.0, 2.2, -1]]) {
+    const w = ramp(a, d, t);
+    if (w > 0 && w < 1) {
+      p.waveAngle = dir * w * Math.PI * 2;
+      p.waveOn = Math.sin(w * Math.PI);
+    }
   }
-  // moving heads lock onto the walker, then let go during the crane
-  p.lockOn = smooth(0.12, 0.45, t) * (1 - smooth(2.7, 3.7, t));
+  // concert light show: builds through the walk, the drop (ballyhoo round the stage) on the halo hit,
+  // then eases back to the site's own look before the hand-over
+  p.show = smooth(0.3, 1.6, t) * (1 - smooth(WALK.craneEnd - 0.4, WALK.end - 0.2, t));
+  p.drop = smooth(WALK.hit2 - 0.05, WALK.hit2 + 0.25, t) * (1 - smooth(WALK.hit2 + 1.6, WALK.hit2 + 2.6, t));
+  p.showT = t;
+  // moving heads sweep the walker's path, then let go as the crane starts
+  p.lockOn = smooth(0.15, 0.6, t) * (1 - smooth(WALK.walkEnd - 0.6, WALK.walkEnd + 0.6, t));
   return p;
+}
+
+// ---------- photographers' flashes ----------
+// A pit of photographers either side of the walkway just outside the tunnel, plus phone and camera
+// flashes scattered through the stands. Each flash is a single bright burst (~1-2 frames at 30 fps),
+// small on screen: never a full-frame flash.
+export function buildFlashes() {
+  let seed = 4411;
+  const r = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const em = [];
+  // pit: two lines facing the walkway, 1-6 m either side, from the barrier back to the mouth
+  for (let i = 0; i < 46; i++) {
+    const side = i % 2 ? 1 : -1;
+    em.push({ p: [side * (2.3 + r() * 3.6), 0.9 + r() * 1.0, 19.0 + r() * 7.0], size: 0.5 + r() * 0.3, pit: true, times: [] });
+  }
+  // stands: lower and upper bowl, all round
+  for (let i = 0; i < 520; i++) {
+    const up = r() < 0.4;
+    const rr = up ? 44 + r() * 18 : 27 + r() * 17;
+    const y = up ? 13.6 + (rr - 44) * 0.58 : 2.1 + (rr - 27) * 0.44;
+    const a = r() * Math.PI * 2;
+    if (Math.cos(a) > 0 && Math.abs(rr * Math.sin(a)) < 3.2 && !up) continue;
+    em.push({ p: [rr * Math.sin(a), y, rr * Math.cos(a)], size: 0.22 + r() * 0.14, pit: false, times: [] });
+  }
+  // schedules: the pit fires as you come out (densest right at the mouth), the stands build all the way
+  for (const e of em) {
+    if (e.pit) {
+      let t = WALK.mouth - 0.6 + r() * 0.8;
+      while (t < WALK.walkEnd + 1.2) { e.times.push(t); t += 0.25 + r() * 0.9 * (t < WALK.mouth + 1.2 ? 0.6 : 1.4); }
+    } else {
+      let t = 0.8 + r() * 3.0;
+      while (t < WALK.end) { e.times.push(t); t += 1.6 + r() * 5.5; }
+    }
+  }
+  const n = em.length;
+  const pos = new Float32Array(n * 3);
+  const size = new Float32Array(n);
+  em.forEach((e, i) => { pos.set(e.p, i * 3); size[i] = e.size; });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  g.setAttribute('aI', new THREE.BufferAttribute(new Float32Array(n), 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 800 } },
+    vertexShader: /* glsl */ `
+      attribute float aSize, aI;
+      uniform float uScale;
+      varying float vI;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vI = aI;
+        gl_PointSize = aI > 0.002 ? clamp(aSize * uScale / -mv.z, 2.0, 220.0) : 0.0;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vI;
+      void main(){
+        vec2 d = gl_PointCoord - 0.5;
+        float r = length(d);
+        float core = exp(-r * r * 160.0);
+        float glow = exp(-r * 9.0) * 0.35;
+        // four-point star from the flash tube
+        float star = (exp(-abs(d.y) * 90.0) * exp(-abs(d.x) * 5.0) + exp(-abs(d.x) * 90.0) * exp(-abs(d.y) * 5.0)) * 0.55;
+        float k = (core * 6.0 + glow + star) * vI;
+        gl_FragColor = vec4(vec3(0.92, 0.95, 1.0) * k, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const points = new THREE.Points(g, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 6;
+  const ai = g.attributes.aI;
+  function update(t, camera, viewHeight) {
+    mat.uniforms.uScale.value = viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    em.forEach((e, i) => {
+      let k = 0;
+      for (const tf of e.times) {
+        if (tf > t) break;
+        k = Math.max(k, Math.exp(-(t - tf) / 0.035));
+      }
+      ai.array[i] = k < 0.02 ? 0 : k * (e.pit ? 1.0 : 0.7);
+    });
+    ai.needsUpdate = true;
+  }
+  return { points, update };
 }
 
 // ---------- camera ----------
@@ -178,7 +272,7 @@ const _m = new THREE.Matrix4();
 const _up = new THREE.Vector3(0, 1, 0);
 
 const WALK_Z0 = 33.8;
-const WALK_Z1 = 22.6;
+const WALK_Z1 = 19.5;
 const EYE = 1.65;
 
 // walker's position along the walk (eased start, steady stride, slowing as they reach the floor)
@@ -197,7 +291,7 @@ export function walkCamera(camera, t, { mobile, time = 20 }) {
   const fovWalk = mobile ? 66 : 50;
   // pose on the walk
   const z = walkZ(t);
-  const stride = 1.85; // steps per second
+  const stride = 1.7; // steps per second
   const going = smooth(0.0, 0.35, t) * (1 - smooth(WALK.walkEnd - 0.5, WALK.walkEnd, t));
   const bob = Math.abs(Math.sin(t * stride * Math.PI)) * 0.045 * going;
   const sway = Math.sin(t * stride * Math.PI * 0.5) * 0.035 * going;
