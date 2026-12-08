@@ -381,3 +381,59 @@ html.posterize main, html.posterize .nav, html.posterize .veil { display: none !
 /* diagnostics */
 html.diag-noblur .menu, html.diag-noblur .btn.ghost { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(8, 12, 24, 0.8); }
 html.diag-flat .giant .depth { text-shadow: none; }
+
+/* ---------- walkout intro (pre-rendered video, then the live arena) ---------- */
+.wo-layer { display: none; }
+html.wo { overflow: hidden; }
+html.wo .wo-layer {
+  display: block; position: fixed; inset: 0; z-index: 100; background: #000;
+  background: #000 url('./walkout/poster-pc.jpg') center / cover no-repeat;
+  transition: opacity 0.9s ease;
+}
+@media (max-aspect-ratio: 4/5) {
+  html.wo .wo-layer { background-image: url('./walkout/poster-phone.jpg'); }
+}
+html.wo main, html.wo .nav, html.wo .veil { opacity: 0; }
+.wo-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+html.wo-playing .wo-video { opacity: 1; }
+.wo-ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--pad) * 0.6) var(--pad) clamp(28px, 7vh, 72px); }
+.wo-top { display: flex; align-items: center; justify-content: space-between; }
+.wo-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-stretch: 125%; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; }
+.wo-brand .mark { width: 20px; height: 20px; fill: var(--accent, var(--blue)); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent, var(--blue)) 60%, transparent)); }
+.wo-skip {
+  font: 500 12px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--body);
+  background: rgba(8, 12, 24, 0.5); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
+  padding: 10px 16px; cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: color 0.2s, border-color 0.2s;
+}
+.wo-skip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.wo-start { display: flex; flex-direction: column; align-items: center; gap: 16px; transition: opacity 0.35s, transform 0.35s; }
+html.wo-playing .wo-start, html.wo-playing .wo-brand { opacity: 0; transform: translateY(12px); pointer-events: none; }
+html.wo-playing .wo-brand { transition: opacity 0.35s; }
+@property --wo-spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.wo-go {
+  position: relative; isolation: isolate; cursor: pointer;
+  font: 800 clamp(20px, 2.4vw, 28px)/1 var(--sans); font-stretch: 125%; letter-spacing: 0.14em; text-transform: uppercase; color: #fff;
+  padding: 22px clamp(40px, 5vw, 64px); border: 0; border-radius: 999px;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(80, 120, 255, 0.28), rgba(6, 8, 18, 0.82) 60%);
+  box-shadow: 0 0 60px -10px color-mix(in srgb, var(--accent, #9d00ff) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.2, 1), box-shadow 0.25s;
+}
+.wo-go-edge {
+  position: absolute; inset: -2px; border-radius: inherit; z-index: -1; padding: 2px;
+  background: conic-gradient(from var(--wo-spin), #4f8dff, var(--accent, #9d00ff), #ff2bd6, #ffb547, #2ff3d2, #4f8dff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: wo-spin 3.2s linear infinite;
+}
+@keyframes wo-spin { to { --wo-spin: 360deg; } }
+.wo-go:hover, .wo-go:focus-visible { transform: scale(1.04); box-shadow: 0 0 90px -6px color-mix(in srgb, var(--accent, #9d00ff) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.wo-go:active { transform: scale(0.98); }
+.wo-hint { margin: 0; display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.wo-hint svg { width: 16px; height: 16px; fill: currentColor; }
+/* hand-over: the site rises in behind the fading video */
+html.wo-out .wo-layer { opacity: 0; pointer-events: none; }
+html.wo-in main, html.wo-in .nav, html.wo-in .veil { animation: wo-fade 1.1s ease both; }
+html.wo-in .giant, html.wo-in .hero-copy { animation: wo-rise 1.2s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+html.wo-in .hero-copy { animation-delay: 0.25s; }
+@keyframes wo-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wo-rise { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }

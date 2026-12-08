@@ -14,6 +14,7 @@ import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.
 import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
+import { initWalkout } from './walkout-ui.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
 
 const params = new URLSearchParams(location.search);
@@ -81,6 +82,15 @@ let lenis = null;
 if (MOTION && !TEST) {
   lenis = new Lenis({ lerp: 0.085, smoothWheel: true, wheelMultiplier: 0.9, syncTouch: false, autoRaf: false });
 }
+
+// ---------- walkout intro ----------
+let walkoutPaused = false;
+document.addEventListener('hr-walkout', (e) => {
+  if (e.detail === 'pause') walkoutPaused = true;
+  if (e.detail === 'resume') walkoutPaused = false;
+  if (e.detail === 'done') { walkoutPaused = false; lenis?.start(); window.scrollTo(0, 0); }
+});
+if (initWalkout()) { lenis?.stop(); window.scrollTo(0, 0); }
 function scrollToY(y) {
   if (lenis) lenis.scrollTo(y, { duration: 1.8 });
   else window.scrollTo({ top: y, behavior: MOTION ? 'smooth' : 'auto' });
@@ -433,6 +443,8 @@ async function boot() {
   let last = performance.now();
   function loop(now) {
     raf = requestAnimationFrame(loop);
+    // the walkout video covers the screen: don't compete with it for the GPU
+    if (walkoutPaused) { last = now; return; }
     const dtMs = now - last;
     last = now;
     const dt = Math.min(0.1, Math.max(0.001, dtMs / 1000));
