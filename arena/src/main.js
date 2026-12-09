@@ -261,7 +261,7 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT ? ACCENT.css : null);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, walkout: TEST && q.profile === 'film' });
   scene.add(arena.root);
 
   const SW = 4.8;

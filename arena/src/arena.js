@@ -193,8 +193,12 @@ export function deskSet() {
   return { P, S, K, Pd };
 }
 
-export function buildArena({ quality, renderer, accent = null, booths = true, tickerItems = ['HIGHER RANK', 'WEB DESIGN', 'MARKETING', 'LIVE EVENTS', 'ESPORTS'] }) {
+export function buildArena({ quality, renderer, accent = null, booths = true, walkout = false, tickerItems = ['HIGHER RANK', 'WEB DESIGN', 'MARKETING', 'LIVE EVENTS', 'ESPORTS'] }) {
   const ACC = accent ? accent.hex : null;
+  // walkout: the tunnel and its openings exist only in the offline video renders; the live site keeps
+  // the approved arena unchanged (the video cross-fades over the difference)
+  const WG_BOWL = walkout ? BOWL_GAP : 0;
+  const WG_BAR = walkout ? BARRIER_GAP : 0;
   const root = new THREE.Group();
   const anim = {
     leds: [], strips: [], beams: [], spots: [], monitors: null, chairPiping: null,
@@ -527,11 +531,11 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   {
     const wallMat = M.metalDark.clone();
     wallMat.side = THREE.DoubleSide;
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(24.3, 24.3, 1.1, 256, 1, true, BARRIER_GAP, Math.PI * 2 - 2 * BARRIER_GAP), wallMat);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(24.3, 24.3, 1.1, 256, 1, true, WG_BAR, Math.PI * 2 - 2 * WG_BAR), wallMat);
     wall.position.y = 0.55;
     root.add(wall);
-    root.add(new THREE.Mesh(flatTorus(24.3, 0.045, 1.12, 6, 400, BARRIER_GAP), M.metal));
-    const led = new THREE.Mesh(flatTorus(24.26, 0.016, 0.9, 6, 400, BARRIER_GAP), stripMaterial({ color: 0x2f7dff, intensity: 1.5 }));
+    root.add(new THREE.Mesh(flatTorus(24.3, 0.045, 1.12, 6, 400, WG_BAR), M.metal));
+    const led = new THREE.Mesh(flatTorus(24.26, 0.016, 0.9, 6, 400, WG_BAR), stripMaterial({ color: 0x2f7dff, intensity: 1.5 }));
     root.add(led);
     anim.strips.push({ mat: led.material, group: 'rings' });
   }
@@ -603,8 +607,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   for (let s = 0; s < sections; s++) {
     for (const prof of [lowerProfile, upperProfile]) {
       // the lower bowl opens wider at angle 0 for the walkout tunnel
-      const g0 = prof === lowerProfile && s === 0 ? BOWL_GAP : gap / 2;
-      const g1 = prof === lowerProfile && s === sections - 1 ? BOWL_GAP : gap / 2;
+      const g0 = walkout && prof === lowerProfile && s === 0 ? BOWL_GAP : gap / 2;
+      const g1 = walkout && prof === lowerProfile && s === sections - 1 ? BOWL_GAP : gap / 2;
       const p0 = (s / sections) * TAU + g0;
       const len = TAU / sections - g0 - g1;
       const g = new THREE.LatheGeometry(prof, 18, p0, len).toNonIndexed();
@@ -613,7 +617,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
     }
   }
   root.add(new THREE.Mesh(merge(bowlGeos), M.bowl));
-  {
+  if (walkout) {
     const tunnel = buildTunnel(M, ACC);
     root.add(tunnel.group);
     anim.strips.push(...tunnel.strips);
@@ -635,7 +639,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
   root.add(ribbon);
   anim.leds.push({ mesh: ribbon, group: 'ticker', speed: 0.004 });
   const rails = new THREE.Mesh(
-    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400, BOWL_GAP), flatTorus(43.36, 0.03, 13.0, 6, 400), flatTorus(43.36, 0.03, 11.45, 6, 400)]),
+    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400, WG_BOWL), flatTorus(43.36, 0.03, 13.0, 6, 400), flatTorus(43.36, 0.03, 11.45, 6, 400)]),
     stripMaterial({ color: 0x2f7dff, intensity: 2.2 }),
   );
   root.add(rails);
@@ -657,7 +661,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, ti
           // keep the hero camera's aisle clear
           if (Math.hypot(pr * Math.sin(t), py - 6.6, pr * Math.cos(t) - 33) < 6.5) continue;
           // and the walkout tunnel's slot
-          if (row.r < 43 && Math.abs(pr * Math.sin(t)) < 3.0 && Math.cos(t) > 0) continue;
+          if (walkout && row.r < 43 && Math.abs(pr * Math.sin(t)) < 3.0 && Math.cos(t) > 0) continue;
           pts.push([pr, py, t]);
         }
       }
