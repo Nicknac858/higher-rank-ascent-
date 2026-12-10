@@ -9,7 +9,7 @@ export function gearMaterials(envIntensity = 1) {
   return {
     body: new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.48, metalness: 0.25, envMapIntensity: 0.7 * envIntensity }),
     satin: new THREE.MeshStandardMaterial({ color: 0x0c0d11, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.5 * envIntensity }),
-    bezel: new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.25, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: envIntensity }),
+    bezel: new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.22, metalness: 0.2, envMapIntensity: envIntensity }),
     alu: new THREE.MeshStandardMaterial({ color: 0x9aa1b1, roughness: 0.3, metalness: 1, envMapIntensity: 1.1 * envIntensity }),
     darkMetal: new THREE.MeshStandardMaterial({ color: 0x2a2d35, roughness: 0.35, metalness: 0.9, envMapIntensity: envIntensity }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9, metalness: 0, envMapIntensity: 0.3 * envIntensity }),

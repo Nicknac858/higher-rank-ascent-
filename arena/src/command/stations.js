@@ -79,16 +79,18 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     h.position.set(b.x, (R.h - 0.1 + BY + BH / 2) / 2, BZ - 0.06);
     root.add(h);
     const tiles = b.key === 'mv' ? mvTiles : [{ x: 0, y: 0, w: 1024, h: 576 }];
-    const scr = buildScreen({ w: BW, h: BH, px: 1024, draw: b.draw, tiles, every: b.key === 'mv' ? 0.12 : 0.1, brightness: 0.95 });
+    const scr = buildScreen({ w: BW, h: BH, px: 1024, draw: b.draw, tiles, every: b.key === 'mv' ? 0.2 : 0.25, brightness: 0.95 });
     d.anchor.add(scr.group);
     screens.push(scr);
     B[b.key] = scr;
-    // the light each screen throws into the room
-    const l = new THREE.RectAreaLight(0xbcc8ff, b.key === 'pgm' ? 1.4 : 1.0, BW, BH);
-    l.position.set(b.x, BY, BZ + 0.03);
-    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt))); // shines where the screen faces
+  }
+  // the light the three screens throw into the room (one panel for all three)
+  {
+    const l = new THREE.RectAreaLight(0xbcc8ff, 1.07, 3 * BW + 0.18, BH);
+    l.position.set(0, BY, BZ + 0.03);
+    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt))); // shines where the screens face
     root.add(l);
-    lights.push({ light: l, base: l.intensity, key: b.key });
+    lights.push({ light: l, base: 1.07, key: 'pgm' });
   }
   const air = onAir(M);
   air.group.position.set(0, BY + BH / 2 + 0.13, BZ - 0.02);
@@ -113,9 +115,9 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const L2 = monitorOnArm(M, 0.6, 0.34, { reach: 0.28, height: 0.44 });
   { const p = wing(-1, 0.42, 0.62); put(L2.group, p.x, TOP, p.z, p.yaw); }
   const shadeTile = { x: 12, y: 40, w: 461, h: 259 };
-  const shading = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.shading, tiles: [shadeTile], every: 0.15 });
+  const shading = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.shading, tiles: [shadeTile], every: 0.3 });
   L1.anchor.add(shading.group);
-  const router = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.router, every: 0.5 });
+  const router = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.router, every: 1.0 });
   L2.anchor.add(router.group);
   screens.push(shading, router);
   const kbL = keyboard(M);
@@ -127,7 +129,7 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   for (const [x, z, k] of [[-2.35, R.zf + 0.55, 0]]) {
     const m = monitorOnStand(M, 0.5, 0.28, { lift: 0.08 });
     put(m.group, x, TOP, z + 0.1, k);
-    const s = buildScreen({ w: 0.5, h: 0.28, px: 768, draw: overlays.preview, tiles: [{ x: 0, y: 0, w: 768, h: 432 }], every: 0.12 });
+    const s = buildScreen({ w: 0.5, h: 0.28, px: 768, draw: overlays.preview, tiles: [{ x: 0, y: 0, w: 768, h: 432 }], every: 0.3 });
     m.anchor.add(s.group);
     screens.push(s);
     B.pvwDesk = s;
@@ -139,7 +141,7 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const R2 = monitorOnArm(M, 0.6, 0.34, { reach: 0.28, height: 0.44 });
   { const p = wing(1, 0.43, 0.62); put(R2.group, p.x, TOP, p.z, p.yaw); }
   const streamTile = { x: 14, y: 46, w: 384, h: 216 };
-  const stream = buildScreen({ w: 0.7, h: 0.4, px: 768, draw: overlays.stream, tiles: [streamTile], every: 0.2 });
+  const stream = buildScreen({ w: 0.7, h: 0.4, px: 768, draw: overlays.stream, tiles: [streamTile], every: 0.4 });
   R1.anchor.add(stream.group);
   const clean = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: (g, W, H, s) => { g.clearRect(0, 0, W, H); g.font = '600 22px "Plex Mono HR", monospace'; g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(14, 14, 250, 36); g.fillStyle = '#e9f0ff'; g.fillText('CLEAN FEED · REC', 24, 40); g.fillStyle = '#ff3348'; g.beginPath(); g.arc(W - 34, 32, 10 + (Math.floor(s.t * 2) % 2) * 0, 0, 7); g.fill(); }, tiles: [{ x: 0, y: 0, w: 768, h: 432 }], every: 0.5 });
   R2.anchor.add(clean.group);
@@ -162,10 +164,10 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   put(P1.group, 1.66, PTOP, R.tierZ + 0.26, -0.42);
   const P2 = monitorOnStand(M, 0.6, 0.34);
   put(P2.group, 0.98, PTOP, R.tierZ + 0.2, -0.16);
-  const ros = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.runofshow, every: 0.25 });
+  const ros = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.runofshow, every: 0.6 });
   P1.anchor.add(ros.group);
   const ppTiles = [{ x: 12, y: 14, w: 366, h: 206, id: 'pgm' }, { x: 390, y: 14, w: 366, h: 206, id: 'pvw' }];
-  const pp = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.pgmpvw, tiles: ppTiles, every: 0.15 });
+  const pp = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.pgmpvw, tiles: ppTiles, every: 0.3 });
   P2.anchor.add(pp.group);
   screens.push(ros, pp);
   const lap = laptop(M);
@@ -180,12 +182,12 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const hsP = headset(M);
   put(hsP.group, -1.05, PTOP, R.tierZ + 0.45, 2.6);
   // the producer's screens light the desk
-  for (const [x, yaw] of [[1.66, -0.42], [0.98, -0.16]]) {
-    const l = new THREE.RectAreaLight(0xc4ceff, 1.2, 0.6, 0.34);
-    l.position.set(x, PTOP + 0.3, R.tierZ + 0.24);
-    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)));
+  {
+    // a small point light is far cheaper than an area light and reads the same at this size
+    const l = new THREE.PointLight(0xc4ceff, 0.5, 2.4, 2);
+    l.position.set(1.3, PTOP + 0.3, R.tierZ + 0.45);
     root.add(l);
-    lights.push({ light: l, base: 1.2 });
+    lights.push({ light: l, base: 0.5 });
   }
 
   // ---------- running the show ----------
@@ -248,7 +250,9 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     pp.tiles[0].feed = feedTex(s.pgm);
     pp.tiles[1].feed = feedTex(s.pvw);
 
-    for (const scr of screens) scr.update(time, scr === pp ? ppState : state, dt, force);
+    // at most two screens redraw a frame, so texture uploads never bunch up into a stutter
+    let drawn = 0;
+    for (const scr of screens) if (scr.update(time, scr === pp ? ppState : state, dt, force, force || drawn < 2)) drawn++;
 
     // hardware follows the show
     const mixing = s.cut % 3 === 0;

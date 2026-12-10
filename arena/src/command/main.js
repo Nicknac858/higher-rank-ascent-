@@ -141,6 +141,13 @@ async function boot() {
   let pendingResize = 0;
   let view = shot(innerWidth / innerHeight);
   const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  // At 60 Hz a frame can never come in under 16.7 ms, so the shared governor's "fast" mark (12 ms)
+  // is never reached and a step down would last the whole visit. Here, keeping up with the screen
+  // counts as fast, so resolution comes back once the frame rate does.
+  gov.fastMs = 17.8;
+  // the booth is heavier than the home page: on a PC start one step below full resolution and earn
+  // the rest back when frames keep up, rather than starting too high and dropping
+  if (!q.mobile && q.profile === 'full' && !TEST) gov.step = 1;
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
@@ -154,7 +161,8 @@ async function boot() {
     view = shot(w / h);
     camera.fov = view.fov;
     camera.updateProjectionMatrix();
-    reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
+    // the arena floor is only seen through the glass here: its mirror can be smaller than on the home page
+    reflection.setSize(w * dpr, h * dpr, q.refl * 0.7 * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
     viewH = h * dpr;
@@ -203,7 +211,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (reflFrame % Math.max(2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
   }
 

@@ -47,7 +47,7 @@ export function switcherAt(t) {
 
 export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType }) {
   const lite = quality.mobile || quality.profile === 'light';
-  const W = lite ? 320 : 480;
+  const W = lite ? 320 : 640;
   const H = Math.round((W * 9) / 16);
   const samples = lite ? 0 : 4;
   const feeds = CAMS.map((c) => {
@@ -62,7 +62,9 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
   const floorU = arena.floor.material.uniforms;
   const crowdU = arena.anim.crowd.material.uniforms;
   const flareU = arena.anim.flares.material.uniforms;
-  const clear = new THREE.Color();
+  const pedU = arena.anim.pedestalBeam.material.uniforms;
+  const beamU = arena.anim.beams.map((b) => b.beam.material.uniforms);
+  const hazes = arena.anim.hazes.map((h) => h.mesh);
 
   function renderFeed(f, time) {
     f.move(time, f.cam);
@@ -79,10 +81,19 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     floorU.uReflPower.value = reflPower * 0.25;
     floorU.uCamPos.value.copy(f.cam.position);
 
+    // feeds use the arena's lighter shaders and skip the big haze sheets: on a monitor across the
+    // room the difference doesn't show, and it saves a lot of pixel work
+    const cheap = [floorU.uCheap, pedU.uCheap, ...beamU.map((u) => u.uCheap)];
+    const was = cheap.map((u) => u.value);
+    cheap.forEach((u) => { u.value = 1; });
+    hazes.forEach((h) => { h.visible = false; });
+
     renderer.setRenderTarget(f.rt);
-    renderer.getClearColor(clear);
     renderer.clear();
     renderer.render(scene, f.cam);
+
+    cheap.forEach((u, i) => { u.value = was[i]; });
+    hazes.forEach((h) => { h.visible = true; });
 
     crowdU.uScale.value = scale;
     flareU.uScale.value = fscale;
@@ -91,16 +102,23 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
   }
 
   let frame = 0;
-  // One or two feeds a frame: the camera on air every other frame, the rest in turn.
+  let turn = 0;
+  // At most one feed a frame. The camera on air every other frame (30 a second at 60 fps); the
+  // others take turns in the gaps (about 7 a second each). On phones, or when the frame-rate
+  // governor has stepped down (budget 1), the others refresh less often still; budget 0 = none.
   function update(time, { cam = null, budget = lite ? 1 : 2 } = {}) {
     const sw = switcherAt(time);
     const keep = renderer.getRenderTarget();
     const camPos = floorU.uCamPos.value.clone();
-    const order = [];
-    if (frame % 2 === 0) order.push(byId[sw.pgm]);
-    const rest = feeds.filter((f) => f.id !== sw.pgm);
-    order.push(rest[frame % rest.length]);
-    for (const f of order.slice(0, budget)) renderFeed(f, time);
+    let f = null;
+    if (budget > 0) {
+      if (frame % 2 === 0) f = byId[sw.pgm];
+      else if (frame % (budget > 1 ? 4 : 8) === 1) {
+        const rest = feeds.filter((x) => x.id !== sw.pgm);
+        f = rest[turn++ % rest.length];
+      }
+    }
+    if (f) renderFeed(f, time);
     frame++;
     renderer.setRenderTarget(keep);
     floorU.uCamPos.value.copy(cam ? cam.position : camPos);

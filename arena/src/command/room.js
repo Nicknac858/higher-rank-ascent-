@@ -138,7 +138,7 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
     baffle: new THREE.MeshStandardMaterial({ map: fabric, color: 0x9aa0b4, roughness: 0.96, envMapIntensity: 0.15 }),
     frame: new THREE.MeshStandardMaterial({ color: 0x15171d, metalness: 0.85, roughness: 0.36, envMapIntensity: 1.0 }),
     alu: new THREE.MeshStandardMaterial({ color: 0x8b92a3, metalness: 1, roughness: 0.28, envMapIntensity: 1.2 }),
-    desk: new THREE.MeshPhysicalMaterial({ map: deskTex, roughness: 0.5, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.32, envMapIntensity: 0.8 }),
+    desk: new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.4, metalness: 0, envMapIntensity: 0.8 }),
     deskBody: new THREE.MeshStandardMaterial({ color: 0x0f1015, roughness: 0.62, metalness: 0.2, envMapIntensity: 0.5 }),
     channel: new THREE.MeshStandardMaterial({ color: 0x030304, roughness: 0.9, metalness: 0 }),
   };
@@ -409,25 +409,26 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
   }
 
   // ---------- light ----------
+  // Soft area lights are the costliest thing in the room (each one is worked out for every pixel of
+  // every lit surface), so the room uses four broad ones that add up to the same light as the
+  // fittings you see: the ceiling lines, the arena glow through the glass, the producer's task
+  // light and the task lights over the console wings.
   const lights = [];
-  for (const x of slotX) {
-    const l = new THREE.RectAreaLight(0xe4eaff, 9, 0.2, slotLen);
-    l.position.set(x, R.h - 0.08, slotMid);
+  {
+    const l = new THREE.RectAreaLight(0xe4eaff, 1.0, 6.0, slotLen);
+    l.position.set(0, R.h - 0.08, slotMid);
     l.rotation.x = -Math.PI / 2;
     root.add(l);
-    lights.push({ light: l, base: 9 });
+    lights.push({ light: l, base: 1.0 });
   }
-  // the arena's glow coming in through the glass
+  // the arena's glow coming in through the glass: one panel across the whole bay
   const spill = [];
-  for (const f of facets) {
-    const w = f.a.distanceTo(f.b);
-    const l = new THREE.RectAreaLight(0x7d86d8, f.name === 'centre' ? 0.32 : 0.2, w, R.h * 0.9);
-    const mid = f.a.clone().add(f.c).multiplyScalar(0.5);
-    const n = inward(f);
-    l.position.copy(mid).addScaledVector(n, 0.05);
-    l.quaternion.setFromUnitVectors(V(0, 0, -1), n); // area lights shine along their -z
+  {
+    const l = new THREE.RectAreaLight(0x7d86d8, 0.27, R.hw * 2, R.h * 0.9);
+    l.position.set(0, R.h * 0.5, R.zf + 0.1);
+    l.quaternion.setFromUnitVectors(V(0, 0, -1), nC);
     root.add(l);
-    spill.push({ light: l, base: l.intensity });
+    spill.push({ light: l, base: 0.27 });
   }
   // task light over the producer's desk: a soft neutral pool on the desk top
   {
@@ -440,29 +441,21 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
     g.translate(0, R.h - 0.05, R.tierZ + 0.45);
     strip(g, 0xfff3e6, 0.9);
   }
-  // task lights over the console wings, with their light lines in the ceiling
-  for (const sx of [-1, 1]) {
-    const l = new THREE.RectAreaLight(0xeef2ff, 6, 2.4, 0.5);
-    l.position.set(sx * 3.75, R.h - 0.06, -2.0);
+  // task lights over the console wings: two light lines in the ceiling, one broad light below them
+  {
+    const l = new THREE.RectAreaLight(0xeef2ff, 1.44, 10, 1.0);
+    l.position.set(0, R.h - 0.06, -2.1);
     l.rotation.x = -Math.PI / 2;
-    l.rotation.order = 'YXZ';
-    l.rotation.y = sx * 0.48; // roughly along the angled glass
     root.add(l);
-    lights.push({ light: l, base: 6 });
+    lights.push({ light: l, base: 1.44 });
+  }
+  for (const sx of [-1, 1]) {
     const g = new THREE.BoxGeometry(2.4, 0.012, 0.05);
     g.rotateY(sx * 0.48);
     g.translate(sx * 3.75, R.h - 0.05, -2.0);
     strip(g, 0xeef2ff, 1.8);
   }
-  // a soft uplight along the head of the glass, so the ceiling and its fins read
-  {
-    const l = new THREE.RectAreaLight(0xc8d2ff, 2.2, 5.4, 0.25);
-    l.position.set(0, R.h - 0.45, R.zf - R.lean + 0.25);
-    l.rotation.x = Math.PI / 2;
-    root.add(l);
-    lights.push({ light: l, base: 2.2 });
-  }
-  const fill = new THREE.HemisphereLight(0x30364a, 0x07060c, 0.14);
+  const fill = new THREE.HemisphereLight(0x30364a, 0x07060c, 0.2);
   fill.position.set(0, 2, 0);
   root.add(fill);
 

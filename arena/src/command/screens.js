@@ -385,12 +385,14 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
     tiles: tileMeshes,
     canvas: c,
     // redraw the overlay when due; power 0..1 dims the whole screen (arrival, flicker)
-    update(t, state, dt = 1 / 60, force = false) {
+    update(t, state, dt = 1 / 60, force = false, canDraw = true) {
       due -= dt;
-      if (force || due <= 0) {
+      let drew = false;
+      if (force || (due <= 0 && canDraw)) {
         due = every;
         draw(g, px, ph, state);
         tex.needsUpdate = true;
+        drew = true;
       }
       for (const tm of tileMeshes) {
         const feed = tm.feed;
@@ -398,6 +400,7 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
       }
       over.material.color.setScalar(brightness * power);
       for (const tm of tileMeshes) tm.mesh.material.color.setScalar(brightness * 0.8 * power);
+      return drew;
     },
     setPower(p) { power = p; },
   };
