@@ -1,14 +1,14 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-// `npm run build` -> dist/ (home + tournament pages, for Vercel)
+// `npm run build` -> dist/ (home, tournament and Command Center pages, for Vercel)
 // `npm run build:single` -> dist-single/index.html (home page as one file, for review links)
 // `npm run build:tournament` -> dist-tournament/tournament.html (tournament page as one file)
 export default defineConfig(({ mode }) => {
   const single = mode === 'single' || mode === 'tournament';
   const input = mode === 'single' ? 'index.html'
     : mode === 'tournament' ? 'tournament.html'
-      : { index: 'index.html', tournament: 'tournament.html' };
+      : { index: 'index.html', tournament: 'tournament.html', command: 'command.html' };
   return {
     base: './',
     plugins: single ? [viteSingleFile()] : [],

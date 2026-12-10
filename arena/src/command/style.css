@@ -1,0 +1,45 @@
+/* Command Center page. Builds on the home page's fonts, nav, glass and buttons (../style.css). */
+body.command { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height: 100vh; height: 100svh; background: #000; }
+.command main { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.command main a, .command main button { pointer-events: auto; }
+.command .menu a.back { display: inline-block; }
+
+.cc-shade {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 18%),
+    linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 28%);
+}
+
+.cc-head { position: absolute; left: var(--pad); bottom: clamp(22px, 5vh, 56px); max-width: min(560px, calc(100vw - 2 * var(--pad))); }
+.cc-eyebrow {
+  margin: 0 0 12px; display: inline-flex; align-items: center; gap: 10px;
+  font: 500 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--mute);
+}
+.cc-led { width: 7px; height: 7px; border-radius: 50%; background: #ff3b4a; box-shadow: 0 0 8px #ff3b4a; animation: cc-tally 2.4s steps(1) infinite; }
+@keyframes cc-tally { 0%, 70% { opacity: 1; } 71%, 100% { opacity: 0.25; } }
+.cc-head h1 {
+  margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase;
+  font-size: clamp(34px, min(5vw, 9vh), 88px); line-height: 0.9; letter-spacing: -0.012em;
+  text-shadow: 0 0.04em 0.3em rgba(0,0,0,0.85);
+}
+.cc-sub { margin: 14px 0 0; font-size: clamp(15px, 1.2vw, 19px); color: var(--body); text-shadow: 0 2px 14px #000; }
+.cc-preview {
+  position: absolute; right: var(--pad); bottom: clamp(22px, 5vh, 56px); margin: 0;
+  font: 500 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); opacity: 0.7;
+}
+
+/* without WebGL: a dark room colour instead of a blank screen (a still of the room comes in step 4) */
+html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #12103a 0%, #05050c 60%, #000 100%); }
+
+@media (max-width: 760px) {
+  .cc-head { right: var(--pad); }
+  .cc-preview { top: calc(var(--pad) * 0.6 + 58px); bottom: auto; }
+}
+/* narrow phones: the logo is the way home, so Tournament and Contact both fit */
+@media (max-width: 400px) {
+  .command .menu a.back { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-led { animation: none; }
+}

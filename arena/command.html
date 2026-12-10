@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>Higher Rank Command Center</title>
+    <meta name="description" content="Inside the Higher Rank Command Center: a glass production booth high over the arena, where the show is run." />
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="command">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div class="cc-shade" aria-hidden="true"></div>
+
+    <header class="nav">
+      <a class="brand" href="./index.html" aria-label="Higher Rank, back to the main site">
+        <svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg>
+        <span>Higher Rank</span>
+      </a>
+      <nav class="menu" aria-label="Primary">
+        <a class="back" href="./index.html">Main site</a>
+        <a class="to-tourney hot" href="./tournament.html#enter"><span class="hot-edge" aria-hidden="true"></span><span class="live-dot" aria-hidden="true"></span>Tournament</a>
+        <a class="cta quiet" href="./index.html#contact"><span class="long">Discuss your project</span><span class="short">Contact</span></a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="cc-head" aria-labelledby="cc-title">
+        <p class="cc-eyebrow"><span class="cc-led" aria-hidden="true"></span>Higher Rank · Production level</p>
+        <h1 id="cc-title">Command Center</h1>
+        <p class="cc-sub">Above the crowd. Behind every show.</p>
+      </section>
+      <p class="cc-preview">Preview · the room</p>
+    </main>
+
+    <script type="module" src="/src/command/main.js"></script>
+  </body>
+</html>

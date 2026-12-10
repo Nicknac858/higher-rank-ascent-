@@ -1,0 +1,295 @@
+// The Command Center page: you stand on the raised tier of a glass production booth high on the
+// arena's upper ring, looking out over the producer's desk and the console wings, down through the
+// glass to the stage, the rig and the crowd. Step 1 of 5: the room and the view.
+import '../style.css';
+import './style.css';
+import * as THREE from 'three';
+import {
+  EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
+  VignetteEffect, SMAAEffect, SMAAPreset,
+} from 'postprocessing';
+import { buildArena, buildEnvironment } from '../arena.js';
+import { fogUniforms } from '../materials.js';
+import { setAccent } from '../textures.js';
+import { powerAt } from '../choreography.js';
+import { detectQuality, Governor } from '../quality.js';
+import { createReflection } from '../reflection.js';
+import { GrainEffect, SharpenEffect } from '../effects.js';
+import { buildRoom, BOOTH, ROOM } from './room.js';
+
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+const REDUCED = params.has('reduced') || (matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion'));
+const MOTION = !REDUCED;
+const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
+
+const html = document.documentElement;
+html.style.setProperty('--accent', ACCENT.css);
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
+
+function fallback(reason) {
+  html.classList.add('no-gl');
+  html.dataset.fallback = reason;
+}
+
+// Where you stand. Room coordinates for the eye, world coordinates for the point you look at.
+function shot(aspect) {
+  const tall = aspect < 0.9;
+  if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.64, 1.55), look: new THREE.Vector3(0, 7.0, 0), fov: 72 };
+  // narrow landscape windows widen the lens so the console wings stay in frame
+  const fov = Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(46)) / Math.max(aspect, 0.9))));
+  return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.68, 1.95), look: new THREE.Vector3(0, 8.2, 0), fov: Math.min(fov, 68) };
+}
+
+async function boot() {
+  const q = detectQuality(params);
+  if (q.profile === 'light') html.classList.add('lite');
+  if (params.has('nogl')) return fallback('forced');
+  if (!q.ok) return fallback(q.reason);
+  if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
+
+  const canvas = document.getElementById('gl');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+  } catch (e) {
+    return fallback('renderer-failed');
+  }
+  renderer.setClearColor(0x000000, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.localClippingEnabled = true; // reflections in the glass are clipped to their pane
+  const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  const bufferType = halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(fogUniforms.uFogColor.value.getHex(), fogUniforms.uFogDensity.value);
+  scene.background = fogUniforms.uFogColor.value.clone();
+  scene.environment = buildEnvironment(renderer);
+  const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 420);
+  camera.layers.enable(1);
+
+  await Promise.race([
+    Promise.all([document.fonts.load('800 100px "Archivo HR"'), document.fonts.load('500 20px "Plex Mono HR"')]),
+    new Promise((r) => setTimeout(r, 2500)),
+  ]).catch(() => {});
+
+  setAccent(ACCENT.css);
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT });
+  scene.add(arena.root);
+  // the booth is its own scene, drawn over the arena: the arena's lights (a blue rim light that
+  // ignores walls) stay outside, and the room's lights and reflections stay inside
+  const room = buildRoom({ accent: ACCENT.hex, renderer });
+  const roomScene = new THREE.Scene();
+  roomScene.add(room.root);
+  roomScene.environment = room.env;
+  // test only: ?hide=glass,refl,strips,lit,desk hides parts of the room from the first frame
+  if (TEST && params.get('hide')) {
+    const hide = params.get('hide').split(',');
+    room.root.traverse((o) => {
+      if (!o.isMesh && !o.isLight) return;
+      const t = o.material?.type;
+      if (hide.includes('glass') && t === 'ShaderMaterial' && o.renderOrder === 10) o.visible = false;
+      if (hide.includes('refl') && o.renderOrder === 11) o.visible = false;
+      if (hide.includes('strips') && t === 'ShaderMaterial' && o.renderOrder === 0) o.visible = false;
+      if (hide.includes('lit') && (t === 'MeshStandardMaterial' || t === 'MeshPhysicalMaterial')) o.visible = false;
+      if (hide.includes('phys') && t === 'MeshPhysicalMaterial') o.visible = false;
+      if (hide.includes('lights') && o.isLight) o.visible = false;
+    });
+  }
+
+  const reflection = createReflection(renderer, { type: bufferType });
+  const floorU = arena.floor.material.uniforms;
+  const reflHide = [];
+  if (q.reflHide) reflHide.push(...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh));
+  if (q.cheap) {
+    arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
+    arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uCheap.value = 1; });
+    floorU.uCheap.value = 1;
+  }
+  floorU.uTexMatrix.value = reflection.textureMatrix;
+
+  // ?msaa=0 for headless screenshots: the software renderer drops large multisampled frames
+  const msaa = params.has('msaa') ? Number(params.get('msaa')) : q.msaa;
+  const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: msaa });
+  composer.addPass(new RenderPass(scene, camera));
+  const roomPass = new RenderPass(roomScene, camera);
+  roomPass.clearPass.enabled = false;
+  roomPass.ignoreBackground = true;
+  composer.addPass(roomPass);
+  const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.8, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
+  const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.6 });
+  composer.addPass(new EffectPass(camera, bloom, tone, vignette));
+  if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.3 : 0.45 }), new GrainEffect({ amount: 0.022, haze: 0.6 }));
+  finish.dithering = true;
+  composer.addPass(finish);
+
+  // ---------- sizing ----------
+  let viewH = innerHeight;
+  let lastW = 0;
+  let lastH = 0;
+  let pendingResize = 0;
+  let view = shot(innerWidth / innerHeight);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  function resize(force = false) {
+    const w = canvas.clientWidth || innerWidth;
+    const h = canvas.clientHeight || innerHeight;
+    if (!force && w === lastW && Math.abs(h - lastH) < 2) return;
+    lastW = w;
+    lastH = h;
+    const dpr = q.dpr * gov.current.res;
+    renderer.setPixelRatio(dpr);
+    composer.setSize(w, h, false);
+    camera.aspect = w / h;
+    view = shot(w / h);
+    camera.fov = view.fov;
+    camera.updateProjectionMatrix();
+    reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
+    floorU.tRefl.value = reflection.sharp;
+    floorU.tReflBlur.value = reflection.blurred;
+    viewH = h * dpr;
+  }
+  resize(true);
+  addEventListener('resize', () => { pendingResize = Math.max(pendingResize, 1); });
+
+  // the eye: a person standing at the producer's desk, breathing, glancing where the pointer goes
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  if (matchMedia('(pointer: fine)').matches && MOTION) {
+    addEventListener('pointermove', (e) => {
+      pointer.tx = (e.clientX / innerWidth) * 2 - 1;
+      pointer.ty = (e.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+  }
+  const eyeW = new THREE.Vector3();
+  function placeCamera(time) {
+    const m = MOTION ? 1 : 0;
+    eyeW.copy(view.eye).add(room.root.position);
+    eyeW.x += m * (Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
+    eyeW.y += m * (Math.sin(time * 0.23) * 0.012);
+    camera.position.copy(eyeW);
+    camera.lookAt(view.look);
+    camera.rotateY(-m * (pointer.x * 0.06 + Math.sin(time * 0.09) * 0.006));
+    camera.rotateX(-m * pointer.y * 0.035);
+    camera.updateMatrixWorld();
+  }
+
+  // ---------- frame ----------
+  let reflFrame = 0;
+  function renderFrame({ time, elapsed, dt }) {
+    pointer.x = damp(pointer.x, pointer.tx, 2.2, dt);
+    pointer.y = damp(pointer.y, pointer.ty, 2.2, dt);
+    placeCamera(time);
+    // the show below is already running when you arrive
+    const power = powerAt(elapsed + 8, !MOTION);
+    arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    room.update({ time, camera, clear: 1, lightsOn: 1 });
+    arena.anim.dust.material.uniforms.uFocus.value = 44;
+    arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
+    scene.updateMatrixWorld();
+    reflFrame++;
+    if (!window.__noRefl && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    composer.render(dt);
+  }
+
+  let statsEl = null;
+  if (location.hash.includes('stats') || params.has('stats')) {
+    statsEl = document.createElement('div');
+    statsEl.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:60;font:500 12px/1.4 ui-monospace,monospace;color:#e7d8ff;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre';
+    document.body.appendChild(statsEl);
+  }
+  let fps = 60;
+  let statsAt = 0;
+  let raf = 0;
+  let last = performance.now();
+  let start = null;
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    const dtMs = now - last;
+    last = now;
+    const dt = Math.min(0.1, Math.max(0.001, dtMs / 1000));
+    if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
+    if (start === null) start = now;
+    renderFrame({ time: now / 1000, elapsed: (now - start) / 1000, dt });
+    gov.sample(dtMs, now);
+    if (statsEl && dtMs > 0) {
+      fps = fps * 0.94 + (1000 / dtMs) * 0.06;
+      if (now - statsAt > 400) {
+        statsAt = now;
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+      }
+    }
+  }
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    cancelAnimationFrame(raf);
+    html.classList.remove('gl-ready');
+    fallback('context-lost');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (TEST) return;
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = performance.now(); raf = requestAnimationFrame(loop); }
+  });
+
+  placeCamera(0);
+  try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(roomScene, camera); } catch (e) { /* compile lazily */ }
+  html.classList.add('gl-ready');
+  if (TEST) {
+    window.__hr = {
+      quality: q,
+      scene,
+      roomScene,
+      room,
+      arena,
+      bloom,
+      composer,
+      renderer,
+      // debugging: render the raw scene to a float target and report pixels that are not finite
+      scan() {
+        const w = window.__scanW || 400; const h = Math.round(w / camera.aspect);
+        const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType });
+        renderer.setRenderTarget(rt);
+        renderer.render(scene, camera);
+        renderer.autoClear = false; renderer.render(roomScene, camera); renderer.autoClear = true;
+        renderer.setRenderTarget(null);
+        const buf = new Float32Array(w * h * 4);
+        renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+        let bad = 0; let max = 0; const where = [];
+        for (let i = 0; i < w * h; i++) {
+          for (let c = 0; c < 3; c++) {
+            const v = buf[i * 4 + c];
+            if (!Number.isFinite(v) || v < 0) { bad++; if (where.length < 6) where.push([i % w, h - 1 - Math.floor(i / w), v]); break; }
+            if (v > max) max = v;
+          }
+        }
+        rt.dispose();
+        return { bad, max, where, w, h };
+      },
+      pick(x, y) {
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(x, y), camera);
+        return ray.intersectObjects(scene.children, true).slice(0, 4).map((h) => [h.object.name || h.object.type, h.object.material?.type, h.distance.toFixed(2)]);
+      },
+      pointer(x, y) { pointer.x = pointer.tx = x; pointer.y = pointer.ty = y; },
+      renderAt({ t = 6, frames = 3 } = {}) {
+        for (let i = 0; i < frames; i++) renderFrame({ time: t + i / 60, elapsed: t + i / 60, dt: 1 / 60 });
+        return renderer.info.render.calls;
+      },
+    };
+    window.__hrReady = true;
+    return;
+  }
+  raf = requestAnimationFrame(loop);
+}
+
+boot().catch((e) => {
+  console.error(e);
+  fallback('boot-error');
+});
