@@ -52,7 +52,8 @@ const faceEls = [...document.querySelectorAll('.giant .face')];
 const pillEl = document.querySelector('.menu-pill');
 const progEl = document.querySelector('.menu-progress');
 const navLinks = [...document.querySelectorAll('.menu a[data-section]')];
-const mobileMQ = matchMedia('(max-width: 760px)');
+// the phone layout: narrow windows, and portrait ones (matches the 3D's phone framing, camera aspect < 0.9)
+const mobileMQ = matchMedia('(max-width: 760px), (max-aspect-ratio: 9/10)');
 
 // ---------- type fitting ----------
 function fitGiant() {
@@ -129,6 +130,23 @@ let lastSweep = -999;
 let lastActive;
 let lastProg = -1;
 
+// Where the service copy rests inside the pinned stage, where the pin lets go, and where the top bar ends.
+// Once the pin lets go (after Live events) the copy scrolls up with the page; it fades out before it
+// reaches the top bar instead of sliding underneath the logo.
+const servicesEl = document.querySelector('.services');
+const navEl = document.querySelector('.nav');
+const copyGeo = { rest: svcEls.map(() => 0), pinEnd: Infinity, navBottom: 0 };
+function measureCopy() {
+  const mobile = mobileMQ.matches;
+  copyGeo.rest = svcEls.map((el) => el.offsetTop - (mobile ? 0 : el.offsetHeight / 2));
+  copyGeo.pinEnd = servicesEl ? servicesEl.offsetTop + servicesEl.offsetHeight - (probe.offsetHeight || innerHeight) : Infinity;
+  const bars = navEl ? [...navEl.children].map((c) => c.getBoundingClientRect().bottom) : [0];
+  copyGeo.navBottom = Math.max(0, ...bars);
+}
+measureCopy();
+document.fonts?.ready.then(measureCopy);
+addEventListener('resize', measureCopy);
+
 // Band of light across the title: once when the arena powers on, then tied to the scroll as the hero leaves.
 // Light across the title: once at power-up, then a slow, gentle pass every few seconds while the hero
 // rests, and tied to the scroll as it leaves.
@@ -185,12 +203,16 @@ function updateDOM(T, elapsed = 99) {
     lastProg = prog;
   }
   let side = 0;
+  const lift = Math.max(0, window.scrollY - copyGeo.pinEnd); // how far the stage has scrolled away
   svcEls.forEach((el, i) => {
     const s = serviceState(i, T);
-    side = Math.max(side, s.text);
     const y = MOTION ? -s.u * (mobile ? 50 : 90) : 0;
-    el.style.opacity = s.text.toFixed(3);
-    el.style.pointerEvents = s.text > 0.5 ? 'auto' : 'none'; // so the arena tab can be clicked once it shows
+    const top = copyGeo.rest[i] + y - lift;
+    const clear = Math.min(1, Math.max(0, (top - copyGeo.navBottom - 12) / 56));
+    const text = s.text * clear;
+    side = Math.max(side, text);
+    el.style.opacity = text.toFixed(3);
+    el.style.pointerEvents = text > 0.5 ? 'auto' : 'none'; // so the arena tab can be clicked once it shows
     el.style.transform = mobile ? `translate3d(0, ${y.toFixed(1)}px, 0)` : `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0)`;
   });
   const heroFade = 1 - Math.min(1, Math.max(0, (T - 0.22) / 0.42));

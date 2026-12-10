@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/tournament", "destination": "/tournament.html" },
+    { "source": "/command", "destination": "/command.html" },
+    { "source": "/command-center", "destination": "/command.html" }
+  ]
+}

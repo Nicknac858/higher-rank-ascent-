@@ -94,6 +94,9 @@ html.no-gl .poster { display: block; }
   font-weight: 800; font-stretch: 125%; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .brand .mark { width: 20px; height: 20px; fill: var(--accent, var(--blue)); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent, var(--blue)) 60%, transparent)); }
+/* a finger-sized hit area around the logo (on phones it is the 20 px chevron alone) without moving the layout */
+.brand { position: relative; }
+.brand::after { content: ''; position: absolute; inset: -12px; }
 
 /* Glass: the same material as the broadcast windows in the arena. Frosted, lit along the top edge,
    picking up the accent underneath, with a glint that follows the pointer (--gx / --gy from script). */
@@ -369,7 +372,7 @@ main { position: relative; z-index: 2; }
 }
 
 /* desktop: title at about half width, above the intro (phones keep the full-width stacked title) */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-aspect-ratio: 9/10) {
   .giant { order: -1; width: fit-content; margin-bottom: clamp(18px, 2.4vw, 36px); }
   .giant .fit { font-size: min(7.5vw, 15.5vh); } /* close to the fitted size before the script runs */
 }
@@ -382,6 +385,11 @@ main { position: relative; z-index: 2; }
   .cta.quiet .short { display: inline; }
   .menu { gap: 6px; }
   .brand span { font-size: 13px; }
+}
+
+/* phones and portrait windows (tablets held upright): the 3D switches to its phone framing below
+   an aspect of 0.9, so the page does too: stacked title, service copy at the bottom under the screens */
+@media (max-width: 760px), (max-aspect-ratio: 9/10) {
   .hero-row { display: block; margin-bottom: 18px; }
   .scroll { display: none; }
   .lede { margin-bottom: 18px; }
