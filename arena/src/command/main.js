@@ -219,6 +219,16 @@ async function boot() {
     }, { passive: true });
   }
   const eyeW = new THREE.Vector3();
+  const titleEl = document.getElementById('cc-title');
+  let lastTilt = '';
+  function tiltTitle(time) {
+    // the heading sits in the room: it turns a few degrees with the pointer and the drift of the view
+    const m = MOTION ? 1 : 0;
+    const ry = 7 + m * (pointer.x * 6 + Math.sin(time * 0.05) * 3);
+    const rx = 4 + m * (-pointer.y * 3);
+    const t = `perspective(900px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
+    if (t !== lastTilt && titleEl) { titleEl.style.transform = t; lastTilt = t; }
+  }
   function placeCamera(time) {
     const m = MOTION ? 1 : 0;
     eyeW.copy(view.eye).add(room.root.position);
@@ -241,6 +251,7 @@ async function boot() {
     pointer.x = damp(pointer.x, pointer.tx, 2.2, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.2, dt);
     placeCamera(time);
+    tiltTitle(time);
     // the show below is already running when you arrive
     const power = powerAt(elapsed + 8, !MOTION);
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });

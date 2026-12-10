@@ -10,6 +10,7 @@ html.gl-ready .cc-screens { opacity: 1; }
 html.no-gl .cc-screens { display: none; }
 .cc-screen { filter: brightness(0.9) saturate(0.92); }
 html.cc-test #gl, html.cc-test .cc-screens { transition: none !important; }
+html.cc-test .cc-title .face { animation: none; --sweep: 42%; } /* screenshots: the light band mid-sweep */
 
 .cc-shade {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
@@ -26,10 +27,45 @@ html.cc-test #gl, html.cc-test .cc-screens { transition: none !important; }
 }
 .cc-led { width: 7px; height: 7px; border-radius: 50%; background: #ff3b4a; box-shadow: 0 0 8px #ff3b4a; animation: cc-tally 2.4s steps(1) infinite; }
 @keyframes cc-tally { 0%, 70% { opacity: 1; } 71%, 100% { opacity: 0.25; } }
-.cc-head h1 {
+.cc-title {
   margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase;
   font-size: clamp(34px, min(5vw, 9vh), 88px); line-height: 0.9; letter-spacing: -0.012em;
-  text-shadow: 0 0.04em 0.3em rgba(0,0,0,0.85);
+  transform-origin: 0% 100%; will-change: transform;
+}
+.cc-title .cc-line { position: relative; display: block; width: max-content; white-space: nowrap; }
+/* The title as a solid object, built like the main site's HIGHER RANK: a thick edge under the face,
+   rim-lit in the accent from the stage below, and a soft drop shadow. This layer never repaints. */
+.cc-title .depth {
+  color: #273050;
+  text-shadow:
+    /* about twice the main title's thickness in em: this heading is a third of its size */
+    0 0.014em 0 #242c4a, 0 0.028em 0 #202844, 0 0.042em 0 #1c2340, 0 0.056em 0 #181e38,
+    0 0.07em 0 #151a32, 0 0.084em 0 #12162c,
+    0 0.098em 0 color-mix(in srgb, var(--accent) 75%, #10142a),
+    0 0.108em 0.04em color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0.22em 0.3em rgba(0, 0, 0, 0.62);
+}
+/* The face: brushed metal, cool at the top, a darker band across the middle the way a polished letter
+   catches the room, and a band of light that sweeps across it now and then. */
+@property --sweep { syntax: '<percentage>'; inherits: false; initial-value: -30%; }
+.cc-title .face {
+  --sweep: -30%;
+  position: absolute; left: 0; top: -0.1em; padding: 0.1em 0;
+  white-space: nowrap; color: transparent;
+  background:
+    linear-gradient(104deg,
+      rgba(255, 255, 255, 0) calc(var(--sweep) - 12%),
+      color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0)) calc(var(--sweep) - 4.5%),
+      rgba(255, 255, 255, 0.85) var(--sweep),
+      rgba(255, 255, 255, 0) calc(var(--sweep) + 6%)),
+    linear-gradient(180deg, #ffffff 0%, #e6ecfa 38%, #a9b6d8 57%, #d7dff4 66%, #f2f5ff 100%);
+  -webkit-background-clip: text; background-clip: text;
+  animation: cc-sweep 9s cubic-bezier(0.45, 0.05, 0.3, 1) 0.9s infinite;
+}
+.cc-title .cc-line + .cc-line .face { animation-delay: 1.05s; }
+@keyframes cc-sweep { 0% { --sweep: -30%; } 24% { --sweep: 130%; } 100% { --sweep: 130%; } }
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .cc-title .face { color: var(--ink); background: none; }
 }
 .cc-sub { margin: 14px 0 0; font-size: clamp(15px, 1.2vw, 19px); color: var(--body); text-shadow: 0 2px 14px #000; }
 .cc-preview {
@@ -53,4 +89,5 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
 }
 @media (prefers-reduced-motion: reduce) {
   .cc-led { animation: none; }
+  .cc-title .face { animation: none; }
 }
