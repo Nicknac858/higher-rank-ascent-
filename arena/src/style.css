@@ -182,6 +182,39 @@ html.lite .menu, html.lite .btn.ghost { -webkit-backdrop-filter: none; backdrop-
   transform-origin: 0 50%; transform: scaleX(0);
 }
 
+/* Tournament is the star: the same colour-cycling LED edge as the intro button, with a live dot */
+.menu a.hot, .btn.hot {
+  position: relative; isolation: isolate; color: #fff;
+  background: radial-gradient(120% 160% at 50% 0%, rgba(80, 120, 255, 0.32), rgba(6, 8, 18, 0.88) 62%);
+  box-shadow: 0 0 26px -2px color-mix(in srgb, var(--accent, #9d00ff) 70%, transparent), 0 0 60px -10px rgba(255, 43, 214, 0.55);
+  font-weight: 750;
+  transition: transform 0.2s, box-shadow 0.25s;
+}
+.hot-edge {
+  position: absolute; inset: 0; border-radius: inherit; z-index: -1; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--wo-spin), #4f8dff, var(--accent, #9d00ff), #ff2bd6, #ffb547, #2ff3d2, #4f8dff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: wo-spin 3.2s linear infinite;
+}
+.live-dot {
+  display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: 1px;
+  background: #ff2bd6; box-shadow: 0 0 8px #ff2bd6; animation: live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes live-pulse { 50% { opacity: 0.35; transform: scale(0.75); } }
+.menu a.hot:hover, .btn.hot:hover { background: radial-gradient(120% 160% at 50% 0%, rgba(110, 140, 255, 0.42), rgba(6, 8, 18, 0.88) 62%); transform: scale(1.04); box-shadow: 0 0 48px -6px color-mix(in srgb, var(--accent, #9d00ff) 95%, transparent); }
+.menu a.hot:active, .btn.hot:active { transform: scale(0.98); }
+/* Discuss your project steps back: outlined glass, always there but not competing */
+.menu a.cta.quiet {
+  color: var(--ink); background: none; overflow: visible;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.menu a.cta.quiet::after { display: none; }
+.menu a.cta.quiet:hover { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.cta.quiet .short { display: none; }
+/* Command Center: a little locked, a little mysterious */
+.to-command .lock { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; fill: currentColor; opacity: 0.7; }
+.btn.to-command { letter-spacing: 0.06em; text-transform: uppercase; font-size: 13px; }
+
 /* buttons */
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .btn {
@@ -344,7 +377,10 @@ main { position: relative; z-index: 2; }
 @media (max-width: 760px) {
   .menu a:not(.cta), .menu-pill { display: none; }
   .menu a.cta { padding: 12px 15px; font-size: 13px; }
-  .menu a.to-tourney { display: inline-block; padding: 12px 9px; font-size: 13px; }
+  .menu a.to-tourney { display: inline-block; padding: 12px 16px; font-size: 13px; }
+  .cta.quiet .long { display: none; }
+  .cta.quiet .short { display: inline; }
+  .menu { gap: 6px; }
   .brand span { font-size: 13px; }
   .hero-row { display: block; margin-bottom: 18px; }
   .scroll { display: none; }
@@ -370,6 +406,7 @@ main { position: relative; z-index: 2; }
 
 @media (prefers-reduced-motion: reduce) {
   .arena-tab, .tab-halo, .tab-shine::before { animation: none; }
+  .hot-edge, .live-dot { animation: none; }
   .tab-shine { display: none; }
   #gl { transition: none; }
   .menu-pill { transition: none; }
