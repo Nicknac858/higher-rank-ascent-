@@ -116,7 +116,7 @@ function roomEnvironment(renderer, accent) {
   return tex;
 }
 
-export function buildRoom({ accent = 0x9d00ff, renderer }) {
+export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
   RectAreaLightUniformsLib.init();
   const root = new THREE.Group();
   root.name = 'command-room';
@@ -145,9 +145,11 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
 
   // strips that glow (and show up as reflections in the glass)
   const strips = [];
+  const stripMats = new Map(); // one material per colour, so the strips can be merged
   function strip(geo, color, intensity) {
-    const mat = stripMaterial({ color, intensity });
-    mat.uniforms.uPower.value = 1;
+    const key = `${color}:${intensity}`;
+    if (!stripMats.has(key)) { const m = stripMaterial({ color, intensity }); m.uniforms.uPower.value = 1; stripMats.set(key, m); }
+    const mat = stripMats.get(key);
     const mesh = new THREE.Mesh(geo, mat);
     root.add(mesh);
     strips.push({ mesh, color: new THREE.Color(color), intensity });
@@ -286,7 +288,7 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
         float s = texture2D(uSmudge, vUv).r;
         // a faint blue-grey body tint, a sheen at grazing angles, and the marks catching light
         vec3 col = vec3(0.010, 0.016, 0.028) + vec3(0.10, 0.12, 0.16) * fres + vec3(0.55, 0.62, 0.8) * s * 0.06;
-        float a = 0.13 + fres * 0.5 + s * 0.22;
+        float a = 0.08 + fres * 0.4 + s * 0.18;
         // uClear 0 = smoked dark (arrival), 1 = clear
         a = mix(0.94, a, uClear);
         col = mix(vec3(0.004, 0.005, 0.009), col, uClear);
@@ -414,40 +416,58 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
   // fittings you see: the ceiling lines, the arena glow through the glass, the producer's task
   // light and the task lights over the console wings.
   const lights = [];
-  {
-    const l = new THREE.RectAreaLight(0xe4eaff, 1.0, 6.0, slotLen);
-    l.position.set(0, R.h - 0.08, slotMid);
-    l.rotation.x = -Math.PI / 2;
-    root.add(l);
-    lights.push({ light: l, base: 1.0 });
-  }
-  // the arena's glow coming in through the glass: one panel across the whole bay
   const spill = [];
-  {
-    const l = new THREE.RectAreaLight(0x7d86d8, 0.27, R.hw * 2, R.h * 0.9);
-    l.position.set(0, R.h * 0.5, R.zf + 0.1);
-    l.quaternion.setFromUnitVectors(V(0, 0, -1), nC);
-    root.add(l);
-    spill.push({ light: l, base: 0.27 });
-  }
-  // task light over the producer's desk: a soft neutral pool on the desk top
-  {
-    const l = new THREE.RectAreaLight(0xfff3e6, 7, 2.6, 0.5);
-    l.position.set(0, R.h - 0.06, R.tierZ + 0.45);
-    l.rotation.x = -Math.PI / 2;
-    root.add(l);
-    lights.push({ light: l, base: 7 });
+  if (light) {
+    // Built-in graphics: point lights in the same places (far cheaper than area lights), and the
+    // arena's glow through the glass folded into the fill light below.
+    for (const [x, y, z, c, i, d] of [
+      [-1.9, R.h - 0.35, 0.3, 0xe4eaff, 2.2, 7], [1.9, R.h - 0.35, 0.3, 0xe4eaff, 2.2, 7], // ceiling lines
+      [0, R.h - 0.4, R.tierZ + 0.45, 0xfff3e6, 1.6, 3.2], // producer's task light
+      [-3.4, R.h - 0.5, -2.0, 0xeef2ff, 1.8, 4.2], [3.4, R.h - 0.5, -2.0, 0xeef2ff, 1.8, 4.2], // over the wings
+    ]) {
+      const l = new THREE.PointLight(c, i, d, 2);
+      l.position.set(x, y, z);
+      root.add(l);
+      lights.push({ light: l, base: i });
+    }
     const g = new THREE.BoxGeometry(2.6, 0.012, 0.5);
     g.translate(0, R.h - 0.05, R.tierZ + 0.45);
     strip(g, 0xfff3e6, 0.9);
-  }
-  // task lights over the console wings: two light lines in the ceiling, one broad light below them
-  {
-    const l = new THREE.RectAreaLight(0xeef2ff, 1.44, 10, 1.0);
-    l.position.set(0, R.h - 0.06, -2.1);
-    l.rotation.x = -Math.PI / 2;
-    root.add(l);
-    lights.push({ light: l, base: 1.44 });
+  } else {
+    {
+      const l = new THREE.RectAreaLight(0xe4eaff, 1.0, 6.0, slotLen);
+      l.position.set(0, R.h - 0.08, slotMid);
+      l.rotation.x = -Math.PI / 2;
+      root.add(l);
+      lights.push({ light: l, base: 1.0 });
+    }
+    // the arena's glow coming in through the glass: one panel across the whole bay
+    {
+      const l = new THREE.RectAreaLight(0x7d86d8, 0.27, R.hw * 2, R.h * 0.9);
+      l.position.set(0, R.h * 0.5, R.zf + 0.1);
+      l.quaternion.setFromUnitVectors(V(0, 0, -1), nC);
+      root.add(l);
+      spill.push({ light: l, base: 0.27 });
+    }
+    // task light over the producer's desk: a soft neutral pool on the desk top
+    {
+      const l = new THREE.RectAreaLight(0xfff3e6, 7, 2.6, 0.5);
+      l.position.set(0, R.h - 0.06, R.tierZ + 0.45);
+      l.rotation.x = -Math.PI / 2;
+      root.add(l);
+      lights.push({ light: l, base: 7 });
+      const g = new THREE.BoxGeometry(2.6, 0.012, 0.5);
+      g.translate(0, R.h - 0.05, R.tierZ + 0.45);
+      strip(g, 0xfff3e6, 0.9);
+    }
+    // task lights over the console wings: two light lines in the ceiling, one broad light below them
+    {
+      const l = new THREE.RectAreaLight(0xeef2ff, 1.44, 10, 1.0);
+      l.position.set(0, R.h - 0.06, -2.1);
+      l.rotation.x = -Math.PI / 2;
+      root.add(l);
+      lights.push({ light: l, base: 1.44 });
+    }
   }
   for (const sx of [-1, 1]) {
     const g = new THREE.BoxGeometry(2.4, 0.012, 0.05);
@@ -455,7 +475,7 @@ export function buildRoom({ accent = 0x9d00ff, renderer }) {
     g.translate(sx * 3.75, R.h - 0.05, -2.0);
     strip(g, 0xeef2ff, 1.8);
   }
-  const fill = new THREE.HemisphereLight(0x30364a, 0x07060c, 0.2);
+  const fill = light ? new THREE.HemisphereLight(0x3a3c70, 0x07060c, 0.42) : new THREE.HemisphereLight(0x30364a, 0x07060c, 0.2);
   fill.position.set(0, 2, 0);
   root.add(fill);
 

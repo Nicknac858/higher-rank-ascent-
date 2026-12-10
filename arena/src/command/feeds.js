@@ -47,14 +47,18 @@ export function switcherAt(t) {
 
 export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType }) {
   const lite = quality.mobile || quality.profile === 'light';
-  const W = lite ? 320 : 640;
+  const lightProfile = quality.profile === 'light';
+  // phones 320 wide; built-in graphics 480 (fill is cheap at this size, draw calls are what cost)
+  const W = quality.mobile ? 320 : lightProfile ? 480 : 640;
   const H = Math.round((W * 9) / 16);
   const samples = lite ? 0 : 4;
   const feeds = CAMS.map((c) => {
     const cam = new THREE.PerspectiveCamera(c.fov, 16 / 9, 0.3, 380);
     const rt = new THREE.WebGLRenderTarget(W, H, { type, samples, depthBuffer: true });
-    rt.texture.minFilter = THREE.LinearFilter;
-    rt.texture.generateMipmaps = false;
+    // mipmapped: a 640-wide picture on a monitor a few hundred pixels across stays clean, no shimmer
+    rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    rt.texture.generateMipmaps = true;
+    rt.texture.anisotropy = 4;
     return { ...c, cam, rt, last: -1 };
   });
   const byId = Object.fromEntries(feeds.map((f) => [f.id, f]));
@@ -112,8 +116,9 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     const camPos = floorU.uCamPos.value.clone();
     let f = null;
     if (budget > 0) {
-      if (frame % 2 === 0) f = byId[sw.pgm];
-      else if (frame % (budget > 1 ? 4 : 8) === 1) {
+      const pgmEvery = lightProfile ? 3 : 2;
+      if (frame % pgmEvery === 0) f = byId[sw.pgm];
+      else if (frame % (budget > 1 && !lightProfile ? 4 : lightProfile ? 12 : 8) === 1) {
         const rest = feeds.filter((x) => x.id !== sw.pgm);
         f = rest[turn++ % rest.length];
       }

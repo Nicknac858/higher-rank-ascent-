@@ -136,6 +136,7 @@ export function switcher(M) {
   const slot = rbox(0.05, 0.008, 0.2, 0.004);
   tb.add(mesh(slot, M.rubber));
   const lever = new THREE.Group();
+  lever.userData.dynamic = true; // the T-bar moves
   const rod = cyl(0.006, 0.006, 0.12, 10);
   rod.translate(0, 0.06, 0);
   const handle = rbox(0.11, 0.024, 0.03, 0.01);
@@ -192,6 +193,7 @@ export function rcp(M) {
   body.translate(0, 0.03, 0);
   group.add(mesh(body, M.body));
   const stick = new THREE.Group();
+  stick.userData.dynamic = true; // the joystick moves
   stick.position.set(0, 0.06, 0.05);
   const shaft = cyl(0.008, 0.01, 0.07, 12);
   shaft.translate(0, 0.035, 0);

@@ -73,8 +73,8 @@ function chevrons(g, x, y, s, color) {
 // glass on a panel: a soft diagonal sheen, strongest top left
 function sheen(g, W, H) {
   const s = g.createLinearGradient(0, 0, W * 0.7, H);
-  s.addColorStop(0, 'rgba(255,255,255,0.05)');
-  s.addColorStop(0.35, 'rgba(255,255,255,0.012)');
+  s.addColorStop(0, 'rgba(255,255,255,0.025)');
+  s.addColorStop(0.35, 'rgba(255,255,255,0.006)');
   s.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = s;
   g.fillRect(0, 0, W, H);
@@ -354,6 +354,8 @@ export const overlays = {
 
 // ---------- screens ----------
 
+const SCREEN_BLACK = new THREE.MeshBasicMaterial({ color: 0x020203 });
+
 // A screen: an optional set of live-picture tiles under a drawn overlay. `tiles` are in overlay
 // pixels; their camera is chosen each frame by the station code (tile.feed = a texture).
 export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, brightness = 0.85 }) {
@@ -363,7 +365,7 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
   const g = c.getContext('2d');
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8; // screens are seen at an angle: keep their text crisp
   const tileMeshes = tiles.map((t) => {
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(brightness * 0.8), toneMapped: false });
     const m = new THREE.Mesh(new THREE.PlaneGeometry((t.w / px) * w, (t.h / ph) * h), mat);
@@ -372,7 +374,7 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
     return { ...t, mesh: m };
   });
   // the screen's own black (seen wherever neither a tile nor the overlay draws)
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0x020203 }));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), SCREEN_BLACK);
   group.add(back);
   const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color().setScalar(brightness), toneMapped: false, depthWrite: false }));
   over.position.z = 0.001;

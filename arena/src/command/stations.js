@@ -32,6 +32,7 @@ function wing(side, s, off) {
 }
 
 export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
+  const lightProfile = quality.profile === 'light';
   const M = gearMaterials();
   const root = new THREE.Group();
   room.root.add(root);
@@ -85,7 +86,12 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     B[b.key] = scr;
   }
   // the light the three screens throw into the room (one panel for all three)
-  {
+  if (lightProfile) {
+    const l = new THREE.PointLight(0xbcc8ff, 1.4, 5, 2);
+    l.position.set(0, BY - 0.3, BZ + 0.6);
+    root.add(l);
+    lights.push({ light: l, base: 1.4, key: 'pgm' });
+  } else {
     const l = new THREE.RectAreaLight(0xbcc8ff, 1.07, 3 * BW + 0.18, BH);
     l.position.set(0, BY, BZ + 0.03);
     l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt))); // shines where the screens face

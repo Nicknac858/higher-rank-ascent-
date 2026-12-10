@@ -18,6 +18,7 @@ import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
+import { mergeStatic } from './merge.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -83,13 +84,15 @@ async function boot() {
   scene.add(arena.root);
   // the booth is its own scene, drawn over the arena: the arena's lights (a blue rim light that
   // ignores walls) stay outside, and the room's lights and reflections stay inside
-  const room = buildRoom({ accent: ACCENT.hex, renderer });
+  const room = buildRoom({ accent: ACCENT.hex, renderer, light: q.profile === 'light' });
   const roomScene = new THREE.Scene();
   roomScene.add(room.root);
   roomScene.environment = room.env;
   // live camera feeds of the arena for the booth's monitors, and the equipment that shows them
   const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType });
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
+  // everything that never moves becomes one mesh per material: same picture, far fewer draw calls
+  const merged = mergeStatic(room.root);
   // test only: ?hide=glass,refl,strips,lit,desk hides parts of the room from the first frame
   if (TEST && params.get('hide')) {
     const hide = params.get('hide').split(',');
@@ -144,7 +147,7 @@ async function boot() {
   // At 60 Hz a frame can never come in under 16.7 ms, so the shared governor's "fast" mark (12 ms)
   // is never reached and a step down would last the whole visit. Here, keeping up with the screen
   // counts as fast, so resolution comes back once the frame rate does.
-  gov.fastMs = 17.8;
+  gov.fastMs = Math.max(17.8, q.targetMs * 0.75); // built-in graphics aim lower (36 ms), so recover at 27
   // the booth is heavier than the home page: on a PC start one step below full resolution and earn
   // the rest back when frames keep up, rather than starting too high and dropping
   if (!q.mobile && q.profile === 'full' && !TEST) gov.step = 1;
@@ -211,7 +214,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (reflFrame % Math.max(2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
   }
 
@@ -267,6 +270,7 @@ async function boot() {
       roomScene,
       room,
       arena,
+      merged,
       feeds,
       stations,
       bloom,
