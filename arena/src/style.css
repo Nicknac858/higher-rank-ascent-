@@ -428,6 +428,8 @@ html.wo-playing .wo-brand { transition: opacity 0.35s; }
 @keyframes wo-spin { to { --wo-spin: 360deg; } }
 .wo-go:hover, .wo-go:focus-visible { transform: scale(1.04); box-shadow: 0 0 90px -6px color-mix(in srgb, var(--accent, #9d00ff) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 .wo-go:active { transform: scale(0.98); }
+.wo-go-label { white-space: nowrap; }
+@media (max-width: 520px) { .wo-go { font-size: clamp(15px, 4.6vw, 20px); letter-spacing: 0.1em; padding: 20px clamp(26px, 7vw, 40px); } }
 .wo-hint { margin: 0; display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
 .wo-hint svg { width: 16px; height: 16px; fill: currentColor; }
 /* hand-over: the site rises in behind the fading video */

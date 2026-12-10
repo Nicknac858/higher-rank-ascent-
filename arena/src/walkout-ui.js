@@ -1,4 +1,4 @@
-// Walkout intro on the page: a poster with "Walk out", then the pre-rendered video (PC or phone cut),
+// Walkout intro on the page: a poster with "Enter the Arena", then the pre-rendered video (PC or phone cut),
 // cross-fading into the live arena on its last second. The head script decides whether it runs
 // (adds html.wo). Events to main.js: 'hr-walkout' with detail 'pause' | 'resume' | 'done'.
 import pcVideo from './walkout/walkout-pc.mp4?url';
