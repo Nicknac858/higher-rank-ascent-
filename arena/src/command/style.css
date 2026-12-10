@@ -42,6 +42,9 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
 
 @media (max-width: 760px) {
   .cc-head { right: var(--pad); }
+  /* the heading sits over the producer's desk on a phone: a deeper shade behind it, the laptop dimmed */
+  .cc-screen.cc-screen-laptop { filter: brightness(0.38) saturate(0.8); }
+  .cc-shade { background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 18%), linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.55) 22%, rgba(0,0,0,0) 40%); }
   .cc-preview { top: calc(var(--pad) * 0.6 + 58px); bottom: auto; }
 }
 /* narrow phones: the logo is the way home, so Tournament and Contact both fit */

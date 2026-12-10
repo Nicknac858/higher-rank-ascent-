@@ -136,7 +136,7 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
     fabric: new THREE.MeshStandardMaterial({ map: fabric, roughness: 0.96, metalness: 0, envMapIntensity: 0.15 }),
     ceiling: new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 0.95, metalness: 0, envMapIntensity: 0.15 }),
     baffle: new THREE.MeshStandardMaterial({ map: fabric, color: 0x9aa0b4, roughness: 0.96, envMapIntensity: 0.15 }),
-    frame: new THREE.MeshStandardMaterial({ color: 0x15171d, metalness: 0.85, roughness: 0.36, envMapIntensity: 1.0 }),
+    frame: new THREE.MeshStandardMaterial({ color: 0x1a1d25, metalness: 0.9, roughness: 0.26, envMapIntensity: 1.4 }), // window frames catch the light lines
     alu: new THREE.MeshStandardMaterial({ color: 0x8b92a3, metalness: 1, roughness: 0.28, envMapIntensity: 1.2 }),
     desk: new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.4, metalness: 0, envMapIntensity: 0.8 }),
     deskBody: new THREE.MeshStandardMaterial({ color: 0x0f1015, roughness: 0.62, metalness: 0.2, envMapIntensity: 0.5 }),
@@ -261,7 +261,7 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
     { name: 'right', a: V(R.xc, 0, R.zf), b: V(R.hw, 0, R.zs), c: V(R.hw, R.h, R.zs), d: V(R.xc, R.h, R.zf) },
   ];
   const smudge = smudgeTexture();
-  const glassUniforms = { uClear: { value: 1 }, uSmudge: { value: smudge } };
+  const glassUniforms = { uClear: { value: 1 }, uSmudge: { value: smudge }, uAccent: { value: new THREE.Color(accent) } };
   const glassMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -277,8 +277,29 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uClear; uniform sampler2D uSmudge;
+      uniform float uClear; uniform sampler2D uSmudge; uniform vec3 uAccent;
       varying vec3 vWorld; varying vec3 vN; varying vec2 vUv;
+      // What the glass reflects: the main site's arena environment (light columns, the ring of light
+      // at truss height, the roof, the stage's accent glow). Written with squares only: pow() of a
+      // negative is NaN on some GPUs.
+      vec3 arenaEnv(vec3 r){
+        float up = r.y;
+        vec2 e = r.zx / max(length(r.zx), 1e-4);
+        vec2 z2 = vec2(e.x * e.x - e.y * e.y, 2.0 * e.x * e.y);
+        vec2 z4 = vec2(z2.x * z2.x - z2.y * z2.y, 2.0 * z2.x * z2.y);
+        vec2 z6 = vec2(z4.x * z2.x - z4.y * z2.y, z4.x * z2.y + z4.y * z2.x);
+        vec2 z7 = vec2(z6.x * e.x - z6.y * e.y, z6.x * e.y + z6.y * e.x);
+        float b = max(0.5 + 0.5 * (z7.x * 0.825336 - z7.y * 0.564642), 0.0);
+        float b2 = b * b; float b4 = b2 * b2; float b8 = b4 * b4; float b16 = b8 * b8;
+        float cols = b16 * b16 * b8 * smoothstep(-0.05, 0.3, up) * (1.0 - smoothstep(0.6, 0.95, up));
+        float re = (up - 0.38) * 8.0;
+        float ring = exp(-re * re);
+        float roof = smoothstep(0.55, 1.0, up);
+        // (roof dimmed from the main site's 0.35: across a whole window it read as a grey veil)
+        vec3 c = vec3(0.50, 0.70, 1.0) * (cols * 1.6 + ring * 0.55 + roof * 0.08);
+        c += uAccent * 0.16 * smoothstep(0.0, -0.5, up);
+        return c;
+      }
       void main(){
         vec3 V = normalize(cameraPosition - vWorld);
         // clamp before pow: rounding can push 1 - ndv a hair below zero face-on, and pow() of a
@@ -292,6 +313,12 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
         // uClear 0 = smoked dark (arrival), 1 = clear
         a = mix(0.94, a, uClear);
         col = mix(vec3(0.004, 0.005, 0.009), col, uClear);
+        // the arena's light reflected in the pane, stronger at a glancing angle; added on top of
+        // whatever is seen through the glass (divided by alpha because the blend multiplies by it)
+        vec3 n = normalize(vN);
+        if (dot(n, V) < 0.0) n = -n;
+        vec3 env = arenaEnv(reflect(-V, n)) * (0.012 + 0.13 * fres) * uClear;
+        col += env / max(a, 0.05);
         gl_FragColor = vec4(col, a);
       }`,
   });

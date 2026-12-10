@@ -6,7 +6,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset,
+  VignetteEffect, SMAAEffect, SMAAPreset, ChromaticAberrationEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { fogUniforms } from '../materials.js';
@@ -19,6 +19,7 @@ import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
 import { mergeStatic } from './merge.js';
+import { buildDepth } from './depth.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const params = new URLSearchParams(location.search);
@@ -42,7 +43,7 @@ function fallback(reason) {
 // Where you stand. Room coordinates for the eye, world coordinates for the point you look at.
 function shot(aspect) {
   const tall = aspect < 0.9;
-  if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.64, 1.55), look: new THREE.Vector3(0, 7.0, 0), fov: 72 };
+  if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.64, 1.55), look: new THREE.Vector3(0, 7.6, 0), fov: 72 };
   // narrow landscape windows widen the lens so the console wings stay in frame
   const fov = Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(46)) / Math.max(aspect, 0.9))));
   return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.68, 1.95), look: new THREE.Vector3(0, 8.2, 0), fov: Math.min(fov, 68) };
@@ -97,6 +98,8 @@ async function boot() {
   // live camera feeds of the arena for the booth's monitors, and the equipment that shows them
   const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType });
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
+  // air, light and weight: shafts, haze at the glass, dust in and out of focus, contact shadows
+  const depth = buildDepth({ room, placed: stations.placed, quality: q, accent: ACCENT.hex });
   // everything that never moves becomes one mesh per material: same picture, far fewer draw calls
   const merged = mergeStatic(room.root);
 
@@ -157,11 +160,13 @@ async function boot() {
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.8, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.6 });
-  composer.addPass(new EffectPass(camera, bloom, tone, vignette));
+  // the main site's lens: a touch of colour fringing toward the edges of the frame
+  const ca = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.00022, 0.00014), radialModulation: true, modulationOffset: 0.45 });
+  composer.addPass(new EffectPass(camera, bloom, tone, vignette, ca));
   if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
   const sharpBase = q.mobile ? 0.3 : 0.45;
   const sharpen = new SharpenEffect({ amount: sharpBase });
-  const finish = new EffectPass(camera, sharpen, new GrainEffect({ amount: 0.022, haze: 0.6 }));
+  const finish = new EffectPass(camera, sharpen, new GrainEffect({ amount: 0.02, haze: 1 }));
   finish.dithering = true;
   composer.addPass(finish);
 
@@ -217,7 +222,10 @@ async function boot() {
   function placeCamera(time) {
     const m = MOTION ? 1 : 0;
     eyeW.copy(view.eye).add(room.root.position);
-    eyeW.x += m * (Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
+    // a slow drift across the tier, so the desks, the glass frames and the arena slide past each other
+    const drift = view.tall ? 0.05 : 0.16; // phones: a narrow frame, so a smaller drift
+    eyeW.x += m * (Math.sin(time * 0.05) * drift + Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
+    eyeW.z += m * Math.sin(time * 0.037 + 1.3) * 0.08;
     eyeW.y += m * (Math.sin(time * 0.23) * 0.012);
     camera.position.copy(eyeW);
     camera.lookAt(view.look);
@@ -242,6 +250,7 @@ async function boot() {
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
+    depth.update({ time, camera, viewH });
     arena.anim.dust.material.uniforms.uFocus.value = 44;
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
@@ -325,7 +334,7 @@ async function boot() {
           for (let c = 0; c < 3; c++) {
             const v = buf[i * 4 + c];
             if (!Number.isFinite(v) || v < 0) { bad++; if (where.length < 6) where.push([i % w, h - 1 - Math.floor(i / w), v]); break; }
-            if (v > max) max = v;
+            if (v > max) { max = v; window.__maxAt = [i % w, h - 1 - Math.floor(i / w)]; }
           }
         }
         rt.dispose();

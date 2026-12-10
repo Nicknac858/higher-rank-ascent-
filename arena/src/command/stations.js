@@ -13,6 +13,9 @@ import { CAMS } from './feeds.js';
 const R = ROOM;
 const TOP = R.deskH + 0.006; // wing desk surface
 const PTOP = R.tierH + R.deskH + 0.0225; // producer desk surface
+// the colour each camera's picture throws into the room from the screens over the glass
+const SHOT_TINT = { 1: 0xa9bcff, 2: 0xcaa8ff, 3: 0xdbe9ff, 4: 0xb0b4ff, 5: 0xe2aaff };
+const shotColor = new THREE.Color();
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // a point on a console wing: s runs along the angled glass from the side wall (0) to the corner (1),
@@ -39,7 +42,8 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const lite = quality.mobile || quality.profile === 'light';
   const screens = [];
   const lights = [];
-  const put = (obj, x, y, z, yaw = 0) => { obj.position.set(x, y, z); obj.rotation.y = yaw; root.add(obj); return obj; };
+  const placed = []; // everything standing on a desk (for contact shadows)
+  const put = (obj, x, y, z, yaw = 0) => { obj.position.set(x, y, z); obj.rotation.y = yaw; root.add(obj); placed.push(obj); return obj; };
   const feedTex = (id) => feeds.byId[id]?.rt.texture;
 
   // ---------- monitor bridge over the centre glass ----------
@@ -180,6 +184,7 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   put(lap.group, 0.22, PTOP, R.tierZ + 0.42, -0.08);
   const codeScr = buildScreen({ dom: true, w: lap.screen[0], h: lap.screen[1], px: 512, draw: overlays.code, every: 0.12, brightness: 0.8 });
   lap.anchor.add(codeScr.group);
+  codeScr.element?.classList.add('cc-screen-laptop'); // dimmed on phones, where the heading covers it
   screens.push(codeScr);
   const talkP = gooseneck(M);
   put(talkP.group, -0.42, PTOP, R.tierZ + 0.3, 0.2);
@@ -270,10 +275,14 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     talkR.setTalk(false);
     deck.update(time);
     air.set(true);
-    // the programme screen's light jumps a touch on each cut
+    // the programme screen's light jumps a touch on each cut, and takes the colour of the new shot
     const kick = 1 + 0.25 * Math.exp(-sinceCut * 6);
-    for (const l of lights) l.light.intensity = l.base * (l.key === 'pgm' ? kick : 1);
+    shotColor.set(SHOT_TINT[s.pgm] || 0xbcc8ff);
+    for (const l of lights) {
+      l.light.intensity = l.base * (l.key === 'pgm' ? kick : 1);
+      if (l.key === 'pgm') l.light.color.lerp(shotColor, Math.min(1, dt * 3));
+    }
   }
 
-  return { root, update, screens, lite };
+  return { root, update, screens, lite, placed };
 }
