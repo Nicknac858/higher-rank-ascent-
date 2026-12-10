@@ -1,6 +1,6 @@
 // The Command Center page: you stand on the raised tier of a glass production booth high on the
 // arena's upper ring, looking out over the producer's desk and the console wings, down through the
-// glass to the stage, the rig and the crowd. Step 1 of 5: the room and the view.
+// glass to the stage, the rig and the crowd. Step 2a: the video side is fitted out and running.
 import '../style.css';
 import './style.css';
 import * as THREE from 'three';
@@ -16,6 +16,8 @@ import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildRoom, BOOTH, ROOM } from './room.js';
+import { createFeeds } from './feeds.js';
+import { buildStations } from './stations.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -85,6 +87,9 @@ async function boot() {
   const roomScene = new THREE.Scene();
   roomScene.add(room.root);
   roomScene.environment = room.env;
+  // live camera feeds of the arena for the booth's monitors, and the equipment that shows them
+  const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType });
+  const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // test only: ?hide=glass,refl,strips,lit,desk hides parts of the room from the first frame
   if (TEST && params.get('hide')) {
     const hide = params.get('hide').split(',');
@@ -180,6 +185,7 @@ async function boot() {
 
   // ---------- frame ----------
   let reflFrame = 0;
+  let primeFeeds = true;
   function renderFrame({ time, elapsed, dt }) {
     pointer.x = damp(pointer.x, pointer.tx, 2.2, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.2, dt);
@@ -187,6 +193,11 @@ async function boot() {
     // the show below is already running when you arrive
     const power = powerAt(elapsed + 8, !MOTION);
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    if (primeFeeds) { feeds.prime(time); }
+    // a struggling device drops to one camera feed a frame before giving up more resolution
+    const sw = feeds.update(time, { cam: camera, budget: gov.step >= 2 ? 1 : undefined });
+    stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
+    primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
     arena.anim.dust.material.uniforms.uFocus.value = 44;
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
@@ -248,6 +259,8 @@ async function boot() {
       roomScene,
       room,
       arena,
+      feeds,
+      stations,
       bloom,
       composer,
       renderer,
@@ -278,7 +291,8 @@ async function boot() {
         return ray.intersectObjects(scene.children, true).slice(0, 4).map((h) => [h.object.name || h.object.type, h.object.material?.type, h.distance.toFixed(2)]);
       },
       pointer(x, y) { pointer.x = pointer.tx = x; pointer.y = pointer.ty = y; },
-      renderAt({ t = 6, frames = 3 } = {}) {
+      renderAt({ t = 6, frames = 3, prime = true } = {}) {
+        if (prime) primeFeeds = true;
         for (let i = 0; i < frames; i++) renderFrame({ time: t + i / 60, elapsed: t + i / 60, dt: 1 / 60 });
         return renderer.info.render.calls;
       },

@@ -1,0 +1,422 @@
+// Production equipment for the booth, modelled to real proportions (metres). Each builder returns a
+// group in its own frame: origin on the desk top (or floor), +z toward the operator, +y up.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rbox } from '../arena.js';
+import { makeKeyboardTexture } from '../textures.js';
+
+export function gearMaterials(envIntensity = 1) {
+  return {
+    body: new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.48, metalness: 0.25, envMapIntensity: 0.7 * envIntensity }),
+    satin: new THREE.MeshStandardMaterial({ color: 0x0c0d11, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.5 * envIntensity }),
+    bezel: new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.25, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: envIntensity }),
+    alu: new THREE.MeshStandardMaterial({ color: 0x9aa1b1, roughness: 0.3, metalness: 1, envMapIntensity: 1.1 * envIntensity }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: 0x2a2d35, roughness: 0.35, metalness: 0.9, envMapIntensity: envIntensity }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9, metalness: 0, envMapIntensity: 0.3 * envIntensity }),
+    key: new THREE.MeshStandardMaterial({ color: 0x1d1f26, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.6 * envIntensity }),
+    foam: new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 1, metalness: 0, envMapIntensity: 0.2 * envIntensity }),
+    mesh: new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.5, metalness: 0.8, envMapIntensity: envIntensity }),
+  };
+}
+
+const mesh = (g, m) => new THREE.Mesh(g, m);
+const merged = (list, m) => mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), m);
+
+function cyl(r0, r1, h, seg = 20) { return new THREE.CylinderGeometry(r0, r1, h, seg); }
+
+// a lit element: colour set per instance (LED keys, tally lamps)
+function ledField(count, geo) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const inst = new THREE.InstancedMesh(geo, mat, count);
+  inst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  return inst;
+}
+
+// ---------- displays ----------
+
+// A display panel: bezel and back housing; the screen goes on `anchor` (its front face, centred).
+export function display(M, w, h, { depth = 0.045, bezel = 0.012 } = {}) {
+  const group = new THREE.Group();
+  const frame = rbox(w + bezel * 2, h + bezel * 2, 0.022, 0.006);
+  frame.translate(0, 0, -0.011);
+  group.add(mesh(frame, M.bezel));
+  const back = rbox(w * 0.86, h * 0.8, depth, 0.02);
+  back.translate(0, -h * 0.04, -0.022 - depth / 2);
+  group.add(mesh(back, M.body));
+  const anchor = new THREE.Object3D();
+  anchor.position.z = 0.0015;
+  group.add(anchor);
+  return { group, anchor };
+}
+
+// a desk monitor on a slim stand
+export function monitorOnStand(M, w, h, { lift = 0.1 } = {}) {
+  const d = display(M, w, h);
+  const group = new THREE.Group();
+  d.group.position.y = lift + h / 2 + 0.012;
+  d.group.rotation.x = -0.05;
+  group.add(d.group);
+  const parts = [];
+  const neck = rbox(0.05, lift + h * 0.45, 0.02, 0.008);
+  neck.translate(0, (lift + h * 0.45) / 2, -0.07);
+  parts.push(neck);
+  const base = rbox(0.24, 0.012, 0.18, 0.006);
+  base.translate(0, 0.006, -0.03);
+  parts.push(base);
+  group.add(merged(parts, M.darkMetal));
+  return { group, anchor: d.anchor };
+}
+
+// a monitor on a two-section desk arm clamped at the back of the desk
+export function monitorOnArm(M, w, h, { reach = 0.32, height = 0.42 } = {}) {
+  const group = new THREE.Group();
+  const d = display(M, w, h);
+  d.group.position.set(0, height, -0.02);
+  d.group.rotation.x = -0.06;
+  group.add(d.group);
+  const parts = [];
+  const pole = cyl(0.016, 0.016, height + 0.05, 16);
+  pole.translate(0, (height + 0.05) / 2, -reach);
+  parts.push(pole);
+  const clamp = rbox(0.07, 0.05, 0.09, 0.01);
+  clamp.translate(0, 0.025, -reach);
+  parts.push(clamp);
+  const arm = rbox(0.035, 0.03, reach, 0.01);
+  arm.translate(0, height - 0.04, -reach / 2 - 0.05);
+  parts.push(arm);
+  group.add(merged(parts, M.darkMetal));
+  return { group, anchor: d.anchor };
+}
+
+// ---------- control surfaces ----------
+
+// A broadcast production switcher: programme row, preview row, two key/aux rows, a T-bar and a
+// strip of source-name displays. `set(pgm, pvw, t)` lights the buses.
+export function switcher(M) {
+  const group = new THREE.Group();
+  const W = 1.0;
+  const D = 0.38;
+  const tilt = 0.09;
+  const deck = new THREE.Group();
+  deck.rotation.x = tilt;
+  deck.position.y = 0.035;
+  group.add(deck);
+  const shell = rbox(W, 0.06, D, 0.012);
+  shell.translate(0, -0.01, 0);
+  deck.add(mesh(shell, M.body));
+  const plate = rbox(W - 0.03, 0.006, D - 0.03, 0.003);
+  plate.translate(0, 0.022, 0);
+  deck.add(mesh(plate, M.satin));
+  const cols = 12;
+  const rows = 4;
+  const pitch = 0.05;
+  const x0 = -W / 2 + 0.06;
+  const zRow = [0.1, 0.04, -0.03, -0.09];
+  const capGeo = rbox(0.034, 0.012, 0.034, 0.004);
+  const caps = new THREE.InstancedMesh(capGeo, M.key, cols * rows);
+  const ledGeo = new THREE.PlaneGeometry(0.026, 0.026);
+  ledGeo.rotateX(-Math.PI / 2);
+  const leds = ledField(cols * rows, ledGeo);
+  const m4 = new THREE.Matrix4();
+  let n = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = x0 + c * pitch;
+      m4.makeTranslation(x, 0.031, zRow[r]);
+      caps.setMatrixAt(n, m4);
+      m4.makeTranslation(x, 0.0375, zRow[r]);
+      leds.setMatrixAt(n, m4);
+      n++;
+    }
+  }
+  deck.add(caps, leds);
+  // T-bar on the right
+  const tb = new THREE.Group();
+  tb.position.set(W / 2 - 0.1, 0.025, 0.02);
+  const slot = rbox(0.05, 0.008, 0.2, 0.004);
+  tb.add(mesh(slot, M.rubber));
+  const lever = new THREE.Group();
+  const rod = cyl(0.006, 0.006, 0.12, 10);
+  rod.translate(0, 0.06, 0);
+  const handle = rbox(0.11, 0.024, 0.03, 0.01);
+  handle.translate(0, 0.12, 0);
+  lever.add(merged([rod], M.alu), mesh(handle, M.body));
+  tb.add(lever);
+  deck.add(tb);
+  // source name strip
+  const nameC = document.createElement('canvas');
+  nameC.width = 1024;
+  nameC.height = 48;
+  const ng = nameC.getContext('2d');
+  ng.fillStyle = '#020306';
+  ng.fillRect(0, 0, 1024, 48);
+  ng.font = '600 22px "Plex Mono HR", monospace';
+  ng.textAlign = 'center';
+  ng.fillStyle = '#8cc6ff';
+  ['CAM1', 'CAM2', 'CAM3', 'CAM4', 'CAM5', 'GFX', 'RPLY', 'STRM', 'MV', 'CLR', 'BARS', 'BLK'].forEach((s, i) => ng.fillText(s, (i + 0.5) * (1024 / 12), 32));
+  const nameTex = new THREE.CanvasTexture(nameC);
+  nameTex.colorSpace = THREE.SRGBColorSpace;
+  const strip = mesh(new THREE.PlaneGeometry(cols * pitch, 0.022), new THREE.MeshBasicMaterial({ map: nameTex, color: new THREE.Color().setScalar(0.9), toneMapped: false }));
+  strip.rotation.x = -Math.PI / 2;
+  strip.position.set(x0 + ((cols - 1) * pitch) / 2, 0.0265, 0.145);
+  deck.add(strip);
+
+  const col = new THREE.Color();
+  const amber = new THREE.Color(0xffb547);
+  const dimW = new THREE.Color(0x3b4256);
+  let leverPos = 0;
+  return {
+    group,
+    // pgm / pvw: camera numbers 1..5 (buttons 0..4); mix 0..1 moves the T-bar during a cut
+    set(pgm, pvw, t, mix = 0) {
+      let k = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (r === 0) col.set(c === pgm - 1 ? 0xff2a40 : dimW).multiplyScalar(c === pgm - 1 ? 2.2 : 0.5);
+          else if (r === 1) col.set(c === pvw - 1 ? 0x21e07a : dimW).multiplyScalar(c === pvw - 1 ? 1.8 : 0.5);
+          else col.copy(r === 2 && (c === 5 || c === 8) ? amber : dimW).multiplyScalar(r === 2 && (c === 5 || c === 8) ? 1.2 : 0.35 + 0.15 * Math.sin(t * 0.7 + c * 1.7 + r));
+          leds.setColorAt(k++, col);
+        }
+      }
+      leds.instanceColor.needsUpdate = true;
+      leverPos += (mix - leverPos) * 0.25;
+      lever.position.z = 0.07 - 0.14 * leverPos;
+    },
+  };
+}
+
+// a camera control panel (RCP): joystick for iris and black, a tally lamp, a small display
+export function rcp(M) {
+  const group = new THREE.Group();
+  const body = rbox(0.12, 0.06, 0.26, 0.012);
+  body.translate(0, 0.03, 0);
+  group.add(mesh(body, M.body));
+  const stick = new THREE.Group();
+  stick.position.set(0, 0.06, 0.05);
+  const shaft = cyl(0.008, 0.01, 0.07, 12);
+  shaft.translate(0, 0.035, 0);
+  const knob = new THREE.SphereGeometry(0.022, 20, 14);
+  knob.scale(1, 0.75, 1);
+  knob.translate(0, 0.075, 0);
+  stick.add(mesh(shaft, M.alu), mesh(knob, M.key));
+  group.add(stick);
+  const knobs = [];
+  for (let i = 0; i < 4; i++) {
+    const k = cyl(0.009, 0.01, 0.014, 14);
+    k.translate(-0.035 + (i % 2) * 0.07, 0.067, -0.04 - Math.floor(i / 2) * 0.04);
+    knobs.push(k);
+  }
+  group.add(merged(knobs, M.key));
+  const tallyGeo = new THREE.PlaneGeometry(0.05, 0.014);
+  tallyGeo.rotateX(-Math.PI / 2);
+  const tally = mesh(tallyGeo, new THREE.MeshBasicMaterial({ color: 0x220407, toneMapped: false }));
+  tally.position.set(0, 0.0605, -0.115);
+  group.add(tally);
+  const scr = mesh(new THREE.PlaneGeometry(0.08, 0.03), new THREE.MeshBasicMaterial({ color: 0x0a2a60, toneMapped: false }));
+  scr.rotation.x = -Math.PI / 2;
+  scr.position.set(0, 0.0605, 0.11);
+  group.add(scr);
+  return {
+    group,
+    setTally(on, t, i) {
+      tally.material.color.set(on === 'pgm' ? 0xff2a40 : on === 'pvw' ? 0x21e07a : 0x220407).multiplyScalar(on ? 2 : 1);
+      // the operator nudging iris now and then
+      stick.rotation.x = Math.sin(t * 0.4 + i * 2.1) * 0.12 * (Math.sin(t * 0.13 + i) > 0.6 ? 1 : 0.15);
+      stick.rotation.z = Math.sin(t * 0.31 + i) * 0.06;
+    },
+  };
+}
+
+// keyboard with backlit keys
+let kbTex = null;
+export function keyboard(M, w = 0.44) {
+  if (!kbTex) kbTex = makeKeyboardTexture();
+  const group = new THREE.Group();
+  const d = w * 0.32;
+  const body = rbox(w, 0.022, d, 0.008);
+  body.translate(0, 0.011, 0);
+  group.add(mesh(body, M.body));
+  const top = mesh(new THREE.PlaneGeometry(w - 0.012, d - 0.012), new THREE.MeshBasicMaterial({ map: kbTex, color: new THREE.Color().setScalar(0.85), toneMapped: false }));
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.0225;
+  group.add(top);
+  return { group };
+}
+
+// a stream control deck: 15 lit keys
+export function streamDeck(M) {
+  const group = new THREE.Group();
+  const body = rbox(0.12, 0.03, 0.085, 0.01);
+  body.translate(0, 0.016, 0);
+  body.rotateX(-0.25);
+  group.add(mesh(body, M.body));
+  const geo = new THREE.PlaneGeometry(0.016, 0.016);
+  geo.rotateX(-Math.PI / 2 - 0.25);
+  const keys = ledField(15, geo);
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < 15; i++) {
+    const x = -0.042 + (i % 5) * 0.021;
+    const z = -0.022 + Math.floor(i / 5) * 0.022;
+    m4.makeTranslation(x, 0.034 - z * 0.25, z);
+    keys.setMatrixAt(i, m4);
+  }
+  group.add(keys);
+  const palette = [0xff2a40, 0x2f7dff, 0x9d00ff, 0x21e07a, 0xffb547, 0x2ff3d2];
+  const c = new THREE.Color();
+  return {
+    group,
+    update(t) {
+      for (let i = 0; i < 15; i++) {
+        c.set(palette[(i * 7) % palette.length]).multiplyScalar(i === 0 ? 2.2 : 0.9 + 0.3 * Math.sin(t * 1.3 + i));
+        keys.setColorAt(i, c);
+      }
+      keys.instanceColor.needsUpdate = true;
+    },
+  };
+}
+
+// ---------- microphones and headsets ----------
+
+// gooseneck talkback mic on a weighted base, with the red ring that lights while talking
+export function gooseneck(M, { lean = 0.5 } = {}) {
+  const group = new THREE.Group();
+  const base = cyl(0.045, 0.05, 0.03, 28);
+  base.translate(0, 0.015, 0);
+  group.add(mesh(base, M.body));
+  const btn = cyl(0.012, 0.012, 0.006, 16);
+  btn.translate(0.022, 0.032, 0.012);
+  group.add(mesh(btn, M.key));
+  const curve = new THREE.CubicBezierCurve3(V(0, 0.03, 0), V(0, 0.2, 0), V(0, 0.32, lean * 0.12), V(0, 0.34, lean * 0.26));
+  const tube = new THREE.TubeGeometry(curve, 40, 0.0055, 10, false);
+  group.add(mesh(tube, M.darkMetal));
+  const head = cyl(0.009, 0.007, 0.06, 16);
+  head.rotateX(Math.PI / 2 - 0.4);
+  head.translate(0, 0.335, lean * 0.26 + 0.025);
+  group.add(mesh(head, M.mesh));
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x2a0508, toneMapped: false });
+  const ring = mesh(new THREE.TorusGeometry(0.0095, 0.0022, 8, 24), ringMat);
+  ring.rotation.x = 0.4;
+  ring.position.set(0, 0.344, lean * 0.26 + 0.05);
+  group.add(ring);
+  return { group, setTalk(on) { ringMat.color.set(on ? 0xff2a40 : 0x2a0508).multiplyScalar(on ? 2.4 : 1); } };
+}
+
+// a broadcast microphone in a shock mount on a two-section boom arm, clamped to the desk
+export function boomMic(M) {
+  const group = new THREE.Group();
+  const parts = [];
+  const clamp = rbox(0.05, 0.06, 0.06, 0.008);
+  clamp.translate(0, 0.03, 0);
+  parts.push(clamp);
+  const a = V(0, 0.06, 0);
+  const b = V(0, 0.42, 0.12);
+  const c = V(0, 0.5, 0.42);
+  for (const [p, q] of [[a, b], [b, c]]) {
+    for (const off of [-0.012, 0.012]) {
+      const g = cyl(0.006, 0.006, p.distanceTo(q), 8);
+      g.translate(0, p.distanceTo(q) / 2, 0);
+      const m = new THREE.Matrix4().lookAt(q, p, V(1, 0, 0));
+      g.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+      g.applyMatrix4(m);
+      g.translate(p.x + off, p.y, p.z);
+      parts.push(g);
+    }
+  }
+  const joint = cyl(0.018, 0.018, 0.04, 16);
+  joint.rotateZ(Math.PI / 2);
+  joint.translate(b.x, b.y, b.z);
+  parts.push(joint);
+  group.add(merged(parts, M.darkMetal));
+  // shock mount ring and the mic hanging down toward the speaker
+  const mic = new THREE.Group();
+  mic.position.copy(c);
+  const ring = mesh(new THREE.TorusGeometry(0.045, 0.004, 8, 32), M.darkMetal);
+  ring.rotation.x = Math.PI / 2;
+  mic.add(ring);
+  const bodyG = cyl(0.026, 0.026, 0.17, 24);
+  bodyG.translate(0, -0.04, 0);
+  mic.add(mesh(bodyG, M.body));
+  const grille = new THREE.SphereGeometry(0.027, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  grille.translate(0, -0.125, 0);
+  mic.add(mesh(grille, M.mesh));
+  const cap = new THREE.SphereGeometry(0.026, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  cap.translate(0, 0.045, 0);
+  mic.add(mesh(cap, M.body));
+  mic.rotation.x = -0.45;
+  group.add(mic);
+  return { group };
+}
+
+// a broadcast headset lying on the desk (someone just took it off)
+export function headset(M) {
+  const group = new THREE.Group();
+  const band = new THREE.TorusGeometry(0.085, 0.008, 10, 32, Math.PI);
+  band.rotateY(Math.PI / 2);
+  band.rotateX(-1.2);
+  band.translate(0, 0.03, 0);
+  group.add(mesh(band, M.body));
+  for (const s of [-1, 1]) {
+    const cup = cyl(0.042, 0.042, 0.03, 24);
+    cup.rotateX(-1.2);
+    cup.translate(0, 0.022, s * 0.085);
+    group.add(mesh(cup, M.foam));
+  }
+  const boom = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0, 0.02, 0.1), V(0.06, 0.02, 0.15), V(0.14, 0.015, 0.1)), 16, 0.003, 6);
+  group.add(mesh(boom, M.darkMetal));
+  const capsule = cyl(0.008, 0.008, 0.02, 12);
+  capsule.rotateZ(Math.PI / 2);
+  capsule.translate(0.145, 0.015, 0.1);
+  group.add(mesh(capsule, M.foam));
+  return { group };
+}
+
+// laptop, lid open; the screen goes on `anchor`
+export function laptop(M, w = 0.33) {
+  const group = new THREE.Group();
+  const d = w * 0.68;
+  const base = rbox(w, 0.016, d, 0.006);
+  base.translate(0, 0.008, 0);
+  group.add(mesh(base, M.alu));
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.016, -d / 2);
+  lid.rotation.x = -0.32;
+  const shell = rbox(w, d, 0.006, 0.006);
+  shell.translate(0, d / 2, -0.003);
+  lid.add(mesh(shell, M.alu));
+  const bez = mesh(new THREE.PlaneGeometry(w - 0.006, d - 0.006), new THREE.MeshBasicMaterial({ color: 0x050506 }));
+  bez.position.set(0, d / 2, 0.0005);
+  lid.add(bez);
+  const anchor = new THREE.Object3D();
+  anchor.position.set(0, d / 2 + 0.004, 0.001);
+  lid.add(anchor);
+  group.add(lid);
+  return { group, anchor, screen: [w - 0.03, d - 0.035] };
+}
+
+// the ON AIR light box
+export function onAir(M) {
+  const group = new THREE.Group();
+  const box = rbox(0.62, 0.17, 0.08, 0.02);
+  group.add(mesh(box, M.body));
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ff2a40';
+  g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#fff1f2';
+  g.font = '800 84px "Archivo HR", "Arial Black", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = '10px';
+  g.fillText('ON AIR', 256, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color().setScalar(2.0), toneMapped: false });
+  const face = mesh(new THREE.PlaneGeometry(0.58, 0.135), mat);
+  face.position.z = 0.0405;
+  group.add(face);
+  return { group, set(on) { mat.color.setScalar(on ? 2.0 : 0.25); } };
+}
+
+function V(x, y, z) { return new THREE.Vector3(x, y, z); }

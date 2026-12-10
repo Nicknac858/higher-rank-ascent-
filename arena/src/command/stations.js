@@ -1,0 +1,269 @@
+// Fits the booth out as a working production room and runs it: a monitor bridge over the glass
+// (multiview, programme, preview, ON AIR), the video desk on the left wing (switcher, camera control,
+// shading and router monitors, talkback), the streaming desk on the right wing (stream control,
+// clean feed, broadcast mic on a boom, stream deck) and the producer's desk on the tier.
+// Nobody is in the room, but someone just was: headsets put down, a talkback mic that lights up,
+// a cursor still typing, the switcher cutting on its own.
+import * as THREE from 'three';
+import { ROOM } from './room.js';
+import { gearMaterials, display, monitorOnStand, monitorOnArm, switcher, rcp, keyboard, streamDeck, gooseneck, boomMic, headset, laptop, onAir } from './gear.js';
+import { buildScreen, overlays, sample } from './screens.js';
+import { CAMS } from './feeds.js';
+
+const R = ROOM;
+const TOP = R.deskH + 0.006; // wing desk surface
+const PTOP = R.tierH + R.deskH + 0.0225; // producer desk surface
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// a point on a console wing: s runs along the angled glass from the side wall (0) to the corner (1),
+// off is the distance in from the glass (0.4 = window edge of the desk, 1.22 = operator edge)
+function wing(side, s, off) {
+  const ax = side * (R.hw - 0.05);
+  const bx = side * R.xc;
+  const dx = bx - ax;
+  const dz = R.zf - R.zs;
+  const L = Math.hypot(dx, dz);
+  const ux = dx / L;
+  const uz = dz / L;
+  // inward normal
+  const nx = side < 0 ? -uz : uz;
+  const nz = side < 0 ? ux : -ux;
+  return { x: ax + ux * L * s + nx * off, z: R.zs + uz * L * s + nz * off, yaw: Math.atan2(nx, nz) };
+}
+
+export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
+  const M = gearMaterials();
+  const root = new THREE.Group();
+  room.root.add(root);
+  const lite = quality.mobile || quality.profile === 'light';
+  const screens = [];
+  const lights = [];
+  const put = (obj, x, y, z, yaw = 0) => { obj.position.set(x, y, z); obj.rotation.y = yaw; root.add(obj); return obj; };
+  const feedTex = (id) => feeds.byId[id]?.rt.texture;
+
+  // ---------- monitor bridge over the centre glass ----------
+  const BY = 2.61; // display centre height
+  const BZ = -2.93;
+  const BW = 1.45;
+  const BH = 0.815;
+  {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.06, 0.08), M.darkMetal);
+    rail.position.set(0, R.h - 0.07, BZ - 0.06);
+    root.add(rail);
+    for (const x of [-2.2, -0.8, 0.8, 2.2]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 10), M.alu);
+      rod.position.set(x, R.h - 0.02, BZ - 0.06);
+      root.add(rod);
+    }
+  }
+  const tilt = 0.13; // tipped forward, toward the people below
+  const bridge = [
+    { key: 'mv', x: -(BW + 0.09), draw: overlays.multiview },
+    { key: 'pgm', x: 0, draw: overlays.program },
+    { key: 'pvw', x: BW + 0.09, draw: overlays.preview },
+  ];
+  const mvTiles = [];
+  {
+    const tw = 333; const th = 187; const gap = 6; const x0 = (1024 - (3 * tw + 2 * gap)) / 2; const y0 = 44;
+    const ids = [1, 2, 3, 4, 5, 0];
+    ids.forEach((id, i) => mvTiles.push({ x: x0 + (i % 3) * (tw + gap), y: y0 + Math.floor(i / 3) * (th + gap), w: tw, h: th, id, name: id ? CAMS[id - 1].name : 'PGM' }));
+  }
+  const B = {};
+  for (const b of bridge) {
+    const d = display(M, BW, BH);
+    d.group.position.set(b.x, BY, BZ);
+    d.group.rotation.x = tilt;
+    root.add(d.group);
+    // hanger from the rail
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.04, R.h - 0.1 - (BY + BH / 2), 0.03), M.darkMetal);
+    h.position.set(b.x, (R.h - 0.1 + BY + BH / 2) / 2, BZ - 0.06);
+    root.add(h);
+    const tiles = b.key === 'mv' ? mvTiles : [{ x: 0, y: 0, w: 1024, h: 576 }];
+    const scr = buildScreen({ w: BW, h: BH, px: 1024, draw: b.draw, tiles, every: b.key === 'mv' ? 0.12 : 0.1, brightness: 0.95 });
+    d.anchor.add(scr.group);
+    screens.push(scr);
+    B[b.key] = scr;
+    // the light each screen throws into the room
+    const l = new THREE.RectAreaLight(0xbcc8ff, b.key === 'pgm' ? 1.4 : 1.0, BW, BH);
+    l.position.set(b.x, BY, BZ + 0.03);
+    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt))); // shines where the screen faces
+    root.add(l);
+    lights.push({ light: l, base: l.intensity, key: b.key });
+  }
+  const air = onAir(M);
+  air.group.position.set(0, BY + BH / 2 + 0.13, BZ - 0.02);
+  air.group.rotation.x = tilt;
+  root.add(air.group);
+
+  // ---------- video desk (left wing) ----------
+  const sw = switcher(M);
+  {
+    const p = wing(-1, 0.7, 0.98);
+    put(sw.group, p.x, TOP, p.z, p.yaw);
+  }
+  const rcps = [];
+  for (let i = 0; i < 5; i++) {
+    const p = wing(-1, 0.12 + i * 0.085, 0.98);
+    const r = rcp(M);
+    put(r.group, p.x, TOP, p.z, p.yaw);
+    rcps.push(r);
+  }
+  const L1 = monitorOnArm(M, 0.6, 0.34, { reach: 0.28, height: 0.44 });
+  { const p = wing(-1, 0.72, 0.62); put(L1.group, p.x, TOP, p.z, p.yaw); }
+  const L2 = monitorOnArm(M, 0.6, 0.34, { reach: 0.28, height: 0.44 });
+  { const p = wing(-1, 0.42, 0.62); put(L2.group, p.x, TOP, p.z, p.yaw); }
+  const shadeTile = { x: 12, y: 40, w: 461, h: 259 };
+  const shading = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.shading, tiles: [shadeTile], every: 0.15 });
+  L1.anchor.add(shading.group);
+  const router = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.router, every: 0.5 });
+  L2.anchor.add(router.group);
+  screens.push(shading, router);
+  const kbL = keyboard(M);
+  put(kbL.group, -2.5, TOP, R.zf + 1.02, 0);
+  const talkL = gooseneck(M);
+  { const p = wing(-1, 0.93, 0.7); put(talkL.group, p.x, TOP, p.z, p.yaw); }
+  const hsL = headset(M);
+  put(hsL.group, -2.12, TOP, R.zf + 1.0, 0.7);
+  for (const [x, z, k] of [[-2.35, R.zf + 0.55, 0]]) {
+    const m = monitorOnStand(M, 0.5, 0.28, { lift: 0.08 });
+    put(m.group, x, TOP, z + 0.1, k);
+    const s = buildScreen({ w: 0.5, h: 0.28, px: 768, draw: overlays.preview, tiles: [{ x: 0, y: 0, w: 768, h: 432 }], every: 0.12 });
+    m.anchor.add(s.group);
+    screens.push(s);
+    B.pvwDesk = s;
+  }
+
+  // ---------- streaming desk (right wing) ----------
+  const R1 = monitorOnArm(M, 0.7, 0.4, { reach: 0.3, height: 0.46 });
+  { const p = wing(1, 0.74, 0.62); put(R1.group, p.x, TOP, p.z, p.yaw); }
+  const R2 = monitorOnArm(M, 0.6, 0.34, { reach: 0.28, height: 0.44 });
+  { const p = wing(1, 0.43, 0.62); put(R2.group, p.x, TOP, p.z, p.yaw); }
+  const streamTile = { x: 14, y: 46, w: 384, h: 216 };
+  const stream = buildScreen({ w: 0.7, h: 0.4, px: 768, draw: overlays.stream, tiles: [streamTile], every: 0.2 });
+  R1.anchor.add(stream.group);
+  const clean = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: (g, W, H, s) => { g.clearRect(0, 0, W, H); g.font = '600 22px "Plex Mono HR", monospace'; g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(14, 14, 250, 36); g.fillStyle = '#e9f0ff'; g.fillText('CLEAN FEED · REC', 24, 40); g.fillStyle = '#ff3348'; g.beginPath(); g.arc(W - 34, 32, 10 + (Math.floor(s.t * 2) % 2) * 0, 0, 7); g.fill(); }, tiles: [{ x: 0, y: 0, w: 768, h: 432 }], every: 0.5 });
+  R2.anchor.add(clean.group);
+  screens.push(stream, clean);
+  const mic = boomMic(M);
+  { const p = wing(1, 0.88, 0.5); put(mic.group, p.x, TOP, p.z, p.yaw); }
+  const deck = streamDeck(M);
+  { const p = wing(1, 0.6, 1.02); put(deck.group, p.x, TOP, p.z, p.yaw); }
+  const kbR = keyboard(M);
+  { const p = wing(1, 0.76, 1.05); put(kbR.group, p.x, TOP, p.z, p.yaw); }
+  const hsR = headset(M);
+  { const p = wing(1, 0.38, 1.0); put(hsR.group, p.x, TOP, p.z, p.yaw + 2.2); }
+  const kbC = keyboard(M);
+  put(kbC.group, 2.35, TOP, R.zf + 1.02, 0);
+  const talkR = gooseneck(M, { lean: 0.6 });
+  put(talkR.group, 2.05, TOP, R.zf + 0.7, -0.3);
+
+  // ---------- producer's desk (tier) ----------
+  const P1 = monitorOnStand(M, 0.6, 0.34);
+  put(P1.group, 1.66, PTOP, R.tierZ + 0.26, -0.42);
+  const P2 = monitorOnStand(M, 0.6, 0.34);
+  put(P2.group, 0.98, PTOP, R.tierZ + 0.2, -0.16);
+  const ros = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.runofshow, every: 0.25 });
+  P1.anchor.add(ros.group);
+  const ppTiles = [{ x: 12, y: 14, w: 366, h: 206, id: 'pgm' }, { x: 390, y: 14, w: 366, h: 206, id: 'pvw' }];
+  const pp = buildScreen({ w: 0.6, h: 0.34, px: 768, draw: overlays.pgmpvw, tiles: ppTiles, every: 0.15 });
+  P2.anchor.add(pp.group);
+  screens.push(ros, pp);
+  const lap = laptop(M);
+  put(lap.group, 0.22, PTOP, R.tierZ + 0.42, -0.08);
+  const codeScr = buildScreen({ w: lap.screen[0], h: lap.screen[1], px: 512, draw: overlays.code, every: 0.12, brightness: 0.8 });
+  lap.anchor.add(codeScr.group);
+  screens.push(codeScr);
+  const talkP = gooseneck(M);
+  put(talkP.group, -0.42, PTOP, R.tierZ + 0.3, 0.2);
+  const kbP = keyboard(M);
+  put(kbP.group, -0.5, PTOP, R.tierZ + 0.6, 0.05);
+  const hsP = headset(M);
+  put(hsP.group, -1.05, PTOP, R.tierZ + 0.45, 2.6);
+  // the producer's screens light the desk
+  for (const [x, yaw] of [[1.66, -0.42], [0.98, -0.16]]) {
+    const l = new THREE.RectAreaLight(0xc4ceff, 1.2, 0.6, 0.34);
+    l.position.set(x, PTOP + 0.3, R.tierZ + 0.24);
+    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)));
+    root.add(l);
+    lights.push({ light: l, base: 1.2 });
+  }
+
+  // ---------- running the show ----------
+  const state = {
+    t: 0, accent: accentCss, pgm: 1, pvw: 2, pgmName: 'WIDE', pvwName: 'STAGE', left: 0,
+    tiles: mvTiles, levels: new Array(12).fill(0.4), lower: 0, shade: 2,
+    bitrate: new Array(60).fill(6000), chat: [], segment: 2, segT: 0, segLeft: 0, typed: 0, talk: -1,
+  };
+  const ppState = { ...state, tiles: ppTiles };
+  const bit = sample.walker(7, 5560, 6240, 90);
+  const lvls = state.levels.map((_, i) => sample.walker(31 + i, 0.15, 0.92, 0.22));
+  let chatAt = 0;
+  let chatI = 0;
+  let lastCut = -1;
+  let cutAt = -10;
+  let bitAt = 0;
+
+  function update({ time, dt, sw: s, crowd = 0, force = false }) {
+    state.t = time;
+    state.pgm = s.pgm;
+    state.pvw = s.pvw;
+    state.pgmName = CAMS[s.pgm - 1].name;
+    state.pvwName = CAMS[s.pvw - 1].name;
+    state.left = s.left;
+    if (s.cut !== lastCut) { lastCut = s.cut; cutAt = time; }
+    // lower third: up for six seconds every forty
+    const lt = time % 40;
+    state.lower = lt > 12 && lt < 18 ? Math.min(1, (lt - 12) * 2, (18 - lt) * 2) : 0;
+    state.shade = s.pvw;
+    for (let i = 0; i < state.levels.length; i++) state.levels[i] = state.levels[i] * 0.7 + (lvls[i]() * (0.75 + 0.35 * crowd)) * 0.3;
+    if (time - bitAt > 0.5 || force) { bitAt = time; state.bitrate.push(bit()); state.bitrate.shift(); }
+    if (time - chatAt > 2.1 || state.chat.length === 0) {
+      chatAt = time;
+      const n = force ? 8 : 1;
+      for (let k = 0; k < n; k++) {
+        const [u, m] = sample.chatPool[chatI % sample.chatPool.length];
+        state.chat.push([u, m, sample.chatColors[chatI % sample.chatColors.length]]);
+        chatI++;
+      }
+      while (state.chat.length > 8) state.chat.shift();
+    }
+    const SEG = 95;
+    state.segment = 2 + Math.floor(time / SEG);
+    state.segT = (time % SEG) / SEG;
+    state.segLeft = SEG - (time % SEG);
+    state.typed = Math.floor((time * 11) % 520);
+    // talkback: the producer keys a channel for a few seconds now and then
+    const tk = time % 23;
+    state.talk = tk > 4 && tk < 7.5 ? 0 : tk > 14 && tk < 16 ? 2 : -1;
+    Object.assign(ppState, state, { tiles: ppTiles });
+
+    // live pictures on the tiles
+    for (const tile of B.mv.tiles) tile.feed = tile.id ? feedTex(tile.id) : feedTex(s.pgm);
+    B.pgm.tiles[0].feed = feedTex(s.pgm);
+    B.pvw.tiles[0].feed = feedTex(s.pvw);
+    B.pvwDesk.tiles[0].feed = feedTex(s.pgm);
+    shading.tiles[0].feed = feedTex(s.pvw);
+    stream.tiles[0].feed = feedTex(s.pgm);
+    clean.tiles[0].feed = feedTex(s.pgm);
+    pp.tiles[0].feed = feedTex(s.pgm);
+    pp.tiles[1].feed = feedTex(s.pvw);
+
+    for (const scr of screens) scr.update(time, scr === pp ? ppState : state, dt, force);
+
+    // hardware follows the show
+    const mixing = s.cut % 3 === 0;
+    const sinceCut = time - cutAt;
+    sw.set(s.pgm, s.pvw, time, mixing ? (s.cut % 2 ? 1 - smooth(0, 0.9, sinceCut) : smooth(0, 0.9, sinceCut)) : s.cut % 2);
+    rcps.forEach((r, i) => r.setTally(i + 1 === s.pgm ? 'pgm' : i + 1 === s.pvw ? 'pvw' : null, time, i));
+    talkP.setTalk(state.talk >= 0);
+    talkL.setTalk((time % 31) > 20 && (time % 31) < 22.5);
+    talkR.setTalk(false);
+    deck.update(time);
+    air.set(true);
+    // the programme screen's light jumps a touch on each cut
+    const kick = 1 + 0.25 * Math.exp(-sinceCut * 6);
+    for (const l of lights) l.light.intensity = l.base * (l.key === 'pgm' ? kick : 1);
+  }
+
+  return { root, update, screens, lite };
+}
