@@ -4,6 +4,13 @@ body.command { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .command main a, .command main button { pointer-events: auto; }
 .command .menu a.back { display: inline-block; }
 
+/* the browser-drawn screen layer: over the 3D canvas, under the shade and the page */
+.cc-screens { position: fixed !important; left: 0; top: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.9s ease; }
+html.gl-ready .cc-screens { opacity: 1; }
+html.no-gl .cc-screens { display: none; }
+.cc-screen { filter: brightness(0.9) saturate(0.92); }
+html.cc-test #gl, html.cc-test .cc-screens { transition: none !important; }
+
 .cc-shade {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background:

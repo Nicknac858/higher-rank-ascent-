@@ -358,7 +358,9 @@ const SCREEN_BLACK = new THREE.MeshBasicMaterial({ color: 0x020203 });
 
 // A screen: an optional set of live-picture tiles under a drawn overlay. `tiles` are in overlay
 // pixels; their camera is chosen each frame by the station code (tile.feed = a texture).
-export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, brightness = 0.85 }) {
+// dom: the overlay canvas is shown by the browser itself, placed over the 3D screen with a CSS 3D
+// transform (see main.js), so its text stays sharp whatever resolution the 3D scene is drawn at.
+export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, brightness = 0.85, dom = false }) {
   const group = new THREE.Group();
   const ph = Math.round((px * h) / w);
   const c = canvas(px, ph);
@@ -376,9 +378,10 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
   // the screen's own black (seen wherever neither a tile nor the overlay draws)
   const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), SCREEN_BLACK);
   group.add(back);
-  const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color().setScalar(brightness), toneMapped: false, depthWrite: false }));
+  const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: dom ? null : tex, transparent: true, color: new THREE.Color().setScalar(brightness), toneMapped: false, depthWrite: false }));
   over.position.z = 0.001;
   over.renderOrder = 2;
+  over.visible = !dom; // in dom mode it only marks where the canvas goes
   group.add(over);
   let due = Math.random() * every;
   let power = 1;
@@ -386,6 +389,9 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
     group,
     tiles: tileMeshes,
     canvas: c,
+    over,
+    element: dom ? c : null,
+    worldW: w,
     // redraw the overlay when due; power 0..1 dims the whole screen (arrival, flicker)
     update(t, state, dt = 1 / 60, force = false, canDraw = true) {
       due -= dt;
@@ -393,14 +399,15 @@ export function buildScreen({ w, h, px = 1024, draw, tiles = [], every = 0.2, br
       if (force || (due <= 0 && canDraw)) {
         due = every;
         draw(g, px, ph, state);
-        tex.needsUpdate = true;
+        if (!dom) tex.needsUpdate = true;
         drew = true;
       }
       for (const tm of tileMeshes) {
         const feed = tm.feed;
         if (feed && tm.mesh.material.map !== feed) { tm.mesh.material.map = feed; tm.mesh.material.needsUpdate = true; }
       }
-      over.material.color.setScalar(brightness * power);
+      if (dom) c.style.opacity = String(power);
+      else over.material.color.setScalar(brightness * power);
       for (const tm of tileMeshes) tm.mesh.material.color.setScalar(brightness * 0.8 * power);
       return drew;
     },

@@ -19,6 +19,7 @@ import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
 import { mergeStatic } from './merge.js';
+import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -27,6 +28,7 @@ const MOTION = !REDUCED;
 const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
 
 const html = document.documentElement;
+if (TEST) html.classList.add('cc-test'); // screenshots: no fade-in (the test page doesn't run the animation loop)
 html.style.setProperty('--accent', ACCENT.css);
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -48,6 +50,10 @@ function shot(aspect) {
 
 async function boot() {
   const q = detectQuality(params);
+  // built-in graphics on a big monitor: start at about 2.6 million pixels rather than full size and
+  // let the governor work from there (the screens' text is drawn by the browser, so stays sharp)
+  if (TEST && params.has('dpr')) q.dpr = Number(params.get('dpr')); // simulate a reduced 3D resolution
+  if (q.profile === 'light' && !TEST) q.dpr = Math.min(q.dpr, Math.max(0.7, Math.sqrt(2.6e6 / Math.max(1, innerWidth * innerHeight))));
   if (q.profile === 'light') html.classList.add('lite');
   if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
@@ -93,6 +99,26 @@ async function boot() {
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // everything that never moves becomes one mesh per material: same picture, far fewer draw calls
   const merged = mergeStatic(room.root);
+
+  // The screens' text and graphics are drawn by the browser, each canvas placed exactly over its 3D
+  // screen with a CSS 3D transform from the same camera: razor sharp at any 3D resolution. The live
+  // camera pictures stay in the 3D scene underneath.
+  const css = new CSS3DRenderer();
+  css.domElement.className = 'cc-screens';
+  css.domElement.setAttribute('aria-hidden', 'true');
+  canvas.after(css.domElement);
+  const cssScene = new THREE.Scene();
+  roomScene.updateMatrixWorld(true);
+  const domScreens = stations.screens.filter((s) => s.element).map((s) => {
+    s.element.classList.add('cc-screen');
+    const obj = new CSS3DObject(s.element);
+    obj.matrixAutoUpdate = false;
+    const k = s.worldW / s.element.width;
+    obj.matrix.copy(s.over.matrixWorld).multiply(new THREE.Matrix4().makeScale(k, k, k));
+    cssScene.add(obj);
+    return obj;
+  });
+  cssScene.updateMatrixWorld(true);
   // test only: ?hide=glass,refl,strips,lit,desk hides parts of the room from the first frame
   if (TEST && params.get('hide')) {
     const hide = params.get('hide').split(',');
@@ -133,7 +159,9 @@ async function boot() {
   const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.6 });
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
   if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
-  const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.3 : 0.45 }), new GrainEffect({ amount: 0.022, haze: 0.6 }));
+  const sharpBase = q.mobile ? 0.3 : 0.45;
+  const sharpen = new SharpenEffect({ amount: sharpBase });
+  const finish = new EffectPass(camera, sharpen, new GrainEffect({ amount: 0.022, haze: 0.6 }));
   finish.dithering = true;
   composer.addPass(finish);
 
@@ -169,6 +197,10 @@ async function boot() {
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
     viewH = h * dpr;
+    // drawn below the screen's own resolution: sharpen more, in step with how far below
+    const scale = dpr / (window.devicePixelRatio || 1);
+    sharpen.uniforms.get('uSharp').value = sharpBase + Math.max(0, 1 - scale) * 0.7;
+    css.setSize(w, h);
   }
   resize(true);
   addEventListener('resize', () => { pendingResize = Math.max(pendingResize, 1); });
@@ -216,6 +248,7 @@ async function boot() {
     reflFrame++;
     if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
+    css.render(cssScene, camera);
   }
 
   let statsEl = null;
@@ -271,6 +304,7 @@ async function boot() {
       room,
       arena,
       merged,
+      domScreens: domScreens.length,
       feeds,
       stations,
       bloom,
