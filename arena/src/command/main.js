@@ -21,6 +21,7 @@ import { buildStations } from './stations.js';
 import { mergeStatic } from './merge.js';
 import { buildDepth } from './depth.js';
 import { buildDesks } from './desks.js';
+import { initBriefs } from './briefs.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const params = new URLSearchParams(location.search);
@@ -36,9 +37,13 @@ html.style.setProperty('--accent', ACCENT.css);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
+let briefsUI = null;
 function fallback(reason) {
   html.classList.add('no-gl');
   html.dataset.fallback = reason;
+  // the briefs still open without the 3D, straight from the desk buttons
+  if (briefsUI) briefsUI.useGl(false);
+  else briefsUI = initBriefs({ gl: false });
 }
 
 // Where you stand. Room coordinates for the eye, world coordinates for the point you look at.
@@ -318,6 +323,32 @@ async function boot() {
     if (key) requestDesk(key);
     else if (cam.open) requestDesk(null);
   });
+  // the markers over the desks follow the camera; they step aside while a desk is open, and on
+  // phones (the buttons under the heading do the job there)
+  let markerHover = null;
+  const markerEls = new Map([...document.querySelectorAll('.cc-marker')].map((el) => [el.dataset.desk, el]));
+  for (const [key, el] of markerEls) {
+    el.addEventListener('pointerenter', () => { markerHover = key; });
+    el.addEventListener('pointerleave', () => { if (markerHover === key) markerHover = null; });
+  }
+  const mv = new THREE.Vector3();
+  const markerSig = new Map();
+  function updateMarkers() {
+    const show = !cam.open && cam.k >= 1 && !view.tall;
+    for (const [key, el] of markerEls) {
+      desks.anchorWorld(key, mv).project(camera);
+      const on = show && mv.z < 1 && Math.abs(mv.x) < 0.96 && Math.abs(mv.y) < 0.92;
+      const x = Math.round((mv.x * 0.5 + 0.5) * innerWidth);
+      const y = Math.round((-mv.y * 0.5 + 0.5) * innerHeight);
+      const hot = key === (hoverKey || markerHover);
+      const sig = `${on}|${x}|${y}|${hot}`;
+      if (markerSig.get(key) === sig) continue;
+      markerSig.set(key, sig);
+      el.classList.toggle('is-on', on);
+      el.classList.toggle('is-hot', hot);
+      if (on) el.style.transform = `translate3d(${x - 11}px, ${y - 15}px, 0)`;
+    }
+  }
   function updateHover() {
     if (!pointerMoved) return;
     pointerMoved = false;
@@ -344,7 +375,8 @@ async function boot() {
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
-    desks.update({ dt, hover: hoverKey, open: cam.open });
+    desks.update({ dt, hover: hoverKey || markerHover, open: cam.open });
+    updateMarkers();
     depth.update({ time, camera, viewH });
     arena.anim.dust.material.uniforms.uFocus.value = 44;
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
@@ -397,6 +429,7 @@ async function boot() {
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
 
+  briefsUI = initBriefs({ gl: true });
   placeCamera(0);
   try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(roomScene, camera); } catch (e) { /* compile lazily */ }
   html.classList.add('gl-ready');

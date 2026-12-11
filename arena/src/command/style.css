@@ -73,6 +73,89 @@ html.cc-test .cc-title .face { animation: none; --sweep: 42%; } /* screenshots: 
   font: 500 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); opacity: 0.7;
 }
 
+/* ---------- the desks ---------- */
+/* the way in: three glass buttons under the heading */
+.cc-desks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.cc-desks .btn { min-height: 40px; padding: 0 16px 0 13px; gap: 9px; font-size: 14px; font-weight: 600; }
+.cc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.cc-desks .btn:hover .cc-dot, .cc-desks .btn:focus-visible .cc-dot { background: #fff; }
+.cc-desks .btn:focus-visible, .cc-brief .btn:focus-visible, .cc-back:focus-visible, .cc-marker:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 3px; }
+
+/* markers floating over the desks in the room (placed every frame by the 3D view) */
+.cc-markers { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.cc-marker {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 12px 0 6px; border-radius: 999px; border: 0; cursor: pointer;
+  background: rgba(6, 6, 18, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 22px -10px #000;
+  color: #e6e9ff; font: 500 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase;
+  opacity: 0; pointer-events: none; transition: opacity 0.35s ease, box-shadow 0.25s, color 0.25s;
+}
+.cc-marker.is-on { opacity: 0.92; pointer-events: auto; }
+.cc-marker.is-hot { opacity: 1; color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 80%, #fff), 0 0 26px -4px var(--accent); }
+.cc-ring { position: relative; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, #fff 0 2px, var(--accent) 3px 4px, transparent 5px); }
+.cc-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 80%, #fff); animation: cc-ping 2.6s ease-out infinite; }
+@keyframes cc-ping { 0% { transform: scale(0.5); opacity: 1; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
+@media (max-width: 760px), (max-aspect-ratio: 9/10) { .cc-markers { display: none; } }
+
+/* while a desk is open the heading and the preview tag step aside */
+.cc-head, .cc-preview { transition: opacity 0.4s ease, visibility 0s linear 0s; }
+html.cc-open .cc-head, html.cc-open .cc-preview { opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s; }
+
+/* the brief: a dark glass panel beside the desk (PC) or up from the bottom (phones) */
+.cc-brief {
+  position: fixed; z-index: 3; top: 50%; width: min(420px, 36vw);
+  max-height: calc(100vh - 150px); max-height: calc(100svh - 150px); overflow: auto; overscroll-behavior: contain;
+  padding: 22px 28px 24px; border-radius: 20px; pointer-events: auto;
+  background: linear-gradient(180deg, rgba(20, 16, 48, 0.78), rgba(6, 6, 16, 0.86));
+  -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 60%, transparent), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+  transform: translateY(-50%);
+  animation: cc-brief-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.45s both;
+}
+.cc-brief[hidden] { display: none; }
+html.lite .cc-brief { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(20, 16, 48, 0.94), rgba(6, 6, 16, 0.95)); }
+html.cc-open-left .cc-brief { left: var(--pad); }
+html.cc-open-right .cc-brief { right: var(--pad); }
+@keyframes cc-brief-in { from { opacity: 0; transform: translateY(calc(-50% + 16px)); } }
+.cc-brief-where { margin: 0 0 16px; display: flex; align-items: center; gap: 10px; font: 500 10px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--mute); }
+.cc-brief h2 {
+  margin: 0; outline: none; font-weight: 800; font-stretch: 125%; text-transform: uppercase;
+  font-size: clamp(28px, 2.5vw, 40px); line-height: 0.95; letter-spacing: -0.01em;
+  color: transparent; background: linear-gradient(180deg, #ffffff 0%, #e6ecfa 45%, #a9b6d8 70%, #eef2ff 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0.05em 0 color-mix(in srgb, var(--accent) 70%, #10142a));
+}
+.cc-lead { margin: 14px 0 0; font-size: 17px; line-height: 1.45; color: var(--ink); }
+.cc-brief ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 11px; }
+.cc-brief li { position: relative; padding-left: 20px; font-size: 15px; line-height: 1.5; color: var(--body); }
+.cc-brief li::before { content: ''; position: absolute; left: 0; top: 0.72em; width: 10px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.cc-turn { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 15px; color: var(--ink); }
+.cc-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
+.cc-brief-actions .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
+.cc-back { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--mute); font: 500 13px/1 var(--sans); cursor: pointer; }
+.cc-back:hover { color: var(--ink); }
+html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-test .cc-preview { animation: none; transition: none; }
+
+@media (max-width: 760px), (max-aspect-ratio: 9/10) {
+  .cc-desks .btn { min-height: 44px; flex: 1 1 auto; justify-content: center; padding: 0 12px; }
+  .cc-brief, html.cc-open-left .cc-brief, html.cc-open-right .cc-brief {
+    left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none;
+    max-height: 56vh; max-height: 56svh; border-radius: 22px 22px 0 0;
+    padding: 18px var(--pad) calc(18px + env(safe-area-inset-bottom, 0px));
+    animation-name: cc-sheet-in; animation-delay: 0.3s;
+  }
+  @keyframes cc-sheet-in { from { opacity: 0; transform: translateY(28px); } }
+  .cc-lead { font-size: 16px; }
+  .cc-brief li { font-size: 14.5px; }
+  /* the laptop is part of the producer's desk once you step up to it */
+  html.cc-open .cc-screen.cc-screen-laptop { filter: brightness(0.9) saturate(0.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-ring::after { animation: none; }
+  .cc-brief { animation: none; }
+}
+
 /* without WebGL: a dark room colour instead of a blank screen (a still of the room comes in step 4) */
 html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #12103a 0%, #05050c 60%, #000 100%); }
 

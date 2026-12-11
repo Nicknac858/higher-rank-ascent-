@@ -35,8 +35,70 @@
           <span class="cc-line" aria-hidden="true"><span class="depth">Center</span><span class="face">Center</span></span>
         </h1>
         <p class="cc-sub">Above the crowd. Behind every show.</p>
+        <nav class="cc-desks" aria-label="Desks in the booth">
+          <button class="btn ghost" type="button" data-desk="live-content"><span class="cc-dot" aria-hidden="true"></span>Live content</button>
+          <button class="btn ghost" type="button" data-desk="marketing"><span class="cc-dot" aria-hidden="true"></span>Marketing</button>
+          <button class="btn ghost" type="button" data-desk="logistics"><span class="cc-dot" aria-hidden="true"></span>Logistics</button>
+        </nav>
       </section>
       <p class="cc-preview">Preview · the room</p>
+
+      <!-- markers over the desks in the room (placed by the 3D view; the buttons above are the way in for keyboards and screen readers) -->
+      <div class="cc-markers" aria-hidden="true">
+        <button class="cc-marker" type="button" tabindex="-1" data-desk="live-content"><span class="cc-ring"></span><span class="cc-tag">Live content</span></button>
+        <button class="cc-marker" type="button" tabindex="-1" data-desk="marketing"><span class="cc-ring"></span><span class="cc-tag">Marketing</span></button>
+        <button class="cc-marker" type="button" tabindex="-1" data-desk="logistics"><span class="cc-ring"></span><span class="cc-tag">Logistics</span></button>
+      </div>
+
+      <!-- the briefs: how Higher Rank runs this tournament, desk by desk -->
+      <section class="cc-brief" id="brief-live-content" data-desk="live-content" data-side="right" aria-labelledby="brief-live-content-title" hidden>
+        <p class="cc-brief-where"><span class="cc-led" aria-hidden="true"></span>Video desk</p>
+        <h2 id="brief-live-content-title" tabindex="-1">Live content</h2>
+        <p class="cc-lead">Every camera, replay and graphic that reaches the stream is cut here, live.</p>
+        <ul>
+          <li>Five cameras on the stage, the rig and the crowd, switched by hand as each round plays out.</li>
+          <li>Graphics, lower thirds and replays made for the tournament and run on cue.</li>
+          <li>A clean feed for the stream and a recording of everything for clips after the show.</li>
+        </ul>
+        <p class="cc-turn">We produce live content for brands and events too.</p>
+        <div class="cc-brief-actions">
+          <a class="btn primary" href="./index.html#contact">Discuss your project</a>
+          <button class="btn ghost cc-next" type="button">Next desk: Marketing</button>
+          <button class="cc-back" type="button">Back to the booth</button>
+        </div>
+      </section>
+      <section class="cc-brief" id="brief-marketing" data-desk="marketing" data-side="left" aria-labelledby="brief-marketing-title" hidden>
+        <p class="cc-brief-where"><span class="cc-led" aria-hidden="true"></span>Streaming desk</p>
+        <h2 id="brief-marketing-title" tabindex="-1">Marketing</h2>
+        <p class="cc-lead">The stream is the shop window. This desk makes sure people find it, watch it and come back.</p>
+        <ul>
+          <li>The build-up before round one: announcements, player reveals, clips for Discord and social.</li>
+          <li>During the show: chat, overlays and sponsor moments placed where they are seen.</li>
+          <li>After the final: highlights out while people still care.</li>
+        </ul>
+        <p class="cc-turn">We market brands that never step on a stage too.</p>
+        <div class="cc-brief-actions">
+          <a class="btn primary" href="./index.html#contact">Discuss your project</a>
+          <button class="btn ghost cc-next" type="button">Next desk: Logistics</button>
+          <button class="cc-back" type="button">Back to the booth</button>
+        </div>
+      </section>
+      <section class="cc-brief" id="brief-logistics" data-desk="logistics" data-side="left" aria-labelledby="brief-logistics-title" hidden>
+        <p class="cc-brief-where"><span class="cc-led" aria-hidden="true"></span>Producer's desk</p>
+        <h2 id="brief-logistics-title" tabindex="-1">Logistics</h2>
+        <p class="cc-lead">The run of show lives on this desk: who plays when, what goes on air next, and who needs to hear it.</p>
+        <ul>
+          <li>Invitations and check-in for 20 players in 10 duos.</li>
+          <li>A minute-by-minute run of show the whole crew works from.</li>
+          <li>Talkback to stage, cameras and stream, so a change reaches everyone at once.</li>
+        </ul>
+        <p class="cc-turn">We plan and run events from the first invite to the last clip.</p>
+        <div class="cc-brief-actions">
+          <a class="btn primary" href="./index.html#contact">Discuss your project</a>
+          <button class="btn ghost cc-next" type="button">Next desk: Live content</button>
+          <button class="cc-back" type="button">Back to the booth</button>
+        </div>
+      </section>
     </main>
 
     <script type="module" src="/src/command/main.js"></script>
