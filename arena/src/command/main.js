@@ -20,6 +20,7 @@ import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
 import { mergeStatic } from './merge.js';
 import { buildDepth } from './depth.js';
+import { buildDesks } from './desks.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const params = new URLSearchParams(location.search);
@@ -100,6 +101,9 @@ async function boot() {
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // air, light and weight: shafts, haze at the glass, dust in and out of focus, contact shadows
   const depth = buildDepth({ room, placed: stations.placed, quality: q, accent: ACCENT.hex });
+  // the three workstations you can step up to: camera poses, markers, hover glow, pointer volumes
+  const desks = buildDesks({ room, accent: ACCENT.hex });
+  let hoverKey = null;
   // everything that never moves becomes one mesh per material: same picture, far fewer draw calls
   const merged = mergeStatic(room.root);
 
@@ -261,6 +265,7 @@ async function boot() {
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
+    desks.update({ dt, hover: hoverKey, open: null });
     depth.update({ time, camera, viewH });
     arena.anim.dust.material.uniforms.uFocus.value = 44;
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
@@ -357,6 +362,11 @@ async function boot() {
         return ray.intersectObjects(scene.children, true).slice(0, 4).map((h) => [h.object.name || h.object.type, h.object.material?.type, h.distance.toFixed(2)]);
       },
       pointer(x, y) { pointer.x = pointer.tx = x; pointer.y = pointer.ty = y; },
+      desks,
+      hover(key) { hoverKey = key; },
+      // where a desk's marker lands on screen, in normalised device coordinates
+      project(key) { const v = desks.anchorWorld(key).project(camera); return [v.x, v.y, v.z]; },
+      hitAt(x, y) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera); return desks.hitTest(ray); },
       renderAt({ t = 6, frames = 3, prime = true } = {}) {
         if (prime) primeFeeds = true;
         for (let i = 0; i < frames; i++) renderFrame({ time: t + i / 60, elapsed: t + i / 60, dt: 1 / 60 });
