@@ -138,7 +138,10 @@ html.cc-open-right .cc-brief { right: var(--pad); }
 html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-test .cc-preview { animation: none; transition: none; }
 
 @media (max-width: 760px), (max-aspect-ratio: 9/10) {
-  .cc-desks .btn { min-height: 44px; flex: 1 1 auto; justify-content: center; padding: 0 12px; }
+  /* three equal buttons in one row */
+  .cc-desks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 16px; }
+  .cc-desks .btn { min-height: 44px; justify-content: center; padding: 0 6px; gap: 0; font-size: 13px; white-space: nowrap; }
+  .cc-desks .cc-dot { display: none; }
   .cc-brief, html.cc-open-left .cc-brief, html.cc-open-right .cc-brief {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none;
     max-height: 56vh; max-height: 56svh; border-radius: 22px 22px 0 0;
