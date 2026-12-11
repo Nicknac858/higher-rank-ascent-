@@ -18,7 +18,7 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{detail}]' if detail else ''), flush=True)
 
 
-def page(b, w, h, query='?test&msaa=0', mobile=False, reduced=False):
+def page(b, w, h, query='?test&msaa=0&dpr=0.35', mobile=False, reduced=False):
     ctx = b.new_context(viewport={'width': w, 'height': h}, is_mobile=mobile, has_touch=mobile, reduced_motion='reduce' if reduced else 'no-preference')
     ctx.set_default_timeout(240000)
     pg = ctx.new_page(); errs = []
@@ -53,7 +53,57 @@ try:
             g = max(pg.evaluate(f"__hr.desks.glow('{k}')") for k in ['live-content', 'marketing', 'logistics'])
             check('glow fades when the pointer leaves', g < 0.05, f'{g:.3f}')
         check('no page errors (phase 1)', not errs, errs)
+        # ---------- phase 2: the camera glides to a desk and back ----------
+        if phase >= 2:
+            dist = "((a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))"
+            has = pg.evaluate('typeof __hr.open === "function" && typeof __hr.cameraState === "function"')
+            check('camera hooks exist', has)
+            if has:
+                for key in ['live-content', 'marketing', 'logistics']:
+                    pg.evaluate(f"__hr.open('{key}', {{ instant: true }}); __hr.renderAt({{ t: 20, frames: 3 }})")
+                    st = pg.evaluate('__hr.cameraState()')
+                    d = pg.evaluate(f"{dist}(__hr.cameraState().eye, __hr.cameraState().target)")
+                    sc = pg.evaluate('__hr.scan()')
+                    check(f'open {key} puts the camera at its pose, no bad pixels', st['open'] == key and d < 0.12 and sc['bad'] == 0, f"open {st['open']} d {d:.3f} bad {sc['bad']}")
+                pg.evaluate("__hr.close({ instant: true }); __hr.renderAt({ t: 30, frames: 3 })")
+                # glide, then change your mind a third of a second in
+                pg.evaluate("__hr.open('live-content'); __hr.renderAt({ t: 30.05, frames: 1 }); __hr.renderAt({ t: 30.33, frames: 1 })")
+                mid = pg.evaluate('__hr.cameraState()')
+                check('a glide is under way after 0.3 s', 0.05 < mid['k'] < 0.6, f"k {mid['k']:.2f}")
+                before = pg.evaluate('__hr.cameraState().eye')
+                pg.evaluate("__hr.open('marketing'); __hr.renderAt({ t: 30.35, frames: 1 })")
+                after = pg.evaluate('__hr.cameraState().eye')
+                jump = pg.evaluate(f'{dist}({json.dumps(before)}, {json.dumps(after)})')
+                check('changing desk mid-glide does not jump', jump < 0.08, f'{jump:.3f} m in one frame')
+                pg.evaluate("__hr.renderAt({ t: 32.0, frames: 1 })")
+                st = pg.evaluate('__hr.cameraState()')
+                d = pg.evaluate(f"{dist}(__hr.cameraState().eye, __hr.cameraState().target)")
+                check('the glide ends at the new desk', st['open'] == 'marketing' and st['k'] >= 1 and d < 0.12, f"open {st['open']} k {st['k']} d {d:.3f}")
+                ev = pg.evaluate("window.__lastDesk = 'none'; addEventListener('cc-desk', (e) => { window.__lastDesk = e.detail.key; }); __hr.close(); __hr.renderAt({ t: 33, frames: 1 }); __hr.renderAt({ t: 34.5, frames: 1 }); window.__lastDesk")
+                st = pg.evaluate('__hr.cameraState()')
+                d = pg.evaluate(f"{dist}(__hr.cameraState().eye, __hr.cameraState().target)")
+                check('close glides back to the overview and tells the page', st['open'] is None and d < 0.25 and ev is None, f"open {st['open']} d {d:.3f} event {ev}")
+                pg.evaluate("dispatchEvent(new CustomEvent('cc-desk-request', { detail: { key: 'logistics', instant: true } })); __hr.renderAt({ t: 36, frames: 2 })")
+                check('the page can ask for a desk', pg.evaluate('__hr.cameraState().open') == 'logistics')
+                pg.evaluate("__hr.close({ instant: true }); __hr.renderAt({ t: 37, frames: 2 })")
+        check('no page errors (phase 2)', not errs, errs)
         ctx.close()
+        if phase >= 2:
+            # reduced motion: no glide, the camera cuts
+            ctx, pg, errs = page(b, 1366, 768, reduced=True)
+            pg.evaluate("__hr.open('marketing'); __hr.renderAt({ t: 9, frames: 1 })")
+            k = pg.evaluate('__hr.cameraState().k')
+            check('reduced motion cuts straight to the desk', k >= 1, k)
+            ctx.close()
+            # a phone: the desk sits in the top half, above the brief
+            ctx, pg, errs = page(b, 390, 844, mobile=True)
+            for key in ['live-content', 'marketing', 'logistics']:
+                pg.evaluate(f"__hr.open('{key}', {{ instant: true }}); __hr.renderAt({{ t: 12, frames: 3 }})")
+                y = pg.evaluate(f"__hr.project('{key}')[1]")
+                x = pg.evaluate(f"__hr.project('{key}')[0]")
+                check(f'phone: {key} sits in the top half of the frame', y > -0.1 and abs(x) < 0.9, f'ndc x {x:.2f} y {y:.2f}')
+            check('no page errors (phone)', not errs, errs)
+            ctx.close()
         b.close()
 finally:
     srv.terminate()

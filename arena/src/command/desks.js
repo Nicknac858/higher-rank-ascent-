@@ -18,8 +18,8 @@ const onWing = (side, s, off, y) => { const p = wing(side, s, off); return V(p.x
 // Tall (phones): the brief comes up from the bottom, so the desk sits in the top half of the frame.
 function poses(side) {
   return {
-    wide: { eye: onWing(side, 0.46, 2.15, 1.62), look: onWing(side, 0.66, 0.35, 1.06), fov: 52 },
-    tall: { eye: onWing(side, 0.5, 2.45, 1.7), look: onWing(side, 0.58, 0.55, 0.62), fov: 66 },
+    wide: { eye: onWing(side, 0.5, 2.15, 1.62), look: onWing(side, 0.8, 0.35, 1.08), fov: 52 },
+    tall: { eye: onWing(side, 0.52, 2.7, 1.72), look: onWing(side, 0.6, 0.55, 0.6), fov: 68 },
   };
 }
 
@@ -95,8 +95,8 @@ export function buildDesks({ room, accent = 0x9d00ff }) {
     key: 'logistics',
     side: 'center',
     pose: {
-      wide: { eye: V(0.55, R.tierH + 1.34, 2.08), look: V(1.12, PTOP + 0.1, 0.58), fov: 50 },
-      tall: { eye: V(0.9, R.tierH + 1.42, 2.25), look: V(1.2, PTOP - 0.34, 0.7), fov: 64 },
+      wide: { eye: V(0.42, R.tierH + 1.28, 2.1), look: V(1.0, PTOP + 0.26, 0.5), fov: 50 },
+      tall: { eye: V(0.55, R.tierH + 1.45, 2.3), look: V(0.75, PTOP - 0.32, 0.72), fov: 64 },
     },
     anchor: V(0.62, PTOP + 0.5, R.tierZ + 0.3),
     glows: [glowPlane(4.2, 0.74, V(0, PTOP + 0.003, R.tierZ + 0.39), 0)],
