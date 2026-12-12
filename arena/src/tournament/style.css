@@ -15,17 +15,8 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 
 .tourney .menu a.back { display: inline-block; }
 
-/* primary actions in the tournament's ultraviolet */
-.tourney .btn { border: 0; cursor: pointer; font-family: var(--sans); }
-.tourney .btn.primary {
-  background:
-    radial-gradient(120px 60px at var(--gx) var(--gy), rgba(255,255,255,0.32), rgba(255,255,255,0) 70%),
-    linear-gradient(180deg, #b84bff 0%, #9d00ff 52%, #7a00d6 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.12), 0 10px 30px -8px rgba(157,0,255,0.9);
-}
-.tourney .btn.primary:hover {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.65), inset 0 0 0 1px rgba(255,255,255,0.18), 0 12px 40px -6px rgba(157,0,255,1);
-}
+/* buttons are the shared light seam + glass (../style.css) */
+.tourney .btn { cursor: pointer; font-family: var(--sans); }
 
 /* gate */
 .gate {
@@ -43,9 +34,9 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .hint { margin: 12px 0 0; font: 500 11px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
 
 .skip-dive {
-  position: absolute; right: var(--pad); bottom: var(--pad);
-  font: 600 13px/1 var(--sans); color: var(--ink); background: rgba(10,6,22,0.6); cursor: pointer;
-  border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; padding: 11px 18px;
+  position: absolute; right: var(--pad); bottom: var(--pad); isolation: isolate;
+  min-height: 44px; padding: 0 18px; border: 0; background: none; cursor: pointer;
+  font: 600 13px/1 var(--sans); color: var(--ink); text-shadow: 0 1px 14px rgba(0,0,0,0.75);
 }
 
 /* stage */

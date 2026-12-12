@@ -98,135 +98,128 @@ html.no-gl .poster { display: block; }
 .brand { position: relative; }
 .brand::after { content: ''; position: absolute; inset: -12px; }
 
-/* Glass: the same material as the broadcast windows in the arena. Frosted, lit along the top edge,
-   picking up the accent underneath, with a glint that follows the pointer (--gx / --gy from script). */
-.menu, .btn.ghost {
-  --gx: 50%; --gy: -40%; --glass: 0.12;
-  background:
-    radial-gradient(140px 70px at var(--gx) var(--gy), rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, rgba(255, 255, 255, var(--glass)) 0%, rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0.05) 100%),
-    rgba(8, 12, 24, 0.46);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    inset 0 -1px 0 color-mix(in srgb, var(--accent, var(--blue)) 55%, transparent),
-    0 12px 32px -12px rgba(0, 0, 0, 0.7);
+/* ---------- buttons and menu links: light seam + glass ----------
+   Words sit on a line of light, like the LED lip of the stage. On hover a pane of frosted glass rises
+   out of the line, blurs the arena behind it and catches the line's glow along its bottom edge; one
+   highlight runs across its top. Main actions keep a faint pane at rest so they read as buttons at a
+   glance and on phones. seam.js adds .seam-glass and .seam-line to each one. */
+.btn, .menu a {
+  position: relative; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: none; color: var(--ink); text-decoration: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s;
 }
-/* On built-in graphics (light profile) the live blur behind glass costs more than the whole 3D scene
-   saves, so the glass keeps its light and edges over a slightly deeper tint instead. */
-html.lite .menu, html.lite .btn.ghost { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(8, 12, 24, 0.66); }
-/* Gloss: the primary action, lit blue glass with a sheen that crosses it on hover */
-.menu a.cta, .btn.primary {
-  --gx: 50%; --gy: -40%;
-  position: relative; overflow: hidden; isolation: isolate;
-  color: #fff;
+.btn { min-height: 50px; padding: 0 22px; font-weight: 680; font-size: 15px; letter-spacing: 0.01em; }
+.btn.primary, .btn.hot { color: #fff; font-weight: 720; }
+.btn:focus-visible, .menu a:focus-visible, .skip-dive:focus-visible, .cc-back:focus-visible { border-radius: 15px; outline-offset: 2px; }
+
+.seam-glass {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  border-radius: 15px; corner-shape: squircle;
   background:
-    radial-gradient(120px 60px at var(--gx) var(--gy), rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, #4a8bff 0%, #2c6df5 48%, #1f5fe8 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.05) 55%, color-mix(in srgb, var(--accent, #9d00ff) 12%, transparent) 100%),
+    rgba(10, 12, 28, 0.28);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    inset 0 -1px 0 rgba(10, 30, 110, 0.6),
-    0 10px 26px -10px rgba(47, 109, 255, 0.85);
-  transition: box-shadow 0.25s, transform 0.2s;
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+    inset 0 -14px 20px -14px rgba(214, 90, 255, 0.9),
+    0 14px 30px -14px rgba(0, 0, 0, 0.9);
+  opacity: 0; transform-origin: 50% 100%; transform: scaleY(0.25);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 0.2s;
 }
-.menu a.cta::after, .btn.primary::after {
-  content: ''; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 45%; z-index: -1;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: skewX(-18deg); opacity: 0; pointer-events: none;
-  transition: opacity 0.3s;
+/* the highlight that runs once across the top edge as the pane arrives */
+.seam-glass::after {
+  content: ''; position: absolute; top: 0; left: 0; width: 42%; height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+  opacity: 0;
 }
-.menu a.cta:hover::after, .btn.primary:hover::after {
-  opacity: 1; transform: translateX(400%) skewX(-18deg);
-  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.15s;
+.seam-line {
+  position: absolute; left: 8px; right: 8px; bottom: 1px; width: calc(100% - 16px); height: 14px;
+  overflow: visible; pointer-events: none; fill: none;
+  filter: drop-shadow(0 0 3px rgba(192, 75, 255, 0.85));
+  transition: filter 0.22s, opacity 0.22s;
 }
-.menu a.cta:hover, .btn.primary:hover {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(10, 30, 110, 0.6),
-    0 12px 32px -8px rgba(47, 109, 255, 0.95);
-}
-.menu a.cta:active, .btn.primary:active, .btn.ghost:active { transform: translateY(1px); }
+.seam-line path { stroke-width: 1.6; stroke-linecap: round; transition: opacity 0.22s ease; }
+.seam-line .arc { opacity: 0; stroke-width: 2.1; }
 
-/* nav */
-.menu {
-  position: relative;
-  display: flex; align-items: center; gap: 2px; padding: 5px;
-  border-radius: 999px;
+/* main actions: a faint pane at rest, a brighter line */
+.btn.primary .seam-glass, .btn.hot .seam-glass { opacity: 0.4; transform: none; -webkit-backdrop-filter: blur(8px) saturate(150%); backdrop-filter: blur(8px) saturate(150%); }
+.btn.primary .seam-line path, .btn.hot .seam-line path { stroke-width: 2; }
+.btn.primary .seam-line, .btn.hot .seam-line { filter: drop-shadow(0 0 4px rgba(192, 75, 255, 0.95)); }
+/* quieter links and the menu: a dimmer line until you point at them */
+.btn.ghost .seam-line, .skip-dive .seam-line, .cc-back .seam-line { opacity: 0.7; }
+.menu a .seam-line { opacity: 0.32; }
+.menu a[aria-current] .seam-line { opacity: 1; }
+/* the live one: its line runs through every colour of the site */
+.menu a.hot .seam-line, .btn.hot .seam-line { animation: seam-hue 4s linear infinite; opacity: 1; }
+@keyframes seam-hue { to { filter: drop-shadow(0 0 4px rgba(192, 75, 255, 0.95)) hue-rotate(360deg); } }
+.hot-edge { display: none; }
+
+@media (hover: hover) {
+  .seam:hover .seam-glass {
+    opacity: 1; transform: none;
+    -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.1); backdrop-filter: blur(14px) saturate(170%) brightness(1.1);
+  }
+  .seam:hover .seam-glass::after { animation: seam-sweep 0.7s 0.1s ease-out both; }
+  .seam:hover .seam-line { opacity: 1; filter: drop-shadow(0 0 5px rgba(214, 90, 255, 1)); }
+  .seam:hover .seam-line .flat { opacity: 0; }
+  .seam:hover .seam-line .arc { opacity: 1; }
+  .menu a:hover { color: var(--ink); }
+  /* in the menu the shared pane does the rising, not each link */
+  .menu .seam:hover .seam-glass { opacity: 0; }
 }
-.menu a {
-  position: relative; z-index: 1;
-  white-space: nowrap;
-  font: 600 14px/1 var(--sans); letter-spacing: 0.005em;
-  color: var(--body); text-decoration: none; padding: 12px 16px; border-radius: 999px;
-  transition: color 0.2s, background-color 0.2s;
+@keyframes seam-sweep { from { opacity: 1; transform: translateX(-40%); } to { opacity: 0; transform: translateX(240%); } }
+.seam:focus-visible .seam-glass { opacity: 1; transform: none; }
+.seam:focus-visible .seam-line .flat { opacity: 0; }
+.seam:focus-visible .seam-line .arc { opacity: 1; }
+/* press: the pane goes in a hair and the light flares (on phones this is the moment the pane shows) */
+.seam:active { transform: translateY(1px); }
+.seam:active .seam-glass {
+  opacity: 1; transform: scale(0.985);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 -18px 22px -12px rgba(255, 90, 230, 1), 0 8px 18px -12px #000;
 }
-.menu a:not(.cta):hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
-.menu a[aria-current] { color: var(--ink); }
-/* a glass pill that slides under the section you're in */
+.seam:active .seam-line { opacity: 1; filter: drop-shadow(0 0 7px rgba(255, 110, 240, 1)) brightness(1.35); }
+/* built-in graphics (light profile): the live blur behind glass costs more than it gives, so tint only */
+html.lite .seam-glass, html.lite .seam:hover .seam-glass, html.diag-noblur .seam-glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(12, 12, 30, 0.6); }
+
+/* nav: no bar, just the links on their lines; one glass pane glides under the pointer */
+.menu { position: relative; display: flex; align-items: center; gap: 2px; }
+.menu a { padding: 12px 16px; font: 600 14px/1 var(--sans); letter-spacing: 0.005em; color: var(--body); white-space: nowrap; }
+.menu a[aria-current], .menu a.hot, .menu a.cta { color: var(--ink); }
+.menu a.hot { font-weight: 720; }
 .menu-pill {
-  position: absolute; left: 0; top: 5px; bottom: 5px; width: 0; z-index: 0;
-  border-radius: 999px; opacity: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    inset 0 -1px 0 color-mix(in srgb, var(--accent, var(--blue)) 75%, transparent);
-  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: 0; pointer-events: none;
+  transition: left 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-/* how far through the story you are, along the bottom edge of the bar */
-.menu-progress {
-  position: absolute; left: 20px; right: 20px; bottom: 0; height: 1px; pointer-events: none;
-  background: var(--accent, var(--blue));
-  box-shadow: 0 0 6px var(--accent, var(--blue));
-  transform-origin: 0 50%; transform: scaleX(0);
+.menu-pill.jump { transition: none; }
+.menu-pill::before {
+  content: ''; position: absolute; inset: 0; border-radius: 15px; corner-shape: squircle;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.05) 55%, color-mix(in srgb, var(--accent, #9d00ff) 12%, transparent) 100%),
+    rgba(10, 12, 28, 0.28);
+  -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.1); backdrop-filter: blur(14px) saturate(170%) brightness(1.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.13), inset 0 -14px 20px -14px rgba(214, 90, 255, 0.9), 0 14px 30px -14px rgba(0, 0, 0, 0.9);
+  opacity: 0; transform-origin: 50% 100%; transform: scaleY(0.25);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
-
-/* Tournament is the star: the same colour-cycling LED edge as the intro button, with a live dot */
-.menu a.hot, .btn.hot {
-  position: relative; isolation: isolate; color: #fff;
-  background: radial-gradient(120% 160% at 50% 0%, rgba(80, 120, 255, 0.32), rgba(6, 8, 18, 0.88) 62%);
-  box-shadow: 0 0 26px -2px color-mix(in srgb, var(--accent, #9d00ff) 70%, transparent), 0 0 60px -10px rgba(255, 43, 214, 0.55);
-  font-weight: 750;
-  transition: transform 0.2s, box-shadow 0.25s;
-}
-.hot-edge {
-  position: absolute; inset: 0; border-radius: inherit; z-index: -1; padding: 2px; pointer-events: none;
-  background: conic-gradient(from var(--wo-spin), #4f8dff, var(--accent, #9d00ff), #ff2bd6, #ffb547, #2ff3d2, #4f8dff);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: wo-spin 3.2s linear infinite;
-}
+.menu-pill.on::before { opacity: 1; transform: none; }
+html.lite .menu-pill::before { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(12, 12, 30, 0.6); }
+.menu a .live-dot { margin-right: 8px; }
+.menu-progress { display: none; }
+.cta.quiet .short { display: none; }
 .live-dot {
   display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: 1px;
   background: #ff2bd6; box-shadow: 0 0 8px #ff2bd6; animation: live-pulse 1.6s ease-in-out infinite;
 }
 @keyframes live-pulse { 50% { opacity: 0.35; transform: scale(0.75); } }
-.menu a.hot:hover, .btn.hot:hover { background: radial-gradient(120% 160% at 50% 0%, rgba(110, 140, 255, 0.42), rgba(6, 8, 18, 0.88) 62%); transform: scale(1.04); box-shadow: 0 0 48px -6px color-mix(in srgb, var(--accent, #9d00ff) 95%, transparent); }
-.menu a.hot:active, .btn.hot:active { transform: scale(0.98); }
-/* Discuss your project steps back: outlined glass, always there but not competing */
-.menu a.cta.quiet {
-  color: var(--ink); background: none; overflow: visible;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
-.menu a.cta.quiet::after { display: none; }
-.menu a.cta.quiet:hover { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
-.cta.quiet .short { display: none; }
 /* Command Center: a little locked, a little mysterious */
 .to-command .lock { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; fill: currentColor; opacity: 0.7; }
 .btn.to-command { letter-spacing: 0.06em; text-transform: uppercase; font-size: 13px; }
 
 /* buttons */
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 50px; padding: 0 24px; border-radius: 999px;
-  font-weight: 650; font-size: 15px; letter-spacing: 0.01em; text-decoration: none;
-}
-.btn.ghost { color: var(--ink); transition: transform 0.2s; }
-.btn.ghost:hover { --glass: 0.2; }
 
 /* hero */
 main { position: relative; z-index: 2; }
@@ -379,7 +372,7 @@ main { position: relative; z-index: 2; }
 
 @media (max-width: 760px) {
   .menu a:not(.cta), .menu-pill { display: none; }
-  .menu a.cta { padding: 12px 15px; font-size: 13px; }
+  .menu a.cta { padding: 12px 14px; font-size: 13px; }
   .menu a.to-tourney { display: inline-block; padding: 12px 16px; font-size: 13px; }
   .cta.quiet .long { display: none; }
   .cta.quiet .short { display: inline; }
@@ -417,14 +410,15 @@ main { position: relative; z-index: 2; }
   .hot-edge, .live-dot { animation: none; }
   .tab-shine { display: none; }
   #gl { transition: none; }
-  .menu-pill { transition: none; }
-  .menu a.cta::after, .btn.primary::after { display: none; }
+  .menu-pill, .menu-pill::before, .seam-glass, .seam-line, .seam-line path { transition: none; }
+  .seam-glass, .menu-pill::before, .seam:active .seam-glass { transform: none; }
+  .seam:hover .seam-glass::after { animation: none; }
+  .menu a.hot .seam-line, .btn.hot .seam-line { animation: none; }
 }
 
 html.posterize main, html.posterize .nav, html.posterize .veil { display: none !important; }
 
 /* diagnostics */
-html.diag-noblur .menu, html.diag-noblur .btn.ghost { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(8, 12, 24, 0.8); }
 html.diag-flat .giant .depth { text-shadow: none; }
 
 /* ---------- walkout intro (pre-rendered video, then the live arena) ---------- */

@@ -85,7 +85,7 @@ html.cc-test .cc-title .face { animation: none; --sweep: 42%; } /* screenshots: 
 .cc-markers { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .cc-marker {
   position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px;
-  height: 30px; padding: 0 12px 0 6px; border-radius: 999px; border: 0; cursor: pointer;
+  height: 30px; padding: 0 12px 0 6px; border-radius: 11px; corner-shape: squircle; border: 0; cursor: pointer;
   background: rgba(6, 6, 18, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 22px -10px #000;
   color: #e6e9ff; font: 500 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase;
   opacity: 0; pointer-events: none; transition: opacity 0.35s ease, box-shadow 0.25s, color 0.25s;
@@ -132,7 +132,7 @@ html.cc-open-right .cc-brief { right: var(--pad); }
 .cc-turn { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 15px; color: var(--ink); }
 .cc-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
 .cc-brief-actions .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
-.cc-back { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--mute); font: 500 13px/1 var(--sans); cursor: pointer; }
+.cc-back { position: relative; isolation: isolate; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--mute); font: 500 13px/1 var(--sans); cursor: pointer; }
 .cc-back:hover { color: var(--ink); }
 html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-test .cc-preview { animation: none; transition: none; }
 

@@ -20,6 +20,10 @@ import { buildSparks } from './sparks.js';
 import { BOOT_ORDER, TEAMS } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
+import { seamAll } from '../seam.js';
+
+// buttons and menu links: words on a line of light, glass rising on hover
+seamAll();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');

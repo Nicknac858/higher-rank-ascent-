@@ -23,6 +23,10 @@ import { buildDepth } from './depth.js';
 import { buildDesks } from './desks.js';
 import { initBriefs } from './briefs.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
+import { seamAll } from '../seam.js';
+
+// buttons and menu links: words on a line of light, glass rising on hover
+seamAll();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');

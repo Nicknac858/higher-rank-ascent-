@@ -16,6 +16,10 @@ import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
 import { initWalkout } from './walkout-ui.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
+import { seamAll } from './seam.js';
+
+// buttons and menu links: words on a line of light, glass rising on hover
+seamAll();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -49,7 +53,6 @@ const svcEls = [...document.querySelectorAll('.svc')];
 const heroEl = document.querySelector('.hero');
 const giantEl = document.querySelector('.giant');
 const faceEls = [...document.querySelectorAll('.giant .face')];
-const pillEl = document.querySelector('.menu-pill');
 const progEl = document.querySelector('.menu-progress');
 const navLinks = [...document.querySelectorAll('.menu a[data-section]')];
 // the phone layout: narrow windows, and portrait ones (matches the 3D's phone framing, camera aspect < 0.9)
@@ -167,17 +170,13 @@ function heroSweep(T, elapsed) {
   return -25 + 150 * k * k * (3 - 2 * k);
 }
 
-// Glass pill under the nav link for the section in view.
+// The nav link for the section in view.
 function placePill(active) {
   navLinks.forEach((a) => {
     if (a.dataset.section === active) a.setAttribute('aria-current', 'location');
     else a.removeAttribute('aria-current');
   });
-  const a = navLinks.find((l) => l.dataset.section === active);
-  if (!a || !a.offsetParent) { pillEl.style.opacity = '0'; return; }
-  pillEl.style.width = `${a.offsetWidth}px`;
-  pillEl.style.transform = `translateX(${a.offsetLeft}px)`;
-  pillEl.style.opacity = '1';
+  // the section you are in keeps a lit line under its link (style.css); the glass pane follows the pointer (seam.js)
 }
 addEventListener('resize', () => placePill(lastActive));
 function updateDOM(T, elapsed = 99) {
