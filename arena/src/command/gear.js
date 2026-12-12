@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rbox } from '../arena.js';
 import { makeKeyboardTexture } from '../textures.js';
+import { gamingKeyboard, gamingMouse } from '../gear/esports.js';
 
 export function gearMaterials(envIntensity = 1) {
   return {
@@ -16,6 +17,8 @@ export function gearMaterials(envIntensity = 1) {
     key: new THREE.MeshStandardMaterial({ color: 0x1d1f26, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.6 * envIntensity }),
     foam: new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 1, metalness: 0, envMapIntensity: 0.2 * envIntensity }),
     mesh: new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.5, metalness: 0.8, envMapIntensity: envIntensity }),
+    keycap: new THREE.MeshStandardMaterial({ color: 0x17181e, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.6 * envIntensity }),
+    rgb: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6f4dff).multiplyScalar(0.7), toneMapped: false }),
   };
 }
 
@@ -34,35 +37,66 @@ function ledField(count, geo) {
 
 // ---------- displays ----------
 
-// A display panel: bezel and back housing; the screen goes on `anchor` (its front face, centred).
-export function display(M, w, h, { depth = 0.045, bezel = 0.012 } = {}) {
+// A display panel: thin bezels (and a chin with a status light on desk monitors), a tapered back
+// housing with a vent strip; the screen goes on `anchor` (its front face, centred).
+export function display(M, w, h, { depth = 0.04, bezel = 0.006, chin = 0 } = {}) {
   const group = new THREE.Group();
-  const frame = rbox(w + bezel * 2, h + bezel * 2, 0.022, 0.006);
-  frame.translate(0, 0, -0.011);
+  const frame = rbox(w + bezel * 2, h + bezel * 2 + chin, 0.016, 0.004);
+  frame.translate(0, -chin / 2, -0.008);
   group.add(mesh(frame, M.bezel));
-  const back = rbox(w * 0.86, h * 0.8, depth, 0.02);
-  back.translate(0, -h * 0.04, -0.022 - depth / 2);
+  const back = rbox(w * 0.9, h * 0.82, depth, 0.018);
+  const pos = back.attributes.position;
+  for (let i = 0; i < pos.count; i++) { // narrower toward the back, like a real housing
+    const t = Math.min(1, Math.max(0, -pos.getZ(i) / (depth / 2) * 0.5 + 0.5));
+    pos.setX(i, pos.getX(i) * (1 - 0.18 * t));
+    pos.setY(i, pos.getY(i) * (1 - 0.14 * t));
+  }
+  back.computeVertexNormals();
+  back.translate(0, -h * 0.04, -0.016 - depth / 2);
   group.add(mesh(back, M.body));
+  const vents = [];
+  for (let i = 0; i < 9; i++) { const v = new THREE.BoxGeometry(w * 0.05, 0.004, 0.002); v.translate(-w * 0.3 + i * w * 0.075, h * 0.22, -0.016 - depth + 0.002); vents.push(v); }
+  group.add(merged(vents, M.satin));
+  if (chin) {
+    const led = new THREE.BoxGeometry(0.004, 0.0025, 0.001);
+    led.translate(w / 2 - 0.02, -h / 2 - bezel - chin / 2, 0.0005);
+    group.add(mesh(led, M.rgb));
+  }
   const anchor = new THREE.Object3D();
   anchor.position.z = 0.0015;
   group.add(anchor);
   return { group, anchor };
 }
 
-// a desk monitor on a slim stand
+// a desk monitor on a height column with a V-shaped base
 export function monitorOnStand(M, w, h, { lift = 0.1 } = {}) {
-  const d = display(M, w, h);
+  const d = display(M, w, h, { chin: 0.014 });
   const group = new THREE.Group();
-  d.group.position.y = lift + h / 2 + 0.012;
+  d.group.position.y = lift + h / 2 + 0.026;
   d.group.rotation.x = -0.05;
   group.add(d.group);
   const parts = [];
-  const neck = rbox(0.05, lift + h * 0.45, 0.02, 0.008);
-  neck.translate(0, (lift + h * 0.45) / 2, -0.07);
+  const colH = lift + h * 0.5;
+  const neck = rbox(0.05, colH, 0.026, 0.009);
+  neck.rotateX(-0.08);
+  neck.translate(0, colH / 2, -0.085);
   parts.push(neck);
-  const base = rbox(0.24, 0.012, 0.18, 0.006);
-  base.translate(0, 0.006, -0.03);
-  parts.push(base);
+  const mount = rbox(0.08, 0.06, 0.02, 0.007);
+  mount.translate(0, lift + h / 2, -0.07);
+  parts.push(mount);
+  for (const sx of [-1, 1]) {
+    const leg = rbox(0.045, 0.012, 0.2, 0.005);
+    const lp = leg.attributes.position;
+    for (let i = 0; i < lp.count; i++) lp.setX(i, lp.getX(i) * (1.1 - 0.35 * (lp.getZ(i) / 0.1 * 0.5 + 0.5)));
+    leg.computeVertexNormals();
+    leg.translate(0, 0.006, 0.1);
+    leg.rotateY(sx * 0.6);
+    leg.translate(0, 0, -0.1);
+    parts.push(leg);
+  }
+  const hub = cyl(0.032, 0.036, 0.014, 20);
+  hub.translate(0, 0.007, -0.1);
+  parts.push(hub);
   group.add(merged(parts, M.darkMetal));
   return { group, anchor: d.anchor };
 }
@@ -70,7 +104,7 @@ export function monitorOnStand(M, w, h, { lift = 0.1 } = {}) {
 // a monitor on a two-section desk arm clamped at the back of the desk
 export function monitorOnArm(M, w, h, { reach = 0.32, height = 0.42 } = {}) {
   const group = new THREE.Group();
-  const d = display(M, w, h);
+  const d = display(M, w, h, { chin: 0.012 });
   d.group.position.set(0, height, -0.02);
   d.group.rotation.x = -0.06;
   group.add(d.group);
@@ -233,15 +267,15 @@ export function rcp(M) {
 let kbTex = null;
 export function keyboard(M, w = 0.44) {
   if (!kbTex) kbTex = makeKeyboardTexture();
+  // tenkeyless with real keycaps over the lit plate (the plate shows between the keys), stretched to `w`
+  const kb = gamingKeyboard({ detail: 1 });
+  const sx = w / 0.36;
+  const sc = (list) => list.map((g) => { g.scale(sx, 1, 1); return g; });
   const group = new THREE.Group();
-  const d = w * 0.32;
-  const body = rbox(w, 0.022, d, 0.008);
-  body.translate(0, 0.011, 0);
-  group.add(mesh(body, M.body));
-  const top = mesh(new THREE.PlaneGeometry(w - 0.012, d - 0.012), new THREE.MeshBasicMaterial({ map: kbTex, color: new THREE.Color().setScalar(0.85), toneMapped: false }));
-  top.rotation.x = -Math.PI / 2;
-  top.position.y = 0.0225;
-  group.add(top);
+  group.add(merged(sc(kb.P), M.body));
+  group.add(merged(sc(kb.Kc), M.keycap));
+  group.add(mesh(sc(kb.K)[0], new THREE.MeshBasicMaterial({ map: kbTex, color: new THREE.Color().setScalar(0.85), toneMapped: false })));
+  group.add(merged(sc(kb.A), M.rgb));
   return { group };
 }
 
@@ -327,13 +361,11 @@ export function audioConsole(M) {
   };
 }
 
-// a mouse: one soft shape
+// an ergonomic gaming mouse: humped shell, split buttons, scroll wheel, side buttons, rear light
 export function mouse(M) {
-  const g = new THREE.SphereGeometry(1, 20, 12);
-  g.scale(0.032, 0.016, 0.055);
-  g.translate(0, 0.012, 0);
+  const m = gamingMouse({ detail: 1 });
   const group = new THREE.Group();
-  group.add(mesh(g, M.body));
+  group.add(merged(m.P, M.body), merged(m.Mt, M.rubber), merged(m.A, M.rgb));
   return { group };
 }
 
