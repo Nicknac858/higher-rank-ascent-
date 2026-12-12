@@ -168,7 +168,7 @@ html.no-gl .poster { display: block; }
   .seam:hover .seam-line .arc { opacity: 1; }
   .menu a:hover { color: var(--ink); }
   /* in the menu the shared pane does the rising, not each link */
-  .menu .seam:hover .seam-glass { opacity: 0; }
+  .menu .seam:hover .seam-glass, .menu:has(.menu-pill) .seam:focus-visible .seam-glass { opacity: 0; }
 }
 @keyframes seam-sweep { from { opacity: 1; transform: translateX(-40%); } to { opacity: 0; transform: translateX(240%); } }
 .seam:focus-visible .seam-glass { opacity: 1; transform: none; }
