@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#07070c}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Gear lab: the esports hardware alone under studio light, for close inspection (not part of the site).
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { gamingChair, gamingDeskSet, gamingMonitor, leatherGrain } from '/src/gear/esports.js';
+const q = new URLSearchParams(location.search);
+const detail = +(q.get('detail') ?? 1);
+const kit = new THREE.Color(q.get('kit') || '#2f7dff');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0b14);
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight(0xbfc8ff, 2.2); key.position.set(2, 3, 2); scene.add(key);
+const rim = new THREE.DirectionalLight(0xb36bff, 1.6); rim.position.set(-2, 1.5, -2); scene.add(rim);
+const grain = leatherGrain();
+const M = {
+  L: new THREE.MeshPhysicalMaterial({ color: 0x0c0e13, roughness: 0.46, clearcoat: 0.45, clearcoatRoughness: 0.32, normalMap: grain, normalScale: new THREE.Vector2(0.35, 0.35) }),
+  Pn: new THREE.MeshPhysicalMaterial({ color: kit.clone().multiplyScalar(0.5), roughness: 0.44, clearcoat: 0.5, clearcoatRoughness: 0.3, normalMap: grain, normalScale: new THREE.Vector2(0.35, 0.35) }),
+  A: new THREE.MeshStandardMaterial({ color: kit, emissive: kit, emissiveIntensity: 0.8, roughness: 0.5 }),
+  P: new THREE.MeshStandardMaterial({ color: 0x0b0c10, metalness: 0.2, roughness: 0.4 }),
+  Mt: new THREE.MeshStandardMaterial({ color: 0x1a1d23, metalness: 0.92, roughness: 0.28 }),
+  Kc: new THREE.MeshStandardMaterial({ color: q.get('caps') || 0x15161c, roughness: 0.5 }),
+  K: new THREE.MeshBasicMaterial({ color: kit.clone().multiplyScalar(0.6) }),
+  S: new THREE.MeshBasicMaterial({ color: 0x223355 }),
+  Pd: new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.78 }),
+};
+const add = (parts, x, y, z, ry = 0) => {
+  for (const k of Object.keys(parts)) {
+    if (!parts[k].length) continue;
+    const g = mergeGeometries(parts[k].map((g) => (g.index ? g.toNonIndexed() : g)));
+    const m = new THREE.Mesh(g, M[k]); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+  }
+};
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0x15151f, roughness: 0.6 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const what = q.get('what') || 'chair';
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 35), innerWidth / innerHeight, 0.01, 50);
+if (what === 'chair') { add(gamingChair({ detail }), 0, 0, 0, +(q.get('ry') || 0.6)); cam.position.set(1.6, 1.0, 1.9); cam.lookAt(0, 0.62, 0); }
+if (what === 'desk') { const desk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.7), M.P); desk.position.set(0.05, 0.72, 0.1); scene.add(desk); add(gamingDeskSet({ detail, curved: q.has('curved') }), 0, 0.74, 0); cam.position.set(0.55, 1.25, 0.95); cam.lookAt(0.0, 0.92, 0.05); }
+if (what === 'back') { add(gamingMonitor({ detail, curved: q.has('curved') }), 0, 0.74, 0, Math.PI * 0.85); add(gamingChair({ detail }), 0.8, 0, 0.3, -2.4); cam.position.set(1.4, 1.35, 1.6); cam.lookAt(0.3, 0.85, 0); }
+renderer.render(scene, cam);
+window.__done = true;
+</script></body></html>

@@ -154,7 +154,7 @@ async function boot() {
   setAccent(ACCENT.css);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, tickerItems: ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'ONE TROPHY', 'INVITE ONLY'] });
   scene.add(arena.root);
-  const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M });
+  const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
   const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css });
   scene.add(trophy.root);

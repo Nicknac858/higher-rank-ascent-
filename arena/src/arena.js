@@ -12,6 +12,7 @@ import {
   bokehMaterial, hazeMaterial, flareMaterial, MAX_POOLS,
 } from './materials.js';
 import { makeHaloTexture, makeTickerTexture, makeUndersideTexture, makeMonitorTexture, makeKeyboardTexture } from './textures.js';
+import { leatherGrain, gamingChair, gamingDeskSet } from './gear/esports.js';
 
 const TAU = Math.PI * 2;
 const polar = (r, t, y) => new THREE.Vector3(r * Math.sin(t), y, r * Math.cos(t));
@@ -214,7 +215,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     matte: new THREE.MeshStandardMaterial({ color: 0x07090c, metalness: 0.15, roughness: 0.78, envMapIntensity: 0.5 }),
     stageTop: new THREE.MeshPhysicalMaterial({ color: 0x030406, metalness: 0.0, roughness: 0.32, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.0 }),
     bowl: new THREE.MeshStandardMaterial({ color: 0x080a0f, metalness: 0.05, roughness: 0.92, envMapIntensity: 0.16, side: THREE.DoubleSide }),
-    chair: new THREE.MeshPhysicalMaterial({ color: 0x0c0e13, metalness: 0.0, roughness: 0.46, clearcoat: 0.45, clearcoatRoughness: 0.32, envMapIntensity: 1.0 }),
+    // black PU leather: a fine grain in the normal map catches the stage light like the real thing
+    chair: new THREE.MeshPhysicalMaterial({ color: 0x0c0e13, metalness: 0.0, roughness: 0.46, clearcoat: 0.45, clearcoatRoughness: 0.32, envMapIntensity: 1.0, normalMap: leatherGrain(), normalScale: new THREE.Vector2(0.35, 0.35) }),
     chairMetal: new THREE.MeshStandardMaterial({ color: 0x1a1d23, metalness: 0.92, roughness: 0.28, envMapIntensity: 1.2 }),
     plastic: new THREE.MeshStandardMaterial({ color: 0x0b0c10, metalness: 0.2, roughness: 0.4, envMapIntensity: 0.85 }),
   };
@@ -287,15 +289,26 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   anim.monitors = monitorMat;
   const keyboardMat = new THREE.MeshBasicMaterial({ map: makeKeyboardTexture(), color: new THREE.Color(0, 0, 0), toneMapped: false });
   anim.keyboards = keyboardMat;
-  const accentCol = new THREE.Color(ACC ?? 0x2f7dff);
-  const pipingMat = new THREE.MeshStandardMaterial({ color: accentCol, roughness: 0.5, metalness: 0.1, emissive: accentCol, emissiveIntensity: 0 });
-  anim.chairPiping = pipingMat;
+  // the two teams' kits: blue on the left desk, the site's accent on the right (stitching, RGB, bolsters)
+  const detail = quality && (quality.mobile || quality.profile === 'light') ? 0 : 1;
+  const kits = [new THREE.Color(0x2f7dff), new THREE.Color(ACC ?? 0x9d00ff)];
+  const pipingMats = kits.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.1, emissive: c, emissiveIntensity: 0 }));
+  anim.chairPiping = pipingMats;
+  const panelMats = kits.map((c) => new THREE.MeshPhysicalMaterial({ color: c.clone().multiplyScalar(0.5), roughness: 0.44, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3, envMapIntensity: 1, normalMap: leatherGrain(), normalScale: new THREE.Vector2(0.35, 0.35) }));
+  const keycapMat = new THREE.MeshStandardMaterial({ color: 0x15161c, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.7 });
   const B = {
-    leather: [], metal: [], plastic: [], piping: [], screen: [], keys: [], pad: [],
+    leather: [], metal: [], plastic: [], screen: [], keys: [], keycaps: [], pad: [],
+    piping: [[], []], panels: [[], []],
   };
   const deskGeos0 = [];
+  // real-world hardware (shared with the tournament stage): racing chairs, thin-bezel monitors,
+  // keycap keyboards, mice on stitched desk mats
+  const chairProto = gamingChair({ detail });
+  const deskProto = gamingDeskSet({ detail });
+  const cloneAll = (list) => list.map((g) => g.clone());
   // the tournament page builds its own duo stations instead of these two team desks
   for (const side of booths ? [-1, 1] : []) {
+    const team = side < 0 ? 0 : 1;
     const tc = side * Math.PI / 2;
     const span = 0.62;
     deskGeos0.push(arcBox(4.0, 4.75, DIM.stageH, 0.74, tc - span, tc + span, 40));
@@ -306,19 +319,21 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     anim.strips.push({ mat: strip.material, group: 'desks' });
     for (let i = 0; i < 5; i++) {
       const t = tc - span * 0.8 + (i / 4) * span * 1.6;
-      const d = deskSet();
       const dPos = polar(4.27, t, DIM.stageH + 0.74);
-      B.plastic.push(...place(d.P, t, dPos));
-      B.screen.push(...place(d.S, t, dPos));
-      B.keys.push(...place(d.K, t, dPos));
-      B.pad.push(...place(d.Pd, t, dPos));
-      const c = chair();
+      B.plastic.push(...place(cloneAll(deskProto.P), t, dPos));
+      B.metal.push(...place(cloneAll(deskProto.Mt), t, dPos));
+      B.screen.push(...place(cloneAll(deskProto.S), t, dPos));
+      B.keys.push(...place(cloneAll(deskProto.K), t, dPos));
+      B.keycaps.push(...place(cloneAll(deskProto.Kc), t, dPos));
+      B.pad.push(...place(cloneAll(deskProto.Pd), t, dPos));
+      B.piping[team].push(...place(cloneAll(deskProto.A), t, dPos));
       const cPos = polar(5.32, t + (rand() - 0.5) * 0.02, DIM.stageH);
       const yaw = t + Math.PI + (rand() - 0.5) * 0.3;
-      B.leather.push(...place(c.L, yaw, cPos));
-      B.metal.push(...place(c.Mt, yaw, cPos));
-      B.plastic.push(...place(c.P, yaw, cPos));
-      B.piping.push(...place(c.A, yaw, cPos));
+      B.leather.push(...place(cloneAll(chairProto.L), yaw, cPos));
+      B.panels[team].push(...place(cloneAll(chairProto.Pn), yaw, cPos));
+      B.metal.push(...place(cloneAll(chairProto.Mt), yaw, cPos));
+      B.plastic.push(...place(cloneAll(chairProto.P), yaw, cPos));
+      B.piping[team].push(...place(cloneAll(chairProto.A), yaw, cPos));
     }
   }
   if (booths) {
@@ -326,10 +341,14 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     stage.add(new THREE.Mesh(merge(B.leather), M.chair));
     stage.add(new THREE.Mesh(merge(B.metal), M.chairMetal));
     stage.add(new THREE.Mesh(merge(B.plastic), M.plastic));
-    stage.add(new THREE.Mesh(merge(B.piping), pipingMat));
     stage.add(new THREE.Mesh(merge(B.screen), monitorMat));
     stage.add(new THREE.Mesh(merge(B.keys), keyboardMat));
+    stage.add(new THREE.Mesh(merge(B.keycaps), keycapMat));
     stage.add(new THREE.Mesh(merge(B.pad), M.matte));
+    for (const k of [0, 1]) {
+      stage.add(new THREE.Mesh(merge(B.piping[k]), pipingMats[k]));
+      stage.add(new THREE.Mesh(merge(B.panels[k]), panelMats[k]));
+    }
   }
 
   // ---------- halo ----------
@@ -859,7 +878,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
 
     const flick = P.desks < 1 ? (Math.sin(time * 61.0) > 0.2 ? 1 : 0.35) : 1;
     anim.monitors.color.setScalar(1.35 * P.desks * flick);
-    anim.chairPiping.emissiveIntensity = 0.6 * P.desks;
+    for (const m of anim.chairPiping) m.emissiveIntensity = 0.6 * P.desks;
     anim.keyboards.color.setScalar(0.9 * P.desks * flick);
 
     halo.rotation.y = time * 0.035 * motion;

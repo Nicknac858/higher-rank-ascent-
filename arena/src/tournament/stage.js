@@ -1,7 +1,8 @@
 // Ten duo stations around the centre of the stage: desk, two chairs, two monitors, and a lit
 // slot drawn into the stage floor. Each station powers up and highlights on its own.
 import * as THREE from 'three';
-import { DIM, chair, deskSet, rbox, at, merge } from '../arena.js';
+import { DIM, rbox, at, merge } from '../arena.js';
+import { gamingChair, gamingDeskSet, leatherGrain, TEAM_KITS, TEAM_KEYCAPS } from '../gear/esports.js';
 import { stripMaterial, fogUniforms } from '../materials.js';
 import { makeKeyboardTexture, drawChevrons, DISPLAY, MONO } from '../textures.js';
 import { TEAMS, TEAM_ANGLE } from './teams.js';
@@ -134,10 +135,11 @@ function slotMaterial(accentColor) {
   });
 }
 
-export function buildDuoStage({ accent, accentCss, materials: M }) {
+export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   const root = new THREE.Group();
-  const chairParts = chair();
-  const desk = deskSet();
+  // real-world hardware: racing chairs, thin-bezel monitors, keycap keyboards, mice on stitched mats
+  const chairParts = gamingChair({ detail });
+  const desk = gamingDeskSet({ detail });
 
   // one merged geometry per material for a whole desk, instanced ten times
   const shift = (geos, x, y, z, ry = 0) => geos.map((g0) => {
@@ -146,32 +148,54 @@ export function buildDuoStage({ accent, accentCss, materials: M }) {
     g.translate(x, y, z);
     return g;
   });
-  const parts = { leather: [], chairMetal: [], plastic: [], keys: [], pad: [], deskBody: [] };
+  const parts = { leather: [], panels: [], chairMetal: [], plastic: [], keycaps: [], keys: [], pad: [], deskBody: [] };
   for (const x of SEATS) {
     parts.leather.push(...shift(chairParts.L, x, 0, CHAIR_Z, Math.PI));
+    parts.panels.push(...shift(chairParts.Pn, x, 0, CHAIR_Z, Math.PI));
     parts.chairMetal.push(...shift(chairParts.Mt, x, 0, CHAIR_Z, Math.PI));
     parts.plastic.push(...shift(chairParts.P, x, 0, CHAIR_Z, Math.PI));
     parts.plastic.push(...shift(desk.P, x, 0.74, -0.08));
+    parts.chairMetal.push(...shift(desk.Mt, x, 0.74, -0.08));
+    parts.keycaps.push(...shift(desk.Kc, x, 0.74, -0.08));
     parts.keys.push(...shift(desk.K, x, 0.74, -0.08));
     parts.pad.push(...shift(desk.Pd, x, 0.74, -0.08));
   }
-  parts.deskBody.push(at(rbox(2.0, 0.05, 0.74, 0.02), 0, 0.715, 0));
-  for (const sx of [-1, 1]) parts.deskBody.push(at(rbox(0.06, 0.7, 0.66, 0.015), sx * 0.95, 0.35, 0));
+  // the desk: a thinner top with a soft edge on steel T-legs, cable tray, front panel for the team plate
+  parts.deskBody.push(at(rbox(2.0, 0.04, 0.74, 0.012), 0, 0.72, 0));
   parts.deskBody.push(at(rbox(1.86, 0.5, 0.04, 0.012), 0, 0.42, -0.31));
+  for (const sx of [-1, 1]) {
+    parts.chairMetal.push(at(rbox(0.07, 0.66, 0.05, 0.01, 1), sx * 0.86, 0.36, -0.02));
+    parts.chairMetal.push(at(rbox(0.08, 0.03, 0.68, 0.01, 1), sx * 0.86, 0.015, 0.0));
+    parts.chairMetal.push(at(rbox(0.06, 0.03, 0.6, 0.008, 1), sx * 0.86, 0.69, 0.0));
+  }
+  parts.chairMetal.push(at(rbox(1.66, 0.03, 0.05, 0.008, 1), 0, 0.69, 0.27));
+  parts.chairMetal.push(at(rbox(1.4, 0.05, 0.12, 0.006, 1), 0, 0.64, -0.18));
 
   const keyMat = new THREE.MeshBasicMaterial({ map: makeKeyboardTexture(), color: new THREE.Color(0, 0, 0), toneMapped: false });
   const deskMat = M.metalDark;
+  // bolsters and keycaps take each team's colour through the instance colour
+  const grain = leatherGrain();
+  const panelMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.44, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3, envMapIntensity: 1, normalMap: grain, normalScale: new THREE.Vector2(0.35, 0.35) });
+  const keycapMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.7 });
   const instanced = [
-    [parts.leather, M.chair], [parts.chairMetal, M.chairMetal], [parts.plastic, M.plastic],
-    [parts.keys, keyMat], [parts.pad, M.matte], [parts.deskBody, deskMat],
+    [parts.leather, M.chair], [parts.panels, panelMat], [parts.chairMetal, M.chairMetal], [parts.plastic, M.plastic],
+    [parts.keycaps, keycapMat], [parts.keys, keyMat], [parts.pad, M.matte], [parts.deskBody, deskMat],
   ].map(([geos, mat]) => {
     const im = new THREE.InstancedMesh(merge(geos), mat, TEAMS.length);
     root.add(im);
     return im;
   });
+  const [, panelIM, , , keycapIM] = instanced;
+  const kit = new THREE.Color();
+  TEAMS.forEach((team, i) => {
+    kit.set(TEAM_KITS[i % TEAM_KITS.length]).multiplyScalar(0.5);
+    panelIM.setColorAt(i, kit);
+    keycapIM.setColorAt(i, kit.set(TEAM_KEYCAPS[i % TEAM_KEYCAPS.length]));
+  });
 
   const screenGeo = merge(SEATS.flatMap((x) => shift(desk.S, x, 0.74, -0.08)));
-  const pipingGeo = merge(SEATS.flatMap((x) => shift(chairParts.A, x, 0, CHAIR_Z, Math.PI)));
+  // stitching and every RGB light of the station (monitor ring, chin light, keyboard underglow, mouse, mat edge)
+  const pipingGeo = merge(SEATS.flatMap((x) => [...shift(chairParts.A, x, 0, CHAIR_Z, Math.PI), ...shift(desk.A, x, 0.74, -0.08)]));
   const stripGeo = new THREE.PlaneGeometry(1.9, 0.028);
   stripGeo.rotateY(Math.PI);
   stripGeo.translate(0, 0.69, -0.376);
@@ -182,7 +206,6 @@ export function buildDuoStage({ accent, accentCss, materials: M }) {
   slotGeo.rotateX(-Math.PI / 2);
   slotGeo.translate(0, 0.006, 0.42);
 
-  const accentCol = new THREE.Color(accent);
   const m4 = new THREE.Matrix4();
   const pods = TEAMS.map((team, i) => {
     const t = THREE.MathUtils.degToRad(TEAM_ANGLE[i]);
@@ -195,7 +218,8 @@ export function buildDuoStage({ accent, accentCss, materials: M }) {
     root.add(group);
 
     const screenMat = new THREE.MeshBasicMaterial({ map: monitorTexture(team, accentCss), color: new THREE.Color(0, 0, 0), toneMapped: false });
-    const pipingMat = new THREE.MeshStandardMaterial({ color: accentCol, roughness: 0.5, metalness: 0.1, emissive: accentCol, emissiveIntensity: 0 });
+    const kitCol = new THREE.Color(TEAM_KITS[i % TEAM_KITS.length]);
+    const pipingMat = new THREE.MeshStandardMaterial({ color: kitCol, roughness: 0.5, metalness: 0.1, emissive: kitCol, emissiveIntensity: 0 });
     const stripMat = stripMaterial({ color: accent, intensity: 3.0 });
     const plateMat = new THREE.MeshBasicMaterial({ map: plateTexture(team, accentCss), transparent: true, color: new THREE.Color(0, 0, 0), toneMapped: false });
     const slot = slotMaterial(accent);
@@ -222,7 +246,7 @@ export function buildDuoStage({ accent, accentCss, materials: M }) {
       },
     };
   });
-  instanced.forEach((im) => { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); });
+  instanced.forEach((im) => { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); });
 
   // power: 0..1 per station, draw: 0..1 floor outline, hot: 0..1 highlight
   function update({ time, motion }) {
