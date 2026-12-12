@@ -75,7 +75,7 @@ try:
                 after = pg.evaluate('__hr.cameraState().eye')
                 jump = pg.evaluate(f'{dist}({json.dumps(before)}, {json.dumps(after)})')
                 check('changing desk mid-glide does not jump', jump < 0.08, f'{jump:.3f} m in one frame')
-                pg.evaluate("__hr.renderAt({ t: 32.0, frames: 1 })")
+                pg.evaluate("__hr.renderAt({ t: 32.5, frames: 1 })")
                 st = pg.evaluate('__hr.cameraState()')
                 d = pg.evaluate(f"{dist}(__hr.cameraState().eye, __hr.cameraState().target)")
                 check('the glide ends at the new desk', st['open'] == 'marketing' and st['k'] >= 1 and d < 0.12, f"open {st['open']} k {st['k']} d {d:.3f}")
@@ -86,6 +86,21 @@ try:
                 pg.evaluate("dispatchEvent(new CustomEvent('cc-desk-request', { detail: { key: 'logistics', instant: true } })); __hr.renderAt({ t: 36, frames: 2 })")
                 check('the page can ask for a desk', pg.evaluate('__hr.cameraState().open') == 'logistics')
                 pg.evaluate("__hr.close({ instant: true }); __hr.renderAt({ t: 37, frames: 2 })")
+            # the glide itself: even speed, no sudden turns (sampled frame by frame at 60 fps)
+            if has:
+                for key in ['live-content', 'logistics']:
+                    pg.evaluate(f"__hr.close({{ instant: true }}); __hr.renderAt({{ t: 50, frames: 1 }}); __hr.open('{key}')")
+                    samples = pg.evaluate('''(() => { const out = []; for (let i = 0; i <= 120; i++) { __hr.renderAt({ t: 51 + i / 60, frames: 1 }); const s = __hr.cameraState(); out.push([s.eye, s.quat, s.k]); } return out; })()''')
+                    import math
+                    steps, turns = [], []
+                    for a, b_ in zip(samples, samples[1:]):
+                        steps.append(math.dist(a[0], b_[0]))
+                        dot = abs(sum(x * y for x, y in zip(a[1], b_[1])))
+                        turns.append(math.degrees(2 * math.acos(min(1.0, dot))))
+                    jerk = max(abs(t2 - t1) for t1, t2 in zip(turns, turns[1:]))
+                    check(f'glide to {key}: camera moves at most 6.5 cm a frame', max(steps) <= 0.065, f'{max(steps):.3f} m')
+                    check(f'glide to {key}: turns at most 1.6 degrees a frame, smoothly', max(turns) <= 1.6 and jerk <= 0.15, f'max {max(turns):.2f} deg, change {jerk:.3f}')
+                pg.evaluate("__hr.close({ instant: true }); __hr.renderAt({ t: 60, frames: 1 })")
         check('no page errors (phase 2)', not errs, errs)
         ctx.close()
         if phase >= 2:

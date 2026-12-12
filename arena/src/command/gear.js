@@ -277,6 +277,66 @@ export function streamDeck(M) {
   };
 }
 
+// a compact audio console for the producer: eight channel strips (knobs, fader slots, faders) and a
+// meter bridge whose LED ladders follow the crowd and the commentary
+export function audioConsole(M) {
+  const group = new THREE.Group();
+  const W = 0.36, D = 0.22, CH = 8;
+  const body = rbox(W, 0.03, D, 0.008);
+  body.translate(0, 0.015, 0);
+  group.add(mesh(body, M.body));
+  const bridge = rbox(W, 0.085, 0.04, 0.006);
+  bridge.translate(0, 0.0425, -D / 2 + 0.02);
+  group.add(mesh(bridge, M.body));
+  const pitch = (W - 0.05) / CH;
+  const xs = Array.from({ length: CH }, (_, i) => -W / 2 + 0.035 + i * pitch);
+  // fader slots (dark) and caps (metal), three knobs per strip
+  const slots = [], caps = [], knobs = [];
+  xs.forEach((x, i) => {
+    const slot = new THREE.BoxGeometry(0.004, 0.002, 0.09); slot.translate(x, 0.031, 0.05); slots.push(slot);
+    const cap = new THREE.BoxGeometry(0.018, 0.012, 0.01); cap.translate(x, 0.037, 0.05 + 0.035 - ((i * 37) % 7) * 0.011); caps.push(cap);
+    for (let k = 0; k < 3; k++) { const kn = cyl(0.0065, 0.0075, 0.01, 12); kn.translate(x, 0.035, -0.045 + k * 0.022); knobs.push(kn); }
+  });
+  group.add(merged(slots, M.rubber), merged(caps, M.alu), merged(knobs, M.key));
+  // meter ladders on the front of the bridge: ten segments a channel
+  const SEG = 10;
+  const geo = new THREE.PlaneGeometry(0.012, 0.0032);
+  const leds = ledField(CH * SEG, geo);
+  const m4 = new THREE.Matrix4();
+  xs.forEach((x, i) => { for (let k = 0; k < SEG; k++) { m4.makeTranslation(x, 0.036 + k * 0.0042, -D / 2 + 0.0405); leds.setMatrixAt(i * SEG + k, m4); } });
+  group.add(leds);
+  const c = new THREE.Color();
+  const hue = (k) => (k >= 8 ? 0xff3348 : k >= 6 ? 0xffc23a : 0x2bea7c);
+  const level = new Float32Array(CH);
+  return {
+    group,
+    update(t, crowd = 0) {
+      for (let i = 0; i < CH; i++) {
+        // the first strips carry the commentary, the last ones the crowd; each with its own wobble
+        const base = i < 3 ? 0.45 + 0.2 * Math.sin(t * (2.3 + i)) * Math.sin(t * 0.7 + i) : 0.3 + 0.45 * crowd;
+        const target = Math.min(1, Math.max(0.05, base + 0.12 * Math.sin(t * (5.1 + i * 1.7) + i * 2)));
+        level[i] += (target - level[i]) * (target > level[i] ? 0.6 : 0.12); // quick up, slow fall like a real meter
+        for (let k = 0; k < SEG; k++) {
+          const on = (k + 0.5) / SEG < level[i];
+          c.set(hue(k)).multiplyScalar(on ? 0.85 : 0.07);
+          leds.setColorAt(i * SEG + k, c);
+        }
+      }
+      leds.instanceColor.needsUpdate = true;
+    },
+  };
+}
+
+// a mouse: one soft shape
+export function mouse(M) {
+  const g = new THREE.SphereGeometry(1, 20, 12);
+  g.scale(0.032, 0.016, 0.055);
+  g.translate(0, 0.012, 0);
+  const group = new THREE.Group();
+  group.add(mesh(g, M.body));
+  return { group };
+}
+
 // ---------- microphones and headsets ----------
 
 // gooseneck talkback mic on a weighted base, with the red ring that lights while talking

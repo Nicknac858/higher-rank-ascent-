@@ -6,7 +6,7 @@
 // a cursor still typing, the switcher cutting on its own.
 import * as THREE from 'three';
 import { ROOM } from './room.js';
-import { gearMaterials, display, monitorOnStand, monitorOnArm, switcher, rcp, keyboard, streamDeck, gooseneck, boomMic, headset, laptop, onAir } from './gear.js';
+import { gearMaterials, display, monitorOnStand, monitorOnArm, switcher, rcp, keyboard, streamDeck, gooseneck, boomMic, headset, laptop, onAir, audioConsole, mouse } from './gear.js';
 import { buildScreen, overlays, sample } from './screens.js';
 import { CAMS } from './feeds.js';
 
@@ -192,6 +192,13 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   put(kbP.group, -0.5, PTOP, R.tierZ + 0.6, 0.05);
   const hsP = headset(M);
   put(hsP.group, -1.05, PTOP, R.tierZ + 0.45, 2.6);
+  // in front of the producer's screens: a keyboard and mouse, and the audio console with live meters
+  const kbP2 = keyboard(M);
+  put(kbP2.group, 1.24, PTOP, R.tierZ + 0.6, -0.24);
+  const mouseP = mouse(M);
+  put(mouseP.group, 1.6, PTOP, R.tierZ + 0.66, -0.3);
+  const mixP = audioConsole(M);
+  put(mixP.group, 0.62, PTOP, R.tierZ + 0.58, -0.06);
   // the producer's screens light the desk
   {
     // a small point light is far cheaper than an area light and reads the same at this size
@@ -274,6 +281,7 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     talkL.setTalk((time % 31) > 20 && (time % 31) < 22.5);
     talkR.setTalk(false);
     deck.update(time);
+    mixP.update(time, crowd);
     air.set(true);
     // the programme screen's light jumps a touch on each cut, and takes the colour of the new shot
     const kick = 1 + 0.25 * Math.exp(-sinceCut * 6);

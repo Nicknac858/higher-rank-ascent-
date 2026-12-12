@@ -240,10 +240,11 @@ async function boot() {
   // The camera: the overview (standing at the producer's desk, breathing, glancing where the pointer
   // goes) or one of the desks. Every request glides from wherever the camera is to the new pose
   // (1.3 s, a slight crane lift on the way); reduced motion cuts instead.
-  const GLIDE = 1.3;
-  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  // 1.7 s with a sine ease: a peak of ~3.6 m/s on the longest move (the wing desks), gentle at both ends
+  const GLIDE = 1.7;
+  const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
   const cam = { open: null, k: 1, start: null, from: null };
-  const cur = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, yaw: 0, pitch: 0 };
+  const cur = { eye: new THREE.Vector3(), fov: 60 };
   const tgt = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, yaw: 0, pitch: 0 };
   const tmpPose = { eye: new THREE.Vector3(), look: new THREE.Vector3() };
   function targetPose(time, out) {
@@ -275,35 +276,46 @@ async function boot() {
   function requestDesk(key, instant = false) {
     key = key || null;
     if (key === cam.open) return;
-    cam.from = { eye: cur.eye.clone(), look: cur.look.clone(), fov: cur.fov, yaw: cur.yaw, pitch: cur.pitch };
+    cam.from = { eye: cur.eye.clone(), quat: camera.quaternion.clone(), fov: cur.fov };
     cam.open = key;
     cam.k = instant || !MOTION ? 1 : 0;
     cam.start = null;
     dispatchEvent(new CustomEvent('cc-desk', { detail: { key } }));
   }
   addEventListener('cc-desk-request', (e) => requestDesk(e.detail?.key, e.detail?.instant));
+  // the camera's turn is a rotation between two orientations (slerp), so it turns at an even rate
+  // however the look point and the eye move; the eye travels a straight line with a slight lift
+  const qTo = new THREE.Quaternion();
+  const qTmp = new THREE.Quaternion();
+  const mLook = new THREE.Matrix4();
+  const AX_X = new THREE.Vector3(1, 0, 0);
+  const AX_Y = new THREE.Vector3(0, 1, 0);
+  function orientation(p, out) {
+    mLook.lookAt(p.eye, p.look, camera.up);
+    out.setFromRotationMatrix(mLook);
+    out.multiply(qTmp.setFromAxisAngle(AX_Y, p.yaw)).multiply(qTmp.setFromAxisAngle(AX_X, p.pitch));
+    return out;
+  }
   function placeCamera(time) {
     targetPose(time, tgt);
+    orientation(tgt, qTo);
     if (cam.k < 1) {
       if (cam.start === null) cam.start = time;
       cam.k = clamp01((time - cam.start) / GLIDE);
     }
     if (cam.k >= 1 || !cam.from) {
-      cur.eye.copy(tgt.eye); cur.look.copy(tgt.look); cur.fov = tgt.fov; cur.yaw = tgt.yaw; cur.pitch = tgt.pitch;
+      camera.position.copy(tgt.eye);
+      camera.quaternion.copy(qTo);
+      cur.fov = tgt.fov;
     } else {
       const e = ease(cam.k);
       const f = cam.from;
-      cur.eye.lerpVectors(f.eye, tgt.eye, e);
-      cur.eye.y += Math.sin(Math.PI * e) * 0.15; // a slight crane lift on the way
-      cur.look.lerpVectors(f.look, tgt.look, e);
+      camera.position.lerpVectors(f.eye, tgt.eye, e);
+      camera.position.y += Math.sin(Math.PI * e) * 0.12; // a slight crane lift on the way
+      camera.quaternion.slerpQuaternions(f.quat, qTo, e);
       cur.fov = f.fov + (tgt.fov - f.fov) * e;
-      cur.yaw = f.yaw + (tgt.yaw - f.yaw) * e;
-      cur.pitch = f.pitch + (tgt.pitch - f.pitch) * e;
     }
-    camera.position.copy(cur.eye);
-    camera.lookAt(cur.look);
-    camera.rotateY(cur.yaw);
-    camera.rotateX(cur.pitch);
+    cur.eye.copy(camera.position);
     if (Math.abs(camera.fov - cur.fov) > 1e-4) { camera.fov = cur.fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }
@@ -371,7 +383,11 @@ async function boot() {
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
     if (primeFeeds) { feeds.prime(time); }
     // a struggling device drops to one camera feed a frame before giving up more resolution
-    const sw = feeds.update(time, { cam: camera, budget: gov.step >= 2 ? 1 : undefined });
+    // while the camera glides every frame should cost the same: the live feeds hold their last frame
+    // (1.7 s, nobody notices) and the floor mirror follows the camera every frame instead of every
+    // 2nd/4th, which would make the arena floor judder against the moving view
+    const gliding = cam.k < 1;
+    const sw = feeds.update(time, { cam: camera, budget: gliding ? 0 : gov.step >= 2 ? 1 : undefined });
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
@@ -382,7 +398,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (gliding || reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
     css.render(cssScene, camera);
   }
@@ -406,7 +422,7 @@ async function boot() {
     if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
     if (start === null) start = now;
     renderFrame({ time: now / 1000, elapsed: (now - start) / 1000, dt });
-    gov.sample(dtMs, now);
+    if (cam.k >= 1) gov.sample(dtMs, now); // no resolution change in the middle of a glide (a resize stalls a frame)
     if (statsEl && dtMs > 0) {
       fps = fps * 0.94 + (1000 / dtMs) * 0.06;
       if (now - statsAt > 400) {
@@ -478,7 +494,7 @@ async function boot() {
       hover(key) { hoverKey = key; },
       open(key, { instant = false } = {}) { requestDesk(key, instant); },
       close({ instant = false } = {}) { requestDesk(null, instant); },
-      cameraState() { return { eye: cur.eye.toArray(), target: tgt.eye.toArray(), open: cam.open, k: cam.k }; },
+      cameraState() { return { eye: cur.eye.toArray(), target: tgt.eye.toArray(), quat: camera.quaternion.toArray(), open: cam.open, k: cam.k }; },
       // where a desk's marker lands on screen, in normalised device coordinates
       project(key) { const v = desks.anchorWorld(key).project(camera); return [v.x, v.y, v.z]; },
       hitAt(x, y) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera); return desks.hitTest(ray); },
