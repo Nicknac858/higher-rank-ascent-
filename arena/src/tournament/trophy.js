@@ -1,56 +1,107 @@
 // The Higher Rank trophy. An original design grown from the Higher Rank mark: three stacked
-// chevron collars, each showing an upward V on all four sides, climbing a faceted ultraviolet
-// crystal on a dark forged plinth.
+// chevron collars, each showing an upward V on all four sides, climbing an ultraviolet crystal on a
+// dark turned plinth.
+// Made the way a silversmith would: the collars are polished silver with rolled edges (no knife
+// edges anywhere), each with a light line set along its face; the plinth is one turned profile with
+// soft fillets and a coved neck, a brushed metal foot and black lacquer above, light rings in its
+// grooves. The crystal is a cut gem you see into: light bends in, bounces off the back facets and
+// leaves each colour at a slightly different angle (the coloured fire of a diamond), and the stone
+// shades from a near-black violet core through ultraviolet and magenta to a pale lilac tip.
 import * as THREE from 'three';
 import { DIM, merge } from '../arena.js';
-import { NOISE } from '../glsl.js';
 import { DISPLAY } from '../textures.js';
 
 const PED_TOP = DIM.stageH + 0.32;
 const SCALE = 1.26;
+const COLLARS = [[0.38, 0.98], [0.48, 1.42], [0.6, 1.86]]; // half-width, height
 
-// A square band whose edges rise to a point in the middle of every face.
-function chevronBand(a, rise, thick, depth) {
+// A chevron collar as one smooth piece: a rounded square ring whose edge rises to a soft point in
+// the middle of every face, swept with a rounded section (no hard corners in plan, in profile or in
+// section). Returns the collar and the path of a light line along its outer face.
+function chevronCollar(a, { rise = 0.36, thick = 0.17, depth = 0.1, radius = 0.034, around = 128, section = 4 } = {}) {
+  const P = 10; // squareness of the plan (superellipse power)
+  const e = 0.022; // how soft the points and the dips are (small: the V must still read as a V)
+  const soft = (x) => Math.sqrt(x * x + e * e) - e;
+  const peak = 2 * soft(0.5);
   const path = [];
-  for (let k = 0; k < 8; k++) {
-    const th = (k / 8) * Math.PI * 2;
-    const peak = k % 2 === 0;
-    const r = peak ? 1 : Math.SQRT2;
-    path.push({ x: Math.sin(th) * r, z: Math.cos(th) * r, y: peak ? rise : 0 });
+  for (let i = 0; i < around; i++) {
+    const th = (i / around) * Math.PI * 2;
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    const r = a / Math.pow(Math.pow(Math.abs(c), P) + Math.pow(Math.abs(s), P), 1 / P);
+    const u = th / (Math.PI / 2);
+    const f = u - Math.round(u); // 0 mid-face (point), +-0.5 at a corner (dip)
+    const y = rise * (2 * soft(0.5 - soft(f))) / peak;
+    path.push(new THREE.Vector3(s * r, y, c * r));
   }
-  const corner = (p, outer, top) => {
-    const s = outer ? a + depth : a;
-    return [p.x * s, p.y + (top ? thick : 0), p.z * s];
-  };
-  const pos = [];
-  const quad = (p0, p1, p2, p3) => pos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
-  for (let k = 0; k < 8; k++) {
-    const p = path[k];
-    const n = path[(k + 1) % 8];
-    quad(corner(p, true, false), corner(n, true, false), corner(n, true, true), corner(p, true, true)); // outside
-    quad(corner(n, false, false), corner(p, false, false), corner(p, false, true), corner(n, false, true)); // inside
-    quad(corner(p, true, true), corner(n, true, true), corner(n, false, true), corner(p, false, true)); // top
-    quad(corner(p, false, false), corner(n, false, false), corner(n, true, false), corner(p, true, false)); // underside
+  // the rounded section: a rectangle depth x thick with quarter-circle corners
+  const prof = [];
+  const corners = [[depth - radius, radius, -Math.PI / 2], [depth - radius, thick - radius, 0], [radius, thick - radius, Math.PI / 2], [radius, radius, Math.PI]];
+  for (const [cx, cy, a0] of corners) {
+    for (let k = 0; k <= section; k++) {
+      const t = a0 + (k / section) * (Math.PI / 2);
+      prof.push([cx + Math.cos(t) * radius, cy + Math.sin(t) * radius]);
+    }
+  }
+  const M = path.length;
+  const N = prof.length;
+  const pos = new Float32Array(M * N * 3);
+  const line = [];
+  const T = new THREE.Vector3();
+  const O = new THREE.Vector3();
+  const U = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < M; i++) {
+    const p = path[i];
+    T.subVectors(path[(i + 1) % M], path[(i - 1 + M) % M]).normalize();
+    O.crossVectors(T, Y).normalize();
+    if (O.x * p.x + O.z * p.z < 0) O.negate();
+    U.crossVectors(O, T).normalize();
+    if (U.y < 0) U.negate();
+    for (let k = 0; k < N; k++) {
+      const [px, py] = prof[k];
+      const j = (i * N + k) * 3;
+      pos[j] = p.x + O.x * px + U.x * py;
+      pos[j + 1] = p.y + O.y * px + U.y * py;
+      pos[j + 2] = p.z + O.z * px + U.z * py;
+    }
+    line.push(p.clone().addScaledVector(O, depth + 0.002).addScaledVector(U, thick * 0.5));
+  }
+  const index = [];
+  for (let i = 0; i < M; i++) {
+    const i2 = (i + 1) % M;
+    for (let k = 0; k < N; k++) {
+      const k2 = (k + 1) % N;
+      const q00 = i * N + k;
+      const q01 = i * N + k2;
+      const q10 = i2 * N + k;
+      const q11 = i2 * N + k2;
+      index.push(q00, q10, q11, q00, q11, q01);
+    }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(index);
   g.computeVertexNormals();
-  return g;
+  return { geometry: g, line };
 }
 
-// Six-sided spire: a short point below, a long point above.
-function spire() {
-  const rings = [[0.0, 0.0], [0.62, 0.17], [1.75, 0.3], [2.25, 0.25], [2.85, 0.0]];
+// The cut stone: a short point below, a long point above, twelve sides, every other ring turned half
+// a step so the faces break into kites and triangles like a cut gem rather than columns.
+function gem() {
+  const rings = [[0.0, 0.0], [0.3, 0.12], [0.62, 0.19], [1.2, 0.27], [1.75, 0.31], [2.05, 0.285], [2.32, 0.21], [2.6, 0.1], [2.85, 0.0]];
+  const N = 12;
   const pos = [];
-  const N = 6;
   const v = (i, k) => {
     const [y, r] = rings[i];
-    const th = (k / N) * Math.PI * 2 + (i === 2 ? Math.PI / N * 0.35 : 0);
+    const th = ((k + (i % 2) * 0.5) / N) * Math.PI * 2;
     return [Math.sin(th) * r, y, Math.cos(th) * r];
   };
   for (let i = 0; i < rings.length - 1; i++) {
     for (let k = 0; k < N; k++) {
-      pos.push(...v(i, k), ...v(i, k + 1), ...v(i + 1, k + 1), ...v(i, k), ...v(i + 1, k + 1), ...v(i + 1, k));
+      const a = v(i, k), b = v(i, k + 1), c = v(i + 1, k + 1), d = v(i + 1, k);
+      if (rings[i][1] > 0) pos.push(...a, ...b, ...(rings[i + 1][1] > 0 ? c : d));
+      if (rings[i + 1][1] > 0) pos.push(...a, ...(rings[i][1] > 0 ? c : b), ...d);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -59,53 +110,109 @@ function spire() {
   return g;
 }
 
-function crystalMaterial(accent) {
+// The stone's shader, one pass: no render target, no transmission buffer (kind to built-in graphics).
+// Everything is worked out in the stone's own space; uCam is the camera there, uRot turns a direction
+// back into the arena so reflections stay put while the stone turns.
+function gemMaterial(accent) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(accent) },
       uTime: { value: 0 },
       uIgnite: { value: 0 },
       uSurge: { value: 0 },
+      uCam: { value: new THREE.Vector3(0, 1, 5) },
+      uRot: { value: new THREE.Matrix3() },
     },
     vertexShader: /* glsl */ `
-      varying vec3 vWorld;
       varying vec3 vLocal;
       void main(){
         vLocal = position;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
+      uniform vec3 uColor, uCam;
+      uniform mat3 uRot;
       uniform float uTime, uIgnite, uSurge;
-      varying vec3 vWorld;
       varying vec3 vLocal;
-      ${NOISE}
+      // a stand-in for the arena around the trophy: dark bowl, the light ring of the rig overhead,
+      // a few hot spots and the coloured band of screens on the horizon
+      vec3 env(vec3 d){
+        float up = d.y;
+        vec3 c = mix(vec3(0.006, 0.004, 0.018), vec3(0.035, 0.025, 0.08), smoothstep(-0.3, 0.7, up));
+        c += vec3(0.75, 0.7, 1.0) * pow(clamp(1.0 - abs(up - 0.72) * 7.0, 0.0, 1.0), 3.0) * 1.5;
+        c += vec3(1.0, 0.95, 1.0) * pow(clamp(dot(d, normalize(vec3(0.5, 0.7, 0.6))), 0.0, 1.0), 60.0) * 5.0;
+        c += vec3(0.6, 0.75, 1.0) * pow(clamp(dot(d, normalize(vec3(-0.7, 0.35, 0.5))), 0.0, 1.0), 40.0) * 2.6;
+        c += vec3(1.0, 0.4, 0.9) * pow(clamp(dot(d, normalize(vec3(0.2, 0.25, -0.9))), 0.0, 1.0), 30.0) * 2.2;
+        float az = atan(d.z, d.x);
+        c += mix(vec3(0.15, 0.35, 1.0), vec3(1.0, 0.2, 0.8), 0.5 + 0.5 * sin(az * 3.0)) * pow(clamp(1.0 - abs(up - 0.08) * 9.0, 0.0, 1.0), 2.0) * 0.8;
+        return c;
+      }
+      // the back facet a ray meets inside the stone: its direction snapped to 12 sides and 5 tiers
+      vec3 facet(vec3 d){
+        float a = atan(d.z, d.x);
+        float sector = 6.2831853 / 12.0;
+        float ac = (floor(a / sector) + 0.5) * sector;
+        float b = floor(clamp(d.y, -0.999, 0.999) * 2.5 + 0.5) / 2.5;
+        float h = sqrt(max(0.0, 1.0 - b * b));
+        return normalize(vec3(cos(ac) * h, b, sin(ac) * h));
+      }
+      // in through the front face, off one or two back facets, out again
+      vec3 through(vec3 I, vec3 n, float ior){
+        vec3 r = refract(I, n, 1.0 / ior);
+        if (dot(r, r) < 1e-4) return reflect(I, n);
+        r = normalize(r);
+        vec3 nb = facet(r);
+        vec3 o = refract(r, -nb, ior);
+        if (dot(o, o) < 1e-4) {
+          r = reflect(r, nb);
+          nb = facet(r);
+          o = refract(r, -nb, ior);
+          if (dot(o, o) < 1e-4) o = reflect(r, nb);
+        }
+        return normalize(o);
+      }
+      vec3 stoneColour(float h){
+        vec3 deep = vec3(0.025, 0.0, 0.08);
+        vec3 magenta = vec3(1.0, 0.2, 0.8);
+        vec3 lilac = vec3(0.92, 0.78, 1.0);
+        if (h < 0.45) return mix(deep, uColor, h / 0.45);
+        if (h < 0.82) return mix(uColor, magenta, (h - 0.45) / 0.37);
+        return mix(magenta, lilac, (h - 0.82) / 0.18);
+      }
       void main(){
-        vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-        vec3 v = normalize(cameraPosition - vWorld);
+        vec3 n = cross(dFdx(vLocal), dFdy(vLocal));
+        n = dot(n, n) > 1e-12 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+        vec3 v = normalize(uCam - vLocal);
         if (dot(n, v) < 0.0) n = -n;
-        float fres = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 2.0);
-        vec3 r = reflect(-v, n);
-        float s1 = pow(max(dot(r, normalize(vec3(0.5, 0.7, 0.6))), 0.0), 30.0);
-        float s2 = pow(max(dot(r, normalize(vec3(-0.7, 0.2, 0.5))), 0.0), 18.0);
-        float facet = 0.35 + 0.65 * abs(dot(n, normalize(vec3(0.7, 0.25, 0.45))));
-        // light climbing inside the stone
-        float climb = pow(0.5 + 0.5 * sin(vLocal.y * 5.2 - uTime * (2.2 + 5.0 * uSurge)), 6.0);
-        float veins = pow(vnoise3(vLocal * 6.0 + vec3(0.0, -uTime * 0.8, 0.0)), 3.0);
-        vec3 deep = uColor * 0.16 * facet;
-        vec3 glow = uColor * (0.35 * facet + 1.5 * fres + 1.2 * climb + 2.0 * veins + 2.5 * uSurge);
-        vec3 col = deep + glow * uIgnite
-                 + vec3(0.85, 0.78, 1.0) * (s1 * 2.6 + s2 * 0.8) * (0.25 + 0.75 * uIgnite)
-                 + vec3(1.0, 0.9, 1.0) * climb * fres * uIgnite * 1.4;
-        gl_FragColor = vec4(col, 1.0);
+        float ndv = clamp(dot(n, v), 0.0, 1.0);
+        float fres = 0.04 + 0.96 * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+        // each colour bends a little differently: that spread is the fire at the facet edges
+        vec3 inner;
+        inner.r = env(normalize(uRot * through(-v, n, 2.30))).r;
+        inner.g = env(normalize(uRot * through(-v, n, 2.42))).g;
+        inner.b = env(normalize(uRot * through(-v, n, 2.56))).b;
+        float h = clamp(vLocal.y / 2.85, 0.0, 1.0);
+        vec3 body = stoneColour(h);
+        float edge = pow(clamp(1.0 - ndv, 0.0, 1.0), 1.5);
+        // light seen through the stone takes on its colour; only the thin edges let some white through
+        vec3 stone = inner * mix(body * 2.0, vec3(1.0), 0.06 + 0.18 * edge);
+        // light rising slowly through the stone
+        float band = mod(uTime * 0.5, 3.8) - 0.5;
+        float rise = exp(-pow((vLocal.y - band) / 0.42, 2.0));
+        vec3 glow = body * (0.22 + 1.0 * rise + 2.0 * uSurge) * uIgnite;
+        vec3 r = normalize(uRot * reflect(-v, n));
+        vec3 refl = env(r) * fres;
+        // the glints that catch the rig lights as the stone turns
+        float s1 = pow(clamp(dot(r, normalize(vec3(0.5, 0.7, 0.6))), 0.0, 1.0), 30.0);
+        float s2 = pow(clamp(dot(r, normalize(vec3(-0.7, 0.2, 0.5))), 0.0, 1.0), 18.0);
+        vec3 glint = vec3(0.88, 0.8, 1.0) * (s1 * 2.4 + s2 * 0.7) * (0.25 + 0.75 * uIgnite);
+        vec3 col = stone * (0.3 + 0.7 * uIgnite) + glow + refl * 1.2 + glint;
+        gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
       }
     `,
   });
 }
-
 // An expanding ring of light across the stage floor.
 function shockMaterial(accent) {
   return new THREE.ShaderMaterial({
@@ -194,22 +301,39 @@ function nameplate() {
 
 const _p = new THREE.Vector3();
 
-export function buildTrophy({ accent, accentCss }) {
+// The plinth's turned profile (radius, height), smoothed: rolled foot, shelf with a groove light,
+// a drum the name collar wraps, a second shelf, then a coved neck up to a small lip.
+const FOOT = [[0.9, 0.0], [0.972, 0.022], [0.986, 0.08], [0.962, 0.168], [0.9, 0.204], [0.8, 0.214], [0.735, 0.232]];
+const BODY = [[0.735, 0.232], [0.708, 0.27], [0.705, 0.39], [0.708, 0.51], [0.682, 0.545], [0.57, 0.558], [0.45, 0.584], [0.36, 0.64], [0.262, 0.76], [0.2, 0.875], [0.206, 0.93], [0.17, 0.956], [0.0, 0.962]];
+function turned(points, samples, segments) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([r, y]) => new THREE.Vector3(r, y, 0)), false, 'centripetal');
+  const pts = curve.getPoints(samples).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
+  return new THREE.LatheGeometry(pts, segments);
+}
+
+export function buildTrophy({ accent, accentCss, detail = 1 }) {
   const root = new THREE.Group();
   const body = new THREE.Group(); // everything that rises out of the pedestal
   root.add(body);
   const accentCol = new THREE.Color(accent);
+  const fine = detail > 0;
 
-  const forged = new THREE.MeshPhysicalMaterial({ color: 0x241a36, metalness: 1.0, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 2.0 });
-  const chrome = new THREE.MeshPhysicalMaterial({ color: 0xbfa2ee, metalness: 1.0, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.28, envMapIntensity: 2.6, emissive: accentCol, emissiveIntensity: 0, flatShading: true });
+  // brushed metal foot, black lacquer above, polished silver collars
+  const forged = new THREE.MeshPhysicalMaterial({ color: 0x2a2240, metalness: 1.0, roughness: 0.34, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 1.8 });
+  const lacquer = new THREE.MeshPhysicalMaterial({ color: 0x120c1e, metalness: 0.25, roughness: 0.3, clearcoat: 1.0, clearcoatRoughness: 0.07, envMapIntensity: 1.5 });
+  const silver = fine
+    ? new THREE.MeshPhysicalMaterial({ color: 0xdcd4f2, metalness: 1.0, roughness: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.12, iridescence: 0.55, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 440], envMapIntensity: 2.3, emissive: accentCol, emissiveIntensity: 0 })
+    : new THREE.MeshStandardMaterial({ color: 0xdcd4f2, metalness: 1.0, roughness: 0.18, envMapIntensity: 2.3, emissive: accentCol, emissiveIntensity: 0 });
   const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 0, 0), toneMapped: false });
 
-  // plinth: two eight-sided steps and a neck, with light in the seams
-  const step = (r0, r1, h, y, seg = 8) => new THREE.CylinderGeometry(r1, r0, h, seg, 1, false, Math.PI / seg).translate(0, y + h / 2, 0);
-  body.add(new THREE.Mesh(merge([step(0.98, 0.92, 0.2, 0), step(0.7, 0.7, 0.3, 0.24), step(0.4, 0.17, 0.36, 0.58)]).toNonIndexed(), forged));
-  forged.flatShading = true;
-  body.add(new THREE.Mesh(merge([step(0.84, 0.84, 0.04, 0.2), step(0.52, 0.52, 0.04, 0.54), step(0.2, 0.2, 0.03, 0.94)]), trim));
-  // the name collar: a smooth ring just outside the middle step's corners, the name three times round
+  // plinth: one turned piece, with light rings set in its grooves
+  const S = fine ? 52 : 34;
+  const R = fine ? 72 : 40;
+  body.add(new THREE.Mesh(turned(FOOT, Math.round(S * 0.35), R), forged));
+  body.add(new THREE.Mesh(turned(BODY, S, R), lacquer));
+  const ring = (r, y, tube) => new THREE.TorusGeometry(r, tube, 6, fine ? 72 : 48).rotateX(Math.PI / 2).translate(0, y, 0);
+  body.add(new THREE.Mesh(merge([ring(0.85, 0.215, 0.009), ring(0.61, 0.559, 0.007), ring(0.205, 0.93, 0.006)]), trim));
+  // the name collar: a smooth ring just outside the drum, the name three times round
   // (one centred on the front at rest). Kept under the bloom threshold so the letters stay crisp.
   const band = new THREE.CylinderGeometry(0.712, 0.712, 0.17, 96, 1, true, -Math.PI, 2 * Math.PI);
   const bandMap = nameplate();
@@ -219,32 +343,38 @@ export function buildTrophy({ accent, accentCss }) {
   plate.position.y = 0.39;
   body.add(plate);
 
-  // the turning head: crystal and chevrons
+  // the turning head: the stone and the chevrons
   const head = new THREE.Group();
   body.add(head);
-  const crystalMat = crystalMaterial(accent);
-  const crystal = new THREE.Mesh(spire(), crystalMat);
+  const gemMat = gemMaterial(accent);
+  const crystal = new THREE.Mesh(gem(), gemMat);
   crystal.position.y = 0.72;
   head.add(crystal);
+  const _m4 = new THREE.Matrix4();
+  crystal.onBeforeRender = (renderer, scene, camera) => {
+    // the camera in the stone's own space, and the turn from there back to the arena
+    gemMat.uniforms.uCam.value.copy(camera.position);
+    crystal.worldToLocal(gemMat.uniforms.uCam.value);
+    _m4.extractRotation(crystal.matrixWorld);
+    gemMat.uniforms.uRot.value.setFromMatrix4(_m4);
+  };
   // widening as they climb, so the silhouette reads as a trophy cup
-  const collars = [[0.38, 0.98], [0.48, 1.42], [0.6, 1.86]].map(([a, y]) => {
+  const collars = COLLARS.map(([a, y]) => {
     const g = new THREE.Group();
     g.position.y = y;
-    g.add(new THREE.Mesh(chevronBand(a, 0.36, 0.17, 0.1), chrome));
-    const edge = chevronBand(a + 0.092, 0.36, 0.022, 0.016);
-    const lo = new THREE.Mesh(edge, trim);
-    const hi = new THREE.Mesh(edge, trim);
-    hi.position.y = 0.155;
-    g.add(lo, hi);
+    const c = chevronCollar(a, { around: fine ? 128 : 72, section: fine ? 4 : 2 });
+    g.add(new THREE.Mesh(c.geometry, silver));
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c.line, true), fine ? 160 : 96, 0.0065, 5, true);
+    g.add(new THREE.Mesh(tube, trim));
     head.add(g);
     return g;
   });
 
   const keyLight = new THREE.PointLight(0xe9ddff, 0, 9, 1.4);
   keyLight.position.set(2.4, 3.8, 2.8);
-  const underLight = new THREE.PointLight(accent, 0, 7, 1.4);
-  underLight.position.set(-1.4, 0.9, 1.4);
-  root.add(keyLight, underLight);
+  // the stone's own light, from inside the collars: its colour falls on the silver and the stage
+  const stoneLight = new THREE.PointLight(accent, 0, 7, 1.4);
+  root.add(keyLight, stoneLight);
 
   const shock = new THREE.Mesh(new THREE.CircleGeometry(DIM.stageR, 128), shockMaterial(accent));
   shock.rotation.x = -Math.PI / 2;
@@ -279,15 +409,16 @@ export function buildTrophy({ accent, accentCss }) {
       head.rotation.y = motion ? spin : 0.38;
       collars.forEach((c, i) => {
         // the chevrons lift apart on a surge, bottom first
-        c.position.y = [0.98, 1.42, 1.86][i] + surge * 0.14 * i + (motion ? Math.sin(time * 1.1 - i * 0.9) * 0.012 : 0);
+        c.position.y = COLLARS[i][1] + surge * 0.14 * i + (motion ? Math.sin(time * 1.1 - i * 0.9) * 0.012 : 0);
       });
-      crystalMat.uniforms.uTime.value = time * motion;
-      crystalMat.uniforms.uIgnite.value = ignite;
-      crystalMat.uniforms.uSurge.value = surge;
-      trim.color.copy(accentCol).multiplyScalar(0.25 + 3.4 * ignite + 5 * surge);
-      chrome.emissiveIntensity = 0.05 * ignite + 0.35 * surge;
+      gemMat.uniforms.uTime.value = time * motion;
+      gemMat.uniforms.uIgnite.value = ignite;
+      gemMat.uniforms.uSurge.value = surge;
+      trim.color.copy(accentCol).multiplyScalar(0.25 + 3.0 * ignite + 4.5 * surge);
+      silver.emissiveIntensity = 0.03 * ignite + 0.28 * surge;
       keyLight.intensity = 20 * rise;
-      underLight.intensity = 10 * ignite + 22 * surge;
+      stoneLight.position.set(0, body.position.y + 1.55 * SCALE, 0);
+      stoneLight.intensity = 7 * ignite + 18 * surge;
       const s = (time - shockAt) / 1.5;
       shock.visible = s >= 0 && s < 1 && !!motion;
       shock.material.uniforms.uK.value = Math.min(1, Math.max(0, s));

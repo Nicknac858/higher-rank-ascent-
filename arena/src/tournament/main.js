@@ -160,7 +160,7 @@ async function boot() {
   scene.add(arena.root);
   const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
-  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css });
+  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(trophy.root);
   let ignited = false;
   const sparks = buildSparks({ accent: ACCENT.hex, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
@@ -431,6 +431,12 @@ async function boot() {
       state,
       view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
       sparks: () => sparks.stats(),
+      trophy() {
+        let tris = 0;
+        trophy.root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+        return { tris: Math.round(tris) };
+      },
+      drop() { $('.drop').click(); },
       strike(i) { sparks.strikePod(stage.pods[i % stage.pods.length]); },
       stepSparks(seconds) { for (let t = 0; t < seconds; t += 1 / 60) sparks.update({ dt: 1 / 60, camera, rate: 0, motion: MOTION }); },
       renderAt({ seq = -1, frames = 2, warm = 0 } = {}) {
