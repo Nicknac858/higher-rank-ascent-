@@ -20,6 +20,8 @@ import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
 import { mergeStatic } from './merge.js';
 import { buildDepth } from './depth.js';
+import { buildDesks } from './desks.js';
+import { initBriefs } from './briefs.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const params = new URLSearchParams(location.search);
@@ -35,9 +37,13 @@ html.style.setProperty('--accent', ACCENT.css);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
+let briefsUI = null;
 function fallback(reason) {
   html.classList.add('no-gl');
   html.dataset.fallback = reason;
+  // the briefs still open without the 3D, straight from the desk buttons
+  if (briefsUI) briefsUI.useGl(false);
+  else briefsUI = initBriefs({ gl: false });
 }
 
 // Where you stand. Room coordinates for the eye, world coordinates for the point you look at.
@@ -100,6 +106,9 @@ async function boot() {
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // air, light and weight: shafts, haze at the glass, dust in and out of focus, contact shadows
   const depth = buildDepth({ room, placed: stations.placed, quality: q, accent: ACCENT.hex });
+  // the three workstations you can step up to: camera poses, markers, hover glow, pointer volumes
+  const desks = buildDesks({ room, accent: ACCENT.hex });
+  let hoverKey = null;
   // everything that never moves becomes one mesh per material: same picture, far fewer draw calls
   const merged = mergeStatic(room.root);
 
@@ -195,8 +204,7 @@ async function boot() {
     composer.setSize(w, h, false);
     camera.aspect = w / h;
     view = shot(w / h);
-    camera.fov = view.fov;
-    camera.updateProjectionMatrix();
+    camera.updateProjectionMatrix(); // the field of view itself is set each frame by placeCamera
     // the arena floor is only seen through the glass here: its mirror can be smaller than on the home page
     reflection.setSize(w * dpr, h * dpr, q.refl * 0.7 * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
@@ -229,19 +237,124 @@ async function boot() {
     const t = `perspective(900px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
     if (t !== lastTilt && titleEl) { titleEl.style.transform = t; lastTilt = t; }
   }
-  function placeCamera(time) {
+  // The camera: the overview (standing at the producer's desk, breathing, glancing where the pointer
+  // goes) or one of the desks. Every request glides from wherever the camera is to the new pose
+  // (1.3 s, a slight crane lift on the way); reduced motion cuts instead.
+  const GLIDE = 1.3;
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const cam = { open: null, k: 1, start: null, from: null };
+  const cur = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, yaw: 0, pitch: 0 };
+  const tgt = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, yaw: 0, pitch: 0 };
+  const tmpPose = { eye: new THREE.Vector3(), look: new THREE.Vector3() };
+  function targetPose(time, out) {
     const m = MOTION ? 1 : 0;
-    eyeW.copy(view.eye).add(room.root.position);
-    // a slow drift across the tier, so the desks, the glass frames and the arena slide past each other
-    const drift = view.tall ? 0.05 : 0.16; // phones: a narrow frame, so a smaller drift
-    eyeW.x += m * (Math.sin(time * 0.05) * drift + Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
-    eyeW.z += m * Math.sin(time * 0.037 + 1.3) * 0.08;
-    eyeW.y += m * (Math.sin(time * 0.23) * 0.012);
-    camera.position.copy(eyeW);
-    camera.lookAt(view.look);
-    camera.rotateY(-m * (pointer.x * 0.06 + Math.sin(time * 0.09) * 0.006));
-    camera.rotateX(-m * pointer.y * 0.035);
+    if (!cam.open) {
+      out.eye.copy(view.eye).add(room.root.position);
+      // a slow drift across the tier, so the desks, the glass frames and the arena slide past each other
+      const drift = view.tall ? 0.05 : 0.16; // phones: a narrow frame, so a smaller drift
+      out.eye.x += m * (Math.sin(time * 0.05) * drift + Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
+      out.eye.z += m * Math.sin(time * 0.037 + 1.3) * 0.08;
+      out.eye.y += m * (Math.sin(time * 0.23) * 0.012);
+      out.look.copy(view.look);
+      out.fov = view.fov;
+      out.yaw = -m * (pointer.x * 0.06 + Math.sin(time * 0.09) * 0.006);
+      out.pitch = -m * pointer.y * 0.035;
+      return out;
+    }
+    // at a desk: the same breathing, a third as much
+    const p = desks.pose(cam.open, view.tall);
+    out.eye.copy(p.eye).add(room.root.position);
+    out.eye.x += m * (Math.sin(time * 0.05) * 0.04 + pointer.x * 0.025);
+    out.eye.y += m * (Math.sin(time * 0.23) * 0.008);
+    out.look.copy(p.look).add(room.root.position);
+    out.fov = p.fov;
+    out.yaw = -m * (pointer.x * 0.02 + Math.sin(time * 0.09) * 0.003);
+    out.pitch = -m * pointer.y * 0.012;
+    return out;
+  }
+  function requestDesk(key, instant = false) {
+    key = key || null;
+    if (key === cam.open) return;
+    cam.from = { eye: cur.eye.clone(), look: cur.look.clone(), fov: cur.fov, yaw: cur.yaw, pitch: cur.pitch };
+    cam.open = key;
+    cam.k = instant || !MOTION ? 1 : 0;
+    cam.start = null;
+    dispatchEvent(new CustomEvent('cc-desk', { detail: { key } }));
+  }
+  addEventListener('cc-desk-request', (e) => requestDesk(e.detail?.key, e.detail?.instant));
+  function placeCamera(time) {
+    targetPose(time, tgt);
+    if (cam.k < 1) {
+      if (cam.start === null) cam.start = time;
+      cam.k = clamp01((time - cam.start) / GLIDE);
+    }
+    if (cam.k >= 1 || !cam.from) {
+      cur.eye.copy(tgt.eye); cur.look.copy(tgt.look); cur.fov = tgt.fov; cur.yaw = tgt.yaw; cur.pitch = tgt.pitch;
+    } else {
+      const e = ease(cam.k);
+      const f = cam.from;
+      cur.eye.lerpVectors(f.eye, tgt.eye, e);
+      cur.eye.y += Math.sin(Math.PI * e) * 0.15; // a slight crane lift on the way
+      cur.look.lerpVectors(f.look, tgt.look, e);
+      cur.fov = f.fov + (tgt.fov - f.fov) * e;
+      cur.yaw = f.yaw + (tgt.yaw - f.yaw) * e;
+      cur.pitch = f.pitch + (tgt.pitch - f.pitch) * e;
+    }
+    camera.position.copy(cur.eye);
+    camera.lookAt(cur.look);
+    camera.rotateY(cur.yaw);
+    camera.rotateX(cur.pitch);
+    if (Math.abs(camera.fov - cur.fov) > 1e-4) { camera.fov = cur.fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
+  }
+
+  // pointing at a desk lights it; clicking it walks you there; clicking the room walks you back
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let pointerMoved = false;
+  const finePointer = matchMedia('(pointer: fine)').matches;
+  const deskAt = (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return desks.hitTest(ray); };
+  if (finePointer) {
+    canvas.addEventListener('pointermove', (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerMoved = true; }, { passive: true });
+    canvas.addEventListener('pointerleave', () => { hoverKey = null; canvas.style.cursor = ''; });
+  }
+  canvas.addEventListener('click', (e) => {
+    const key = deskAt(e.clientX, e.clientY);
+    if (key) requestDesk(key);
+    else if (cam.open) requestDesk(null);
+  });
+  // the markers over the desks follow the camera; they step aside while a desk is open, and on
+  // phones (the buttons under the heading do the job there)
+  let markerHover = null;
+  const markerEls = new Map([...document.querySelectorAll('.cc-marker')].map((el) => [el.dataset.desk, el]));
+  for (const [key, el] of markerEls) {
+    el.addEventListener('pointerenter', () => { markerHover = key; });
+    el.addEventListener('pointerleave', () => { if (markerHover === key) markerHover = null; });
+  }
+  const mv = new THREE.Vector3();
+  const markerSig = new Map();
+  function updateMarkers() {
+    const show = !cam.open && cam.k >= 1 && !view.tall;
+    for (const [key, el] of markerEls) {
+      desks.anchorWorld(key, mv).project(camera);
+      const on = show && mv.z < 1 && Math.abs(mv.x) < 0.96 && Math.abs(mv.y) < 0.92;
+      const x = Math.round((mv.x * 0.5 + 0.5) * innerWidth);
+      const y = Math.round((-mv.y * 0.5 + 0.5) * innerHeight);
+      const hot = key === (hoverKey || markerHover);
+      const sig = `${on}|${x}|${y}|${hot}`;
+      if (markerSig.get(key) === sig) continue;
+      markerSig.set(key, sig);
+      el.classList.toggle('is-on', on);
+      el.classList.toggle('is-hot', hot);
+      if (on) el.style.transform = `translate3d(${x - 11}px, ${y - 15}px, 0)`;
+    }
+  }
+  function updateHover() {
+    if (!pointerMoved) return;
+    pointerMoved = false;
+    ray.setFromCamera(ndc, camera);
+    hoverKey = desks.hitTest(ray);
+    canvas.style.cursor = hoverKey && hoverKey !== cam.open ? 'pointer' : '';
   }
 
   // ---------- frame ----------
@@ -251,6 +364,7 @@ async function boot() {
     pointer.x = damp(pointer.x, pointer.tx, 2.2, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.2, dt);
     placeCamera(time);
+    updateHover();
     tiltTitle(time);
     // the show below is already running when you arrive
     const power = powerAt(elapsed + 8, !MOTION);
@@ -261,6 +375,8 @@ async function boot() {
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
+    desks.update({ dt, hover: hoverKey || markerHover, open: cam.open });
+    updateMarkers();
     depth.update({ time, camera, viewH });
     arena.anim.dust.material.uniforms.uFocus.value = 44;
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
@@ -313,6 +429,7 @@ async function boot() {
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
 
+  briefsUI = initBriefs({ gl: true });
   placeCamera(0);
   try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(roomScene, camera); } catch (e) { /* compile lazily */ }
   html.classList.add('gl-ready');
@@ -357,6 +474,14 @@ async function boot() {
         return ray.intersectObjects(scene.children, true).slice(0, 4).map((h) => [h.object.name || h.object.type, h.object.material?.type, h.distance.toFixed(2)]);
       },
       pointer(x, y) { pointer.x = pointer.tx = x; pointer.y = pointer.ty = y; },
+      desks,
+      hover(key) { hoverKey = key; },
+      open(key, { instant = false } = {}) { requestDesk(key, instant); },
+      close({ instant = false } = {}) { requestDesk(null, instant); },
+      cameraState() { return { eye: cur.eye.toArray(), target: tgt.eye.toArray(), open: cam.open, k: cam.k }; },
+      // where a desk's marker lands on screen, in normalised device coordinates
+      project(key) { const v = desks.anchorWorld(key).project(camera); return [v.x, v.y, v.z]; },
+      hitAt(x, y) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera); return desks.hitTest(ray); },
       renderAt({ t = 6, frames = 3, prime = true } = {}) {
         if (prime) primeFeeds = true;
         for (let i = 0; i < frames; i++) renderFrame({ time: t + i / 60, elapsed: t + i / 60, dt: 1 / 60 });

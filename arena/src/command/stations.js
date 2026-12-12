@@ -20,7 +20,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // a point on a console wing: s runs along the angled glass from the side wall (0) to the corner (1),
 // off is the distance in from the glass (0.4 = window edge of the desk, 1.22 = operator edge)
-function wing(side, s, off) {
+export function wing(side, s, off) {
   const ax = side * (R.hw - 0.05);
   const bx = side * R.xc;
   const dx = bx - ax;
