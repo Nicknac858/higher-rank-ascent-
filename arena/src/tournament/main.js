@@ -430,6 +430,9 @@ async function boot() {
       quality: q,
       state,
       view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
+      sparks: () => sparks.stats(),
+      strike(i) { sparks.strikePod(stage.pods[i % stage.pods.length]); },
+      stepSparks(seconds) { for (let t = 0; t < seconds; t += 1 / 60) sparks.update({ dt: 1 / 60, camera, rate: 0, motion: MOTION }); },
       renderAt({ seq = -1, frames = 2, warm = 0 } = {}) {
         if (seq >= 0 && state.mode === 'gate') { clock = 6; enter(); }
         const elapsed = seq < 0 ? 6 : 6 + seq;

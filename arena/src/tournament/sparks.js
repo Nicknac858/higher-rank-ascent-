@@ -1,21 +1,28 @@
-// Electricity on the stage: jagged arcs that jump beside the monitors and chairs, and the hot
-// sparks they throw, which fall and bounce on the stage floor.
-// Comfort: each arc is thin and local, fades in and out rather than strobing, and nothing runs
-// with reduced motion.
+// Electricity on the stage: arcs that jump beside the monitors, chairs and desks, and the hot sparks
+// they throw, which fall and bounce on the stage floor.
+// Real arcs are not one even zig-zag: the channel kinks big and crackles small (midpoint
+// displacement), forks into thinner branches, is fattest and hottest where it leaves the source
+// (white-violet) and cools to magenta and blue at the tips, and re-strikes a few times in a fifth of
+// a second with a new path each time before leaving a faint afterglow. Some arcs crawl along a desk
+// edge instead of jumping.
+// Comfort: every arc is thin and local; between re-strikes it dims to about half rather than going
+// dark (a flicker, not a strobe); nothing runs with reduced motion.
 import * as THREE from 'three';
 import { DIM } from '../arena.js';
 
-const MAX_ARCS = 28;
-const SEGMENTS = 18;
+const MAX_ARCS = 30; // ribbons, main channels and branches together
+const SEGMENTS = 32; // a power of two for the midpoint displacement
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[(Math.random() * list.length) | 0];
 
-// One mesh for every arc: camera-facing ribbons rebuilt on the CPU.
+// One mesh for every arc: camera-facing ribbons rebuilt on the CPU. Per vertex: which side of the
+// ribbon (aSide), brightness (aGlow) and how far along the channel from its source (aT).
 function arcMesh() {
   const verts = MAX_ARCS * (SEGMENTS + 1) * 2;
   const pos = new Float32Array(verts * 3);
   const side = new Float32Array(verts);
   const glow = new Float32Array(verts);
+  const along = new Float32Array(verts);
   const index = [];
   for (let a = 0; a < MAX_ARCS; a++) {
     const base = a * (SEGMENTS + 1) * 2;
@@ -33,6 +40,7 @@ function arcMesh() {
   g.setAttribute('position', dyn(pos, 3));
   g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
   g.setAttribute('aGlow', dyn(glow, 1));
+  g.setAttribute('aT', dyn(along, 1));
   g.setIndex(index);
   const mat = new THREE.ShaderMaterial({
     transparent: true,
@@ -41,18 +49,25 @@ function arcMesh() {
     side: THREE.DoubleSide,
     uniforms: { uColor: { value: new THREE.Color() } },
     vertexShader: /* glsl */ `
-      attribute float aSide, aGlow;
-      varying float vSide, vGlow;
-      void main(){ vSide = aSide; vGlow = aGlow; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+      attribute float aSide, aGlow, aT;
+      varying float vSide, vGlow, vT;
+      void main(){ vSide = aSide; vGlow = aGlow; vT = aT; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
-      varying float vSide, vGlow;
+      varying float vSide, vGlow, vT;
       void main(){
-        float d = abs(vSide);
-        float core = exp(-d * d * 28.0);
-        float halo = exp(-d * 3.4) * 0.3 * (1.0 - d);
-        vec3 col = (vec3(0.92, 0.86, 1.0) * core * 4.5 + uColor * (core * 3.0 + halo * 3.0)) * vGlow;
+        float d = clamp(abs(vSide), 0.0, 1.0);
+        float core = exp(-d * d * 30.0);
+        float halo = exp(-d * 3.0) * 0.32 * (1.0 - d);
+        float t = clamp(vT, 0.0, 1.0);
+        // the colour cools along the channel: white-violet at the source, magenta, then blue at the tips
+        vec3 hot = mix(uColor, vec3(1.0), 0.45);
+        vec3 magenta = vec3(1.0, 0.24, 0.86);
+        vec3 blue = vec3(0.32, 0.55, 1.0);
+        vec3 tint = t < 0.5 ? mix(hot, magenta, t * 2.0) : mix(magenta, blue, t * 2.0 - 1.0);
+        vec3 coreCol = mix(vec3(0.96, 0.92, 1.0), tint, 0.3 + 0.65 * t);
+        vec3 col = (coreCol * core * (3.6 - 1.4 * t) + tint * (core * 2.4 + halo * 4.2)) * vGlow;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -123,7 +138,7 @@ export function buildSparks({ accent, pods, lite = false }) {
   sp.mesh.material.uniforms.uColor.value.set(accent);
   root.add(arcs, sp.mesh);
 
-  // a few moving lights so the arcs throw real light on the desks and chairs
+  // a few moving lights so the arcs throw real light on the desks and chairs, pulsing with each re-strike
   const lights = Array.from({ length: lite ? 0 : 3 }, () => {
     const l = new THREE.PointLight(accent, 0, 4.5, 1.7);
     root.add(l);
@@ -132,7 +147,14 @@ export function buildSparks({ accent, pods, lite = false }) {
   let nextLight = 0;
   const lightLife = [0, 0, 0];
 
-  const slots = Array.from({ length: MAX_ARCS }, () => ({ live: false, t: 0, dur: 0, jag: 0, a: new THREE.Vector3(), b: new THREE.Vector3(), width: 0.05, amp: 0.18, pts: Array.from({ length: SEGMENTS + 1 }, () => new THREE.Vector3()) }));
+  const AFTER = 0.35; // afterglow after the last strike, seconds
+  const TAPER = 0.68; // the channel narrows to a third of its width at the tip
+  const slots = Array.from({ length: MAX_ARCS }, () => ({
+    live: false, kind: 'main', parent: null, t0: 0, t: 0, dur: 0, hits: [0], hit: -1, light: -1, sparks: 0, rejag: 0, last: 0,
+    a: new THREE.Vector3(), b: new THREE.Vector3(), width: 0.05, amp: 0.2,
+    pts: Array.from({ length: SEGMENTS + 1 }, () => new THREE.Vector3()),
+  }));
+  const stats = { strikes: 0, flashes: 0, branches: 0, crawls: 0 };
   const vel = Array.from({ length: MAX }, () => new THREE.Vector3());
   const age = new Float32Array(MAX);
   let cursor = 0;
@@ -150,55 +172,120 @@ export function buildSparks({ accent, pods, lite = false }) {
     }
   }
 
-  // jag the path between the two ends, wider in the middle
+  // the channel between two ends: midpoint displacement, so big kinks first and finer crackle on top
   const side = new THREE.Vector3();
   const up = new THREE.Vector3();
   const dir = new THREE.Vector3();
+  const FLOOR = DIM.stageH + 0.01;
   function jag(arc) {
+    const pts = arc.pts;
+    pts[0].copy(arc.a);
+    pts[SEGMENTS].copy(arc.b);
     dir.subVectors(arc.b, arc.a);
     const len = dir.length();
-    side.set(-dir.z, 0, dir.x).normalize();
-    if (!side.lengthSq()) side.set(1, 0, 0);
-    up.crossVectors(dir, side).normalize();
-    let ox = 0;
-    let oy = 0;
-    for (let s = 0; s <= SEGMENTS; s++) {
-      const k = s / SEGMENTS;
-      const env = Math.sin(Math.PI * k);
-      ox = ox * 0.45 + rand(-1, 1);
-      oy = oy * 0.45 + rand(-1, 1);
-      arc.pts[s].lerpVectors(arc.a, arc.b, k)
-        .addScaledVector(side, ox * arc.amp * env * Math.min(1, len))
-        .addScaledVector(up, oy * arc.amp * env * Math.min(1, len));
-      arc.pts[s].y = Math.max(DIM.stageH + 0.01, arc.pts[s].y);
+    side.set(-dir.z, 0, dir.x);
+    if (side.lengthSq() < 1e-8) side.set(1, 0, 0);
+    side.normalize();
+    up.crossVectors(dir, side);
+    if (up.lengthSq() < 1e-8) up.set(0, 1, 0);
+    up.normalize();
+    let scale = arc.amp * Math.min(len, 1.6) * 0.62;
+    for (let step = SEGMENTS; step > 1; step >>= 1) {
+      const half = step >> 1;
+      for (let i = half; i < SEGMENTS; i += step) {
+        pts[i].lerpVectors(pts[i - half], pts[i + half], 0.5)
+          .addScaledVector(side, rand(-1, 1) * scale)
+          .addScaledVector(up, rand(-1, 1) * scale);
+      }
+      scale *= 0.55;
+    }
+    for (const p of pts) if (p.y < FLOOR) p.y = FLOOR;
+  }
+
+  const free = () => slots.find((s) => !s.live);
+  function dropBranches(main) {
+    for (const s of slots) if (s.live && s.parent === main) s.live = false;
+  }
+  // forks off the main channel: thinner, shorter, heading out sideways and a little down
+  function branch(main) {
+    const n = lite ? (Math.random() < 0.45 ? 1 : 0) : Math.random() < 0.22 ? 0 : Math.random() < 0.62 ? 1 : 2 + (Math.random() < 0.3 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const br = free();
+      if (!br) return;
+      const f = Math.round(rand(0.16, 0.66) * SEGMENTS);
+      br.live = true;
+      br.kind = 'branch';
+      br.parent = main;
+      br.t0 = f / SEGMENTS;
+      br.a.copy(main.pts[f]);
+      dir.subVectors(main.b, main.a);
+      const len = dir.length() * rand(0.22, 0.42) * (1 - 0.5 * br.t0);
+      dir.normalize();
+      dir.x += rand(-0.9, 0.9);
+      dir.z += rand(-0.9, 0.9);
+      dir.y += rand(-0.7, 0.15);
+      dir.normalize();
+      br.b.copy(br.a).addScaledVector(dir, len);
+      br.b.y = Math.max(FLOOR + 0.02, br.b.y);
+      br.width = main.width * 0.5;
+      br.amp = main.amp * 0.9;
+      jag(br);
+      stats.branches++;
     }
   }
 
-  function strike(a, b, { width = 0.085, dur = rand(0.22, 0.5), amp = 0.23, sparks = 26, light = true } = {}) {
-    const arc = slots.find((s) => !s.live);
+  // a strike: 2-4 flashes in about a fifth of a second, each on a new path, then the afterglow
+  function strike(a, b, { width = 0.085, amp = 0.23, sparks = 26, light = true, hits = 0 } = {}) {
+    const arc = free();
     if (!arc) return;
+    const n = hits || 2 + ((Math.random() * 3) | 0);
+    arc.hits.length = 0;
+    for (let i = 0, t = 0; i < n; i++, t += rand(0.04, 0.07)) arc.hits.push(t);
     arc.live = true;
+    arc.kind = 'main';
+    arc.parent = null;
     arc.t = 0;
-    arc.dur = dur;
-    arc.jag = 0;
+    arc.hit = -1;
+    arc.dur = arc.hits[n - 1] + AFTER;
     arc.a.copy(a);
     arc.b.copy(b);
     arc.width = width;
     arc.amp = amp;
+    arc.sparks = sparks;
+    arc.light = light && lights.length ? (nextLight = (nextLight + 1) % lights.length) : -1;
     jag(arc);
-    emit(b, Math.round(sparks * (lite ? 0.4 : 1)));
-    if (light && lights.length) {
-      const i = nextLight;
-      nextLight = (nextLight + 1) % lights.length;
-      lights[i].position.copy(a).lerp(b, 0.5);
-      lights[i].position.y += 0.25;
-      lightLife[i] = 1;
-    }
+    stats.strikes++;
   }
 
-  // an arc beside one station: monitor to desk corner, chair to floor, or desk to floor
+  // a crackle that runs along a desk edge, its bright head travelling from one corner to the other
+  function crawl(pod) {
+    const c = pod.strikes.corners;
+    const back = Math.random() < 0.5;
+    const arc = free();
+    if (!arc) return;
+    const fwd = Math.random() < 0.5;
+    arc.live = true;
+    arc.kind = 'crawl';
+    arc.parent = null;
+    arc.t = 0;
+    arc.dur = rand(0.7, 1.1);
+    arc.a.copy(c[back ? (fwd ? 0 : 1) : (fwd ? 2 : 3)]);
+    arc.b.copy(c[back ? (fwd ? 1 : 0) : (fwd ? 3 : 2)]);
+    arc.a.y += 0.012;
+    arc.b.y += 0.012;
+    arc.width = 0.05;
+    arc.amp = 0.05;
+    arc.rejag = 0;
+    arc.last = 0;
+    arc.light = lights.length ? (nextLight = (nextLight + 1) % lights.length) : -1;
+    jag(arc);
+    stats.crawls++;
+  }
+
+  // an arc beside one station: monitor to desk corner, chair to floor, desk to floor, or along the desk
   function strikePod(pod, opts) {
     const s = pod.strikes;
+    if (Math.random() < 0.13) { crawl(pod); return; }
     const r = Math.random();
     if (r < 0.34) {
       const a = pick(s.monitors);
@@ -230,9 +317,17 @@ export function buildSparks({ accent, pods, lite = false }) {
     if (a.distanceTo(b) < 2.6) strike(a, b, { amp: 0.2, width: 0.07, ...opts });
   }
 
+  function pulse(arc, at) {
+    if (arc.light < 0) return;
+    lights[arc.light].position.copy(at);
+    lights[arc.light].position.y += 0.25;
+    lightLife[arc.light] = 1;
+  }
+
   const view = new THREE.Vector3();
   const tan = new THREE.Vector3();
   const off = new THREE.Vector3();
+  const mid = new THREE.Vector3();
   let idle = 0.6;
 
   // rate: arcs per second of ambient crackle around the stage (0 = off)
@@ -252,27 +347,76 @@ export function buildSparks({ accent, pods, lite = false }) {
     }
     if (hot >= 0 && Math.random() < dt * 5) strikePod(pods[hot], { sparks: 10 });
 
+    // advance every channel: flashes, branches, the crawl
+    for (const arc of slots) {
+      if (!arc.live || arc.kind === 'branch') continue;
+      arc.t += dt;
+      if (arc.t >= arc.dur) {
+        arc.live = false;
+        dropBranches(arc);
+        continue;
+      }
+      if (arc.kind === 'crawl') {
+        arc.rejag += dt;
+        if (arc.rejag > 0.045) { arc.rejag = 0; jag(arc); }
+        const k = arc.t / arc.dur;
+        if (arc.t - arc.last > 0.08) {
+          arc.last = arc.t;
+          const at = arc.pts[Math.min(SEGMENTS, Math.round(k * SEGMENTS))];
+          emit(at, lite ? 1 : 3, 0.5);
+          pulse(arc, at);
+        }
+        continue;
+      }
+      while (arc.hit + 1 < arc.hits.length && arc.t >= arc.hits[arc.hit + 1]) {
+        arc.hit++;
+        if (arc.hit > 0) jag(arc);
+        dropBranches(arc);
+        branch(arc);
+        emit(arc.b, Math.round(arc.sparks * (lite ? 0.4 : 1) * (arc.hit === 0 ? 1 : 0.35)));
+        pulse(arc, mid.lerpVectors(arc.a, arc.b, 0.5));
+        stats.flashes++;
+      }
+    }
+
+    // rebuild the ribbons
     const posA = arcs.geometry.attributes.position;
     const glowA = arcs.geometry.attributes.aGlow;
+    const tA = arcs.geometry.attributes.aT;
     slots.forEach((arc, a) => {
       const base = a * (SEGMENTS + 1) * 2;
-      if (arc.live) {
-        arc.t += dt;
-        if (arc.t >= arc.dur) arc.live = false;
-      }
+      if (arc.live && arc.kind === 'branch' && !(arc.parent && arc.parent.live)) arc.live = false;
       if (!arc.live) {
         for (let s = 0; s < (SEGMENTS + 1) * 2; s++) glowA.array[base + s] = 0;
         return;
       }
-      arc.jag += dt;
-      if (arc.jag > 0.07) { arc.jag = 0; jag(arc); }
-      const k = arc.t / arc.dur;
-      const fade = Math.min(1, k * 6) * (1 - k * k);
+      // brightness: a flash on every strike that sinks to about half before the next (never dark),
+      // then the afterglow; branches flash with their channel and die quickly
+      const host = arc.kind === 'branch' ? arc.parent : arc;
+      let g = 1;
+      let widen = 1;
+      let head = -1;
+      if (host.kind === 'crawl') {
+        head = host.t / host.dur;
+        g = Math.min(1, host.t * 10) * Math.min(1, (host.dur - host.t) * 6);
+      } else {
+        const since = Math.max(0, host.t - host.hits[Math.max(0, host.hit)]);
+        const lastHit = host.hit >= host.hits.length - 1;
+        g = 0.45 + 0.55 * Math.exp(-since * 30);
+        if (lastHit) {
+          g = Math.max(g * Math.exp(-since * 12), 0.18 * Math.max(0, 1 - since / AFTER));
+          widen = 1 + Math.min(1, since / 0.12) * 0.5;
+        }
+        if (arc.kind === 'branch') g = (lastHit && since > 0.08 ? 0 : 0.75) * Math.exp(-since * 18);
+      }
       for (let s = 0; s <= SEGMENTS; s++) {
         const p = arc.pts[s];
+        const along = arc.kind === 'branch' ? arc.t0 + (1 - arc.t0) * (s / SEGMENTS) : s / SEGMENTS;
+        let gv = g;
+        if (head >= 0) gv *= 0.14 + (along <= head ? Math.exp(-(head - along) * 9) : Math.exp(-(along - head) * 60));
         tan.subVectors(arc.pts[Math.min(SEGMENTS, s + 1)], arc.pts[Math.max(0, s - 1)]);
         view.subVectors(camera.position, p);
-        off.crossVectors(tan, view).normalize().multiplyScalar(arc.width * (1.1 - 0.6 * Math.abs(s / SEGMENTS - 0.5)));
+        off.crossVectors(tan, view).normalize().multiplyScalar(arc.width * widen * (1 - TAPER * Math.pow(along, 0.85)));
         const i = base + s * 2;
         posA.array[i * 3] = p.x - off.x;
         posA.array[i * 3 + 1] = p.y - off.y;
@@ -280,12 +424,15 @@ export function buildSparks({ accent, pods, lite = false }) {
         posA.array[i * 3 + 3] = p.x + off.x;
         posA.array[i * 3 + 4] = p.y + off.y;
         posA.array[i * 3 + 5] = p.z + off.z;
-        glowA.array[i] = fade;
-        glowA.array[i + 1] = fade;
+        glowA.array[i] = gv;
+        glowA.array[i + 1] = gv;
+        tA.array[i] = along;
+        tA.array[i + 1] = along;
       }
     });
     posA.needsUpdate = true;
     glowA.needsUpdate = true;
+    tA.needsUpdate = true;
 
     const h = sp.head.array;
     const t = sp.tail.array;
@@ -317,10 +464,13 @@ export function buildSparks({ accent, pods, lite = false }) {
     sp.life.needsUpdate = true;
 
     lights.forEach((l, i) => {
-      lightLife[i] = Math.max(0, lightLife[i] - dt * 3.2);
+      lightLife[i] = Math.max(0, lightLife[i] - dt * 7);
       l.intensity = 11 * lightLife[i];
     });
   }
 
-  return { root, update, strike, strikePod, emit };
+  // for the checks: how the strikes have looked so far
+  const report = () => ({ ...stats, taper: 1 / (1 - TAPER) });
+
+  return { root, update, strike, strikePod, emit, stats: report };
 }
