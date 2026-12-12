@@ -330,11 +330,40 @@ export function gamingMouse({ detail = 1 } = {}) {
   return { P, Mt, A };
 }
 
+// ---------------------------------------------------------------- headset
+// Closed-back gaming headset lying on the desk: padded band, yokes, cups with leatherette cushions and
+// an RGB ring on each cup. Centre at the origin, band toward -z.
+export function gamingHeadset({ detail = 1 } = {}) {
+  const P = [], L = [], Mt = [], A = [];
+  const seg = detail ? 20 : 10;
+  for (const s of [-1, 1]) {
+    // cup lying with its outer face up
+    P.push(mv(cyl(0.045, 0.047, 0.032, seg), s * 0.075, 0.016, 0.0));
+    const cushion = new THREE.TorusGeometry(0.036, 0.012, detail ? 6 : 4, seg);
+    cushion.rotateX(Math.PI / 2);
+    L.push(mv(cushion, s * 0.075, 0.004, 0.0));
+    const ring = new THREE.TorusGeometry(0.03, 0.0025, 3, seg);
+    ring.rotateX(Math.PI / 2);
+    A.push(mv(ring, s * 0.075, 0.0325, 0.0));
+    // yoke up to the band
+    Mt.push(mv(rb(0.008, 0.05, 0.012, 0.003, 1), s * 0.075, 0.04, -0.045, -0.5));
+  }
+  // the band arcs over between the cups, padded underneath
+  const band = new THREE.TorusGeometry(0.075, 0.009, detail ? 6 : 4, detail ? 24 : 12, Math.PI);
+  band.rotateX(-0.35);
+  P.push(mv(band, 0, 0.06, -0.06));
+  const pad = new THREE.TorusGeometry(0.068, 0.007, 4, detail ? 18 : 10, Math.PI * 0.6);
+  pad.rotateZ(Math.PI * 0.2);
+  pad.rotateX(-0.35);
+  L.push(mv(pad, 0, 0.06, -0.06));
+  return { P, L, Mt, A };
+}
+
 // ---------------------------------------------------------------- desk set
 // One seat's desk top: monitor, keyboard, mouse on a stitched desk mat. Desk surface at y = 0; +z toward
 // the player. Same footprint and screen placement as the old deskSet().
-export function gamingDeskSet({ detail = 1, curved = false } = {}) {
-  const out = { P: [], Mt: [], S: [], K: [], Kc: [], A: [], Pd: [] };
+export function gamingDeskSet({ detail = 1, curved = false, headset = true } = {}) {
+  const out = { P: [], Mt: [], S: [], K: [], Kc: [], A: [], Pd: [], L: [] };
   const push = (src, dx, dy, dz, ry = 0) => {
     for (const key of Object.keys(src)) {
       for (const g of src[key]) { if (ry) g.rotateY(ry); g.translate(dx, dy, dz); out[key].push(g); }
@@ -343,6 +372,7 @@ export function gamingDeskSet({ detail = 1, curved = false } = {}) {
   push(gamingMonitor({ curved, detail }), 0, 0, 0.0);
   push(gamingKeyboard({ detail }), -0.06, 0.003, 0.27, 0.03);
   push(gamingMouse({ detail }), 0.29, 0.003, 0.28, -0.08);
+  if (headset) push(gamingHeadset({ detail }), -0.37, 0, 0.17, 0.5);
   // desk mat with a stitched edge
   out.Pd.push(mv(rb(0.86, 0.003, 0.3, 0.0015, 1), 0.08, 0.0015, 0.27));
   const e = 0.006, y = 0.0032, x0 = 0.08 - 0.43 + e, x1 = 0.08 + 0.43 - e, z0 = 0.27 - 0.15 + e, z1 = 0.27 + 0.15 - e;

@@ -155,6 +155,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     parts.chairMetal.push(...shift(chairParts.Mt, x, 0, CHAIR_Z, Math.PI));
     parts.plastic.push(...shift(chairParts.P, x, 0, CHAIR_Z, Math.PI));
     parts.plastic.push(...shift(desk.P, x, 0.74, -0.08));
+    parts.leather.push(...shift(desk.L, x, 0.74, -0.08));
     parts.chairMetal.push(...shift(desk.Mt, x, 0.74, -0.08));
     parts.keycaps.push(...shift(desk.Kc, x, 0.74, -0.08));
     parts.keys.push(...shift(desk.K, x, 0.74, -0.08));

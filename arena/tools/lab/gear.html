@@ -46,7 +46,7 @@ floor.rotation.x = -Math.PI / 2; scene.add(floor);
 const what = q.get('what') || 'chair';
 const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 35), innerWidth / innerHeight, 0.01, 50);
 if (what === 'chair') { add(gamingChair({ detail }), 0, 0, 0, +(q.get('ry') || 0.6)); cam.position.set(1.6, 1.0, 1.9); cam.lookAt(0, 0.62, 0); }
-if (what === 'desk') { const desk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.7), M.P); desk.position.set(0.05, 0.72, 0.1); scene.add(desk); add(gamingDeskSet({ detail, curved: q.has('curved') }), 0, 0.74, 0); cam.position.set(0.55, 1.25, 0.95); cam.lookAt(0.0, 0.92, 0.05); }
+if (what === 'desk') { const desk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.7), M.P); desk.position.set(-0.05, 0.72, 0.1); scene.add(desk); add(gamingDeskSet({ detail, curved: q.has('curved') }), 0, 0.74, 0); cam.position.set(+(q.get('cx') || 0.55), 1.25, 0.95); cam.lookAt(-0.1, 0.86, 0.12); }
 if (what === 'back') { add(gamingMonitor({ detail, curved: q.has('curved') }), 0, 0.74, 0, Math.PI * 0.85); add(gamingChair({ detail }), 0.8, 0, 0.3, -2.4); cam.position.set(1.4, 1.35, 1.6); cam.lookAt(0.3, 0.85, 0); }
 renderer.render(scene, cam);
 window.__done = true;

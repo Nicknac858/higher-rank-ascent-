@@ -321,6 +321,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
       const t = tc - span * 0.8 + (i / 4) * span * 1.6;
       const dPos = polar(4.27, t, DIM.stageH + 0.74);
       B.plastic.push(...place(cloneAll(deskProto.P), t, dPos));
+      B.leather.push(...place(cloneAll(deskProto.L), t, dPos));
       B.metal.push(...place(cloneAll(deskProto.Mt), t, dPos));
       B.screen.push(...place(cloneAll(deskProto.S), t, dPos));
       B.keys.push(...place(cloneAll(deskProto.K), t, dPos));
