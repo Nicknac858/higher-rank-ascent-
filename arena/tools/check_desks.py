@@ -100,7 +100,21 @@ try:
                     jerk = max(abs(t2 - t1) for t1, t2 in zip(turns, turns[1:]))
                     check(f'glide to {key}: camera moves at most 6.5 cm a frame', max(steps) <= 0.065, f'{max(steps):.3f} m')
                     check(f'glide to {key}: turns at most 1.6 degrees a frame, smoothly', max(turns) <= 1.6 and jerk <= 0.15, f'max {max(turns):.2f} deg, change {jerk:.3f}')
+                    ys = [smp[0][1] for smp in samples if smp[2] < 1]  # during the glide (after it, the slow breath takes over)
+                    rises = sum(1 for a, b_ in zip(ys, ys[1:]) if b_ > a + 1e-5)
+                    falls = sum(1 for a, b_ in zip(ys, ys[1:]) if b_ < a - 1e-5)
+                    check(f'glide to {key}: height changes one way only (no bob)', rises == 0 or falls == 0, f'{rises} frames up, {falls} down')
                 pg.evaluate("__hr.close({ instant: true }); __hr.renderAt({ t: 60, frames: 1 })")
+                # at a desk the view holds still while you move the mouse to read or click the brief
+                pg.evaluate("__hr.pointer(0.5, -0.6); __hr.open('logistics', { instant: true }); __hr.renderAt({ t: 61, frames: 1 })")
+                a = pg.evaluate('__hr.cameraState()')
+                pg.evaluate("__hr.pointer(-0.85, 0.3); __hr.renderAt({ t: 61.0, frames: 1 })")
+                b2 = pg.evaluate('__hr.cameraState()')
+                import math
+                turn = math.degrees(2 * math.acos(min(1.0, abs(sum(x * y for x, y in zip(a['quat'], b2['quat']))))))
+                move = math.dist(a['eye'], b2['eye'])
+                check('at a desk, moving the mouse does not move the camera', turn < 0.05 and move < 0.001, f'{turn:.3f} deg, {move * 1000:.1f} mm')
+                pg.evaluate("__hr.pointer(0, 0); __hr.close({ instant: true }); __hr.renderAt({ t: 62, frames: 1 })")
         check('no page errors (phase 2)', not errs, errs)
         ctx.close()
         if phase >= 2:
@@ -154,6 +168,8 @@ try:
                 check('each brief leads to the contact section', cta == './index.html#contact', cta)
                 txt = pg.evaluate("document.querySelector('#brief-logistics').innerText")
                 check('logistics copy is in place', '20 players in 10 duos' in txt, txt[:120])
+                bf = pg.evaluate("getComputedStyle(document.querySelector('#brief-logistics')).backdropFilter")
+                check('the brief panel has no live blur behind it (it costs frames while the camera moves)', bf in ('none', ''), bf)
             check('no page errors (phase 3, desktop)', not errs, errs)
             ctx.close()
             for h, want in [('#logistics', 'logistics'), ('#nope', None)]:

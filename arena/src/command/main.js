@@ -231,6 +231,7 @@ async function boot() {
   let lastTilt = '';
   function tiltTitle(time) {
     // the heading sits in the room: it turns a few degrees with the pointer and the drift of the view
+    if (cam.open) return; // hidden while a desk is open
     const m = MOTION ? 1 : 0;
     const ry = 7 + m * (pointer.x * 6 + Math.sin(time * 0.05) * 3);
     const rx = 4 + m * (-pointer.y * 3);
@@ -243,7 +244,7 @@ async function boot() {
   // 1.7 s with a sine ease: a peak of ~3.6 m/s on the longest move (the wing desks), gentle at both ends
   const GLIDE = 1.7;
   const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
-  const cam = { open: null, k: 1, start: null, from: null };
+  const cam = { open: null, k: 1, start: null, from: null, doneAt: -1e9 };
   const cur = { eye: new THREE.Vector3(), fov: 60 };
   const tgt = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, yaw: 0, pitch: 0 };
   const tmpPose = { eye: new THREE.Vector3(), look: new THREE.Vector3() };
@@ -262,15 +263,16 @@ async function boot() {
       out.pitch = -m * pointer.y * 0.035;
       return out;
     }
-    // at a desk: the same breathing, a third as much
+    // at a desk the view holds still while you read (moving the mouse to the brief must not swing it);
+    // only a very slow breath remains
     const p = desks.pose(cam.open, view.tall);
     out.eye.copy(p.eye).add(room.root.position);
-    out.eye.x += m * (Math.sin(time * 0.05) * 0.04 + pointer.x * 0.025);
-    out.eye.y += m * (Math.sin(time * 0.23) * 0.008);
+    out.eye.x += m * Math.sin(time * 0.05) * 0.015;
+    out.eye.y += m * Math.sin(time * 0.23) * 0.004;
     out.look.copy(p.look).add(room.root.position);
     out.fov = p.fov;
-    out.yaw = -m * (pointer.x * 0.02 + Math.sin(time * 0.09) * 0.003);
-    out.pitch = -m * pointer.y * 0.012;
+    out.yaw = 0;
+    out.pitch = 0;
     return out;
   }
   function requestDesk(key, instant = false) {
@@ -302,6 +304,7 @@ async function boot() {
     if (cam.k < 1) {
       if (cam.start === null) cam.start = time;
       cam.k = clamp01((time - cam.start) / GLIDE);
+      if (cam.k >= 1) cam.doneAt = time;
     }
     if (cam.k >= 1 || !cam.from) {
       camera.position.copy(tgt.eye);
@@ -310,8 +313,7 @@ async function boot() {
     } else {
       const e = ease(cam.k);
       const f = cam.from;
-      camera.position.lerpVectors(f.eye, tgt.eye, e);
-      camera.position.y += Math.sin(Math.PI * e) * 0.12; // a slight crane lift on the way
+      camera.position.lerpVectors(f.eye, tgt.eye, e); // a straight line: no bob on the way
       camera.quaternion.slerpQuaternions(f.quat, qTo, e);
       cur.fov = f.fov + (tgt.fov - f.fov) * e;
     }
@@ -383,9 +385,9 @@ async function boot() {
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
     if (primeFeeds) { feeds.prime(time); }
     // a struggling device drops to one camera feed a frame before giving up more resolution
-    // while the camera glides every frame should cost the same: the live feeds hold their last frame
-    // (1.7 s, nobody notices) and the floor mirror follows the camera every frame instead of every
-    // 2nd/4th, which would make the arena floor judder against the moving view
+    // while the camera glides the live feeds hold their last frame (1.7 s, nobody notices), so every
+    // frame of the move costs the same and a little less. (The floor mirror keeps its usual cadence:
+    // its projection is anchored in the world, so a mirror a few frames old still lines up.)
     const gliding = cam.k < 1;
     const sw = feeds.update(time, { cam: camera, budget: gliding ? 0 : gov.step >= 2 ? 1 : undefined });
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
@@ -398,7 +400,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (gliding || reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
     css.render(cssScene, camera);
   }
@@ -422,7 +424,8 @@ async function boot() {
     if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
     if (start === null) start = now;
     renderFrame({ time: now / 1000, elapsed: (now - start) / 1000, dt });
-    if (cam.k >= 1) gov.sample(dtMs, now); // no resolution change in the middle of a glide (a resize stalls a frame)
+    // no resolution change during a glide or in the second after it (a resize stalls a frame)
+    if (cam.k >= 1 && now / 1000 - cam.doneAt > 1) gov.sample(dtMs, now);
     if (statsEl && dtMs > 0) {
       fps = fps * 0.94 + (1000 / dtMs) * 0.06;
       if (now - statsAt > 400) {

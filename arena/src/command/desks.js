@@ -95,7 +95,7 @@ export function buildDesks({ room, accent = 0x9d00ff }) {
     key: 'logistics',
     side: 'center',
     pose: {
-      wide: { eye: V(0.42, R.tierH + 1.28, 2.1), look: V(1.0, PTOP + 0.26, 0.5), fov: 50 },
+      wide: { eye: V(0.5, R.tierH + 1.46, 2.08), look: V(1.02, PTOP + 0.06, 0.5), fov: 50 },
       tall: { eye: V(0.55, R.tierH + 1.45, 2.3), look: V(0.75, PTOP - 0.32, 0.72), fov: 64 },
     },
     anchor: V(0.62, PTOP + 0.5, R.tierZ + 0.3),
