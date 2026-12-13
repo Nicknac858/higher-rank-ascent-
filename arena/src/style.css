@@ -271,6 +271,52 @@ main { position: relative; z-index: 2; }
   .giant .face { color: var(--ink); background: none; }
 }
 
+/* Section titles share the hero's solid-object language, sized down: a slim extruded edge (drawn from
+   the data-text copy behind the face, so the words are read once), rim-lit along its foot in the
+   section's own colour, a soft shadow that lifts it off the stage, and a cool metallic face, banded
+   per line. When a title arrives (.lit) one sweep of light crosses the face and a short line of light
+   draws in beneath it. */
+@property --sweep { syntax: '<percentage>'; inherits: false; initial-value: -30%; }
+.solid { --rim: var(--accent, var(--blue)); --lh: 0.92em; display: grid; justify-items: start; }
+.solid::before, .solid > .face { grid-area: 1 / 1; padding: 0.1em 0; margin: -0.1em 0; }
+.solid::before {
+  content: attr(data-text); content: attr(data-text) / "";
+  color: #263052;
+  text-shadow:
+    0 0.012em 0 #222a47, 0 0.024em 0 #1d2440, 0 0.036em 0 #181e38, 0 0.046em 0 #141930,
+    0 0.056em 0 color-mix(in srgb, var(--rim) 78%, #10142a),
+    0 0.064em 0.035em color-mix(in srgb, var(--rim) 55%, transparent),
+    0 0.14em 0.24em rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+.solid > .face {
+  --sweep: -30%;
+  position: relative; color: transparent;
+  background:
+    linear-gradient(104deg,
+      rgba(255, 255, 255, 0) calc(var(--sweep) - 12%),
+      color-mix(in srgb, var(--rim) 30%, rgba(255, 255, 255, 0)) calc(var(--sweep) - 4.5%),
+      rgba(255, 255, 255, 0.85) var(--sweep),
+      rgba(255, 255, 255, 0) calc(var(--sweep) + 6%)) border-box,
+    linear-gradient(180deg, #ffffff 0%, #e8eefb 36%, #aebbdc 58%, #d9e1f5 68%, #f4f7ff 100%) content-box 0 0 / 100% var(--lh) repeat-y;
+  -webkit-background-clip: text; background-clip: text;
+}
+.solid::after {
+  content: ''; grid-area: 2 / 1; width: clamp(48px, 2.6em, 120px); height: 2px; margin-top: 0.26em; border-radius: 2px;
+  background: linear-gradient(90deg, var(--rim), #c04bff 55%, rgba(255, 61, 154, 0));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--rim) 70%, transparent);
+  transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.9s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.solid.lit::after { transform: none; }
+.solid.lit > .face { animation: face-sweep 1.5s 0.1s cubic-bezier(0.3, 0.6, 0.2, 1) both; }
+@keyframes face-sweep { from { --sweep: -30%; } to { --sweep: 135%; } }
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .solid > .face { color: var(--ink); background: none; }
+}
+.svc[data-svc="0"] .solid { --rim: #2f7dff; }
+.svc[data-svc="1"] .solid { --rim: #ff3d9a; }
+.svc[data-svc="2"] .solid { --rim: #9d00ff; }
+
 /* services */
 .services { position: relative; height: 300vh; height: 300svh; }
 .pin { position: sticky; top: 0; height: 100vh; height: 100svh; }
@@ -286,7 +332,7 @@ main { position: relative; z-index: 2; }
   margin: 0 0 18px; font-weight: 800; font-stretch: 125%; text-transform: uppercase;
   font-size: clamp(34px, 4vw, 66px); line-height: 0.92; letter-spacing: -0.01em;
 }
-.svc p { margin: 0; max-width: 25em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.55; color: var(--body); }
+.svc p { margin: 0; max-width: 25em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.55; color: var(--body); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.85), 0 0 24px rgba(0,0,0,0.6); }
 
 /* the way into the tournament: a ticket-shaped tab ringed by every colour of the site, running like a lit LED edge */
 @property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -356,7 +402,8 @@ main { position: relative; z-index: 2; }
   font-weight: 800; font-stretch: 125%; text-transform: uppercase;
   font-size: clamp(40px, 6.6vw, 118px); line-height: 0.9; letter-spacing: -0.012em;
 }
-.close p { margin: 0 0 26px; max-width: 30em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.5; color: var(--body); }
+.close h2.solid { --lh: 0.9em; }
+.close p { margin: 0 0 26px; max-width: 30em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.5; color: var(--body); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.85), 0 0 24px rgba(0,0,0,0.6); }
 .email { font: 500 13px/1 var(--mono); letter-spacing: 0.06em; color: var(--blue-hi); text-decoration: none; padding: 14px 6px; }
 .email:hover { text-decoration: underline; }
 .foot {
@@ -406,6 +453,8 @@ main { position: relative; z-index: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .solid.lit > .face { animation: none; }
+  .solid::after { transition: none; }
   .arena-tab, .tab-halo, .tab-shine::before { animation: none; }
   .hot-edge, .live-dot { animation: none; }
   .tab-shine { display: none; }

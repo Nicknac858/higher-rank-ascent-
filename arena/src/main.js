@@ -50,6 +50,16 @@ if (PAGE_DIAG.has('noblur')) html.classList.add('diag-noblur');
 if (PAGE_DIAG.has('flat')) html.classList.add('diag-flat');
 const probe = document.querySelector('.probe');
 const svcEls = [...document.querySelectorAll('.svc')];
+// section titles light up as they arrive (light sweep + line, in CSS); they reset once fully gone so
+// coming back lights them again
+const svcTitles = svcEls.map((el) => el.querySelector('.solid'));
+const closeTitle = document.querySelector('.close .solid');
+if (closeTitle && 'IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => {
+    if (e.intersectionRatio > 0.6) closeTitle.classList.add('lit');
+    else if (!e.isIntersecting) closeTitle.classList.remove('lit');
+  }, { threshold: [0, 0.6] }).observe(closeTitle);
+} else if (closeTitle) closeTitle.classList.add('lit');
 const heroEl = document.querySelector('.hero');
 const giantEl = document.querySelector('.giant');
 const faceEls = [...document.querySelectorAll('.giant .face')];
@@ -211,6 +221,8 @@ function updateDOM(T, elapsed = 99) {
     const text = s.text * clear;
     side = Math.max(side, text);
     el.style.opacity = text.toFixed(3);
+    const title = svcTitles[i];
+    if (title) { if (text > 0.6) title.classList.add('lit'); else if (text < 0.02) title.classList.remove('lit'); }
     el.style.pointerEvents = text > 0.5 ? 'auto' : 'none'; // so the arena tab can be clicked once it shows
     el.style.transform = mobile ? `translate3d(0, ${y.toFixed(1)}px, 0)` : `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0)`;
   });
