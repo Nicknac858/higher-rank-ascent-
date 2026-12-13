@@ -33,7 +33,7 @@ function chevronCore(fine) {
     depth, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.022, bevelSegments: fine ? 3 : 1, curveSegments: 1,
   });
   g.translate(0, 0, -depth / 2);
-  return g.toNonIndexed();
+  return g.index ? g.toNonIndexed() : g;
 }
 
 // The light channel along each ring: dim all round, with a comet that runs round it (uHead 0-1),
@@ -456,7 +456,7 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
   const forged = new THREE.MeshPhysicalMaterial({ color: 0x2a2240, metalness: 1.0, roughness: 0.34, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 1.8 });
   const lacquer = new THREE.MeshPhysicalMaterial({ color: 0x120c1e, metalness: 0.25, roughness: 0.3, clearcoat: 1.0, clearcoatRoughness: 0.07, envMapIntensity: 1.5 });
   const silver = fine
-    ? new THREE.MeshPhysicalMaterial({ color: 0xdcd4f2, metalness: 1.0, roughness: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.12, iridescence: 0.55, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 440], envMapIntensity: 2.3, emissive: accentCol, emissiveIntensity: 0 })
+    ? new THREE.MeshPhysicalMaterial({ color: 0xdcd4f2, metalness: 1.0, roughness: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.12, iridescence: 0.55, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 440, envMapIntensity: 2.3, emissive: accentCol, emissiveIntensity: 0 })
     : new THREE.MeshStandardMaterial({ color: 0xdcd4f2, metalness: 1.0, roughness: 0.18, envMapIntensity: 2.3, emissive: accentCol, emissiveIntensity: 0 });
   const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 0, 0), toneMapped: false });
 
