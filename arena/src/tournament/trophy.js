@@ -13,8 +13,9 @@ const PED_TOP = DIM.stageH + 0.32;
 const SCALE = 1.26;
 // The core: the Higher Rank mark as a crystal, two thick chevrons cut with rounded (bevelled) edges.
 // Local space: centred on x/z, bottom at y = 0, top at CORE_H.
-const CORE = { w: 0.62, rise: 0.34, thick: 0.28, step: 0.5, depth: 0.12 };
-const CORE_H = CORE.rise + CORE.thick + CORE.step;
+// count: how many chevrons are stacked (three, like a rank badge, at the owner's request 12 Dec)
+const CORE = { w: 0.62, rise: 0.34, thick: 0.28, step: 0.44, depth: 0.12, count: 3 };
+const CORE_H = CORE.rise + CORE.thick + CORE.step * (CORE.count - 1);
 function chevronCore(fine) {
   const { w, rise, thick, step, depth } = CORE;
   const shape = (top) => {
@@ -28,7 +29,7 @@ function chevronCore(fine) {
     s.closePath();
     return s;
   };
-  const g = new THREE.ExtrudeGeometry([shape(CORE_H), shape(CORE_H - step)], {
+  const g = new THREE.ExtrudeGeometry(Array.from({ length: CORE.count }, (_, k) => shape(CORE_H - k * step)), {
     depth, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.022, bevelSegments: fine ? 3 : 1, curveSegments: 1,
   });
   g.translate(0, 0, -depth / 2);
@@ -113,13 +114,14 @@ function coreMaterial() {
       uRot: { value: new THREE.Matrix3() },
       uDims: { value: new THREE.Vector4(CORE.w, CORE.rise, CORE.thick, CORE.step) },
       uTop: { value: CORE_H },
+      uCount: { value: CORE.count },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
       void main(){ vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uIgnite, uSurge, uTop;
+      uniform float uIgnite, uSurge, uTop, uCount;
       uniform vec3 uCam;
       uniform mat3 uRot;
       uniform vec4 uDims; // half-width, rise, bar thickness, step between the two chevrons
@@ -134,11 +136,14 @@ function coreMaterial() {
         float ax = abs(vLocal.x);
         float u = clamp(ax / w, 0.0, 1.0);
         // which chevron, and how far down its bar this point sits (0 at the top edge, 1 at the bottom)
-        float y1 = uTop - rise * u;
-        float b1 = (y1 - vLocal.y) / thick;
-        float b2 = (y1 - stp - vLocal.y) / thick;
-        float bar = b1 < 1.25 ? b1 : b2;
-        float apexY = b1 < 1.25 ? uTop : uTop - stp;
+        float bar = 9.0;
+        float apexY = uTop;
+        for (int k = 0; k < 4; k++) {
+          if (float(k) >= uCount) break;
+          float yk = uTop - float(k) * stp;
+          float bk = (yk - rise * u - vLocal.y) / thick;
+          if (bk > -0.3 && bk < 1.3) { bar = bk; apexY = yk; }
+        }
         vec3 col;
         if (abs(n.z) > 0.55) {
           vec3 left = ramp3(vec3(0.9, 0.96, 1.0), vec3(0.35, 0.67, 1.0), vec3(0.25, 0.12, 1.0), 0.22 + 0.55 * u + 0.45 * bar);
