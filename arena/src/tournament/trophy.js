@@ -1,113 +1,78 @@
-// The Higher Rank trophy. An original design grown from the Higher Rank mark: three stacked
-// chevron collars, each showing an upward V on all four sides, climbing an ultraviolet crystal on a
-// dark turned plinth.
-// Made the way a silversmith would: the collars are polished silver with rolled edges (no knife
-// edges anywhere), each with a light line set along its face; the plinth is one turned profile with
-// soft fillets and a coved neck, a brushed metal foot and black lacquer above, light rings in its
-// grooves. The crystal is a cut gem you see into: light bends in, bounces off the back facets and
-// leaves each colour at a slightly different angle (the coloured fire of a diamond), and the stone
-// shades from a near-black violet core through ultraviolet and magenta to a pale lilac tip.
+// The Higher Rank trophy: the Reactor. A crystal core in the shape of the Higher Rank mark (two
+// chevrons) floats above a dark turned plinth, held in three silver rings at different tilts. Each ring
+// carries a light channel with a comet running round it, and lightning jumps from the rings to the
+// core (the stage's sparks module draws it). Always moving: the core turns and breathes, the rings
+// precess. Drop in: the rings spin up and fold flat into one halo round the core, then drift back.
+// Made the way a silversmith would: polished silver rings, rolled edges on the crystal, one turned
+// plinth with soft fillets, a brushed metal foot, black lacquer and light rings in its grooves.
 import * as THREE from 'three';
 import { DIM, merge } from '../arena.js';
 import { DISPLAY } from '../textures.js';
 
 const PED_TOP = DIM.stageH + 0.32;
 const SCALE = 1.26;
-const COLLARS = [[0.38, 0.98], [0.48, 1.42], [0.6, 1.86]]; // half-width, height
-
-// A chevron collar as one smooth piece: a rounded square ring whose edge rises to a soft point in
-// the middle of every face, swept with a rounded section (no hard corners in plan, in profile or in
-// section). Returns the collar and the path of a light line along its outer face.
-function chevronCollar(a, { rise = 0.36, thick = 0.17, depth = 0.1, radius = 0.034, around = 128, section = 4 } = {}) {
-  const P = 10; // squareness of the plan (superellipse power)
-  const e = 0.022; // how soft the points and the dips are (small: the V must still read as a V)
-  const soft = (x) => Math.sqrt(x * x + e * e) - e;
-  const peak = 2 * soft(0.5);
-  const path = [];
-  for (let i = 0; i < around; i++) {
-    const th = (i / around) * Math.PI * 2;
-    const c = Math.cos(th);
-    const s = Math.sin(th);
-    const r = a / Math.pow(Math.pow(Math.abs(c), P) + Math.pow(Math.abs(s), P), 1 / P);
-    const u = th / (Math.PI / 2);
-    const f = u - Math.round(u); // 0 mid-face (point), +-0.5 at a corner (dip)
-    const y = rise * (2 * soft(0.5 - soft(f))) / peak;
-    path.push(new THREE.Vector3(s * r, y, c * r));
-  }
-  // the rounded section: a rectangle depth x thick with quarter-circle corners
-  const prof = [];
-  const corners = [[depth - radius, radius, -Math.PI / 2], [depth - radius, thick - radius, 0], [radius, thick - radius, Math.PI / 2], [radius, radius, Math.PI]];
-  for (const [cx, cy, a0] of corners) {
-    for (let k = 0; k <= section; k++) {
-      const t = a0 + (k / section) * (Math.PI / 2);
-      prof.push([cx + Math.cos(t) * radius, cy + Math.sin(t) * radius]);
-    }
-  }
-  const M = path.length;
-  const N = prof.length;
-  const pos = new Float32Array(M * N * 3);
-  const line = [];
-  const T = new THREE.Vector3();
-  const O = new THREE.Vector3();
-  const U = new THREE.Vector3();
-  const Y = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < M; i++) {
-    const p = path[i];
-    T.subVectors(path[(i + 1) % M], path[(i - 1 + M) % M]).normalize();
-    O.crossVectors(T, Y).normalize();
-    if (O.x * p.x + O.z * p.z < 0) O.negate();
-    U.crossVectors(O, T).normalize();
-    if (U.y < 0) U.negate();
-    for (let k = 0; k < N; k++) {
-      const [px, py] = prof[k];
-      const j = (i * N + k) * 3;
-      pos[j] = p.x + O.x * px + U.x * py;
-      pos[j + 1] = p.y + O.y * px + U.y * py;
-      pos[j + 2] = p.z + O.z * px + U.z * py;
-    }
-    line.push(p.clone().addScaledVector(O, depth + 0.002).addScaledVector(U, thick * 0.5));
-  }
-  const index = [];
-  for (let i = 0; i < M; i++) {
-    const i2 = (i + 1) % M;
-    for (let k = 0; k < N; k++) {
-      const k2 = (k + 1) % N;
-      const q00 = i * N + k;
-      const q01 = i * N + k2;
-      const q10 = i2 * N + k;
-      const q11 = i2 * N + k2;
-      index.push(q00, q10, q11, q00, q11, q01);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return { geometry: g, line };
+// The core: the Higher Rank mark as a crystal, two thick chevrons cut with rounded (bevelled) edges.
+// Local space: centred on x/z, bottom at y = 0, top at CORE_H.
+const CORE = { w: 0.56, rise: 0.44, thick: 0.27, step: 0.5, depth: 0.3 };
+const CORE_H = CORE.rise + CORE.thick + CORE.step;
+function chevronCore(fine) {
+  const { w, rise, thick, step, depth } = CORE;
+  const shape = (top) => {
+    const s = new THREE.Shape();
+    s.moveTo(0, top);
+    s.lineTo(w, top - rise);
+    s.lineTo(w, top - rise - thick);
+    s.lineTo(0, top - thick);
+    s.lineTo(-w, top - rise - thick);
+    s.lineTo(-w, top - rise);
+    s.closePath();
+    return s;
+  };
+  const g = new THREE.ExtrudeGeometry([shape(CORE_H), shape(CORE_H - step)], {
+    depth, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.05, bevelSegments: fine ? 3 : 1, curveSegments: 1,
+  });
+  g.translate(0, 0, -depth / 2);
+  return g.toNonIndexed();
 }
 
-// The cut stone: a short point below, a long point above, twelve sides, every other ring turned half
-// a step so the faces break into kites and triangles like a cut gem rather than columns.
-function gem() {
-  const rings = [[0.0, 0.0], [0.3, 0.12], [0.62, 0.19], [1.2, 0.27], [1.75, 0.31], [2.05, 0.285], [2.32, 0.21], [2.6, 0.1], [2.85, 0.0]];
-  const N = 12;
-  const pos = [];
-  const v = (i, k) => {
-    const [y, r] = rings[i];
-    const th = ((k + (i % 2) * 0.5) / N) * Math.PI * 2;
-    return [Math.sin(th) * r, y, Math.cos(th) * r];
-  };
-  for (let i = 0; i < rings.length - 1; i++) {
-    for (let k = 0; k < N; k++) {
-      const a = v(i, k), b = v(i, k + 1), c = v(i + 1, k + 1), d = v(i + 1, k);
-      if (rings[i][1] > 0) pos.push(...a, ...b, ...(rings[i + 1][1] > 0 ? c : d));
-      if (rings[i + 1][1] > 0) pos.push(...a, ...(rings[i][1] > 0 ? c : b), ...d);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
+// The light channel along each ring: dim all round, with a comet that runs round it (uHead 0-1),
+// a white-hot head and a magenta tail.
+function ringLightMaterial(accent) {
+  return new THREE.ShaderMaterial({
+    toneMapped: false,
+    uniforms: { uColor: { value: new THREE.Color(accent) }, uHead: { value: 0 }, uPower: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uHead, uPower;
+      varying vec2 vUv;
+      void main(){
+        float behind = fract(uHead - vUv.x);
+        float tail = exp(-behind * 9.0);
+        float head = exp(-min(behind, 1.0 - behind) * 140.0);
+        vec3 magenta = vec3(1.0, 0.22, 0.85);
+        vec3 col = uColor * 0.35 + mix(magenta, vec3(1.0, 0.95, 1.0), head) * (tail * 2.2 + head * 3.0);
+        gl_FragColor = vec4(col * uPower, 1.0);
+      }
+    `,
+  });
+}
+
+// a soft hot glow at the heart of the core
+function heartTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,243,214,1)');
+  r.addColorStop(0.25, 'rgba(255,181,71,0.75)');
+  r.addColorStop(0.6, 'rgba(255,43,214,0.25)');
+  r.addColorStop(1, 'rgba(157,0,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 // The stone's shader, one pass: no render target, no transmission buffer (kind to built-in graphics).
@@ -122,6 +87,7 @@ function gemMaterial(accent) {
       uSurge: { value: 0 },
       uCam: { value: new THREE.Vector3(0, 1, 5) },
       uRot: { value: new THREE.Matrix3() },
+      uSpan: { value: 2.85 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
@@ -133,7 +99,7 @@ function gemMaterial(accent) {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor, uCam;
       uniform mat3 uRot;
-      uniform float uTime, uIgnite, uSurge;
+      uniform float uTime, uIgnite, uSurge, uSpan;
       varying vec3 vLocal;
       // a stand-in for the arena around the trophy: dark bowl, the light ring of the rig overhead,
       // a few hot spots and the coloured band of screens on the horizon
@@ -192,14 +158,14 @@ function gemMaterial(accent) {
         inner.r = env(normalize(uRot * through(-v, n, 2.30))).r;
         inner.g = env(normalize(uRot * through(-v, n, 2.42))).g;
         inner.b = env(normalize(uRot * through(-v, n, 2.56))).b;
-        float h = clamp(vLocal.y / 2.85, 0.0, 1.0);
+        float h = clamp(vLocal.y / uSpan, 0.0, 1.0);
         vec3 body = stoneColour(h);
         float edge = pow(clamp(1.0 - ndv, 0.0, 1.0), 1.5);
         // light seen through the stone takes on its colour; only the thin edges let some white through
         vec3 stone = inner * mix(body * 2.0, vec3(1.0), 0.06 + 0.18 * edge);
         // light rising slowly through the stone
-        float band = mod(uTime * 0.5, 3.8) - 0.5;
-        float rise = exp(-pow((vLocal.y - band) / 0.42, 2.0));
+        float band = (mod(uTime * 0.4, 1.6) - 0.3) * uSpan;
+        float rise = exp(-pow((vLocal.y - band) / (0.18 * uSpan), 2.0));
         vec3 glow = body * (0.22 + 1.0 * rise + 2.0 * uSurge) * uIgnite;
         vec3 r = normalize(uRot * reflect(-v, n));
         vec3 refl = env(r) * fres;
@@ -318,7 +284,7 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
   const accentCol = new THREE.Color(accent);
   const fine = detail > 0;
 
-  // brushed metal foot, black lacquer above, polished silver collars
+  // brushed metal foot, black lacquer above, polished silver rings
   const forged = new THREE.MeshPhysicalMaterial({ color: 0x2a2240, metalness: 1.0, roughness: 0.34, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 1.8 });
   const lacquer = new THREE.MeshPhysicalMaterial({ color: 0x120c1e, metalness: 0.25, roughness: 0.3, clearcoat: 1.0, clearcoatRoughness: 0.07, envMapIntensity: 1.5 });
   const silver = fine
@@ -343,12 +309,15 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
   plate.position.y = 0.39;
   body.add(plate);
 
-  // the turning head: the stone and the chevrons
+  // the core: the Higher Rank mark in crystal, floating above the plinth's neck and turning
+  const CENTRE = 1.62; // height of the core's middle above the plinth base (before SCALE)
   const head = new THREE.Group();
+  head.position.y = CENTRE;
   body.add(head);
   const gemMat = gemMaterial(accent);
-  const crystal = new THREE.Mesh(gem(), gemMat);
-  crystal.position.y = 0.72;
+  gemMat.uniforms.uSpan.value = CORE_H;
+  const crystal = new THREE.Mesh(chevronCore(fine), gemMat);
+  crystal.position.y = -CORE_H / 2;
   head.add(crystal);
   const _m4 = new THREE.Matrix4();
   crystal.onBeforeRender = (renderer, scene, camera) => {
@@ -358,21 +327,38 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
     _m4.extractRotation(crystal.matrixWorld);
     gemMat.uniforms.uRot.value.setFromMatrix4(_m4);
   };
-  // widening as they climb, so the silhouette reads as a trophy cup
-  const collars = COLLARS.map(([a, y]) => {
-    const g = new THREE.Group();
-    g.position.y = y;
-    const c = chevronCollar(a, { around: fine ? 128 : 72, section: fine ? 4 : 2 });
-    g.add(new THREE.Mesh(c.geometry, silver));
-    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c.line, true), fine ? 160 : 96, 0.0065, 5, true);
-    g.add(new THREE.Mesh(tube, trim));
-    head.add(g);
-    return g;
-  });
+  const heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTexture(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
+  heart.scale.setScalar(1.15);
+  body.add(heart);
+  heart.position.y = CENTRE;
 
+  // three silver rings round the core, each tilted its own way and slowly precessing; a light
+  // channel runs along the outside of each with a comet going round it
+  const RINGS = [
+    { r: 1.02, tilt: 1.18, turn: 0.0, speed: 0.34, comet: 0.55 },
+    { r: 0.93, tilt: -0.62, turn: 2.1, speed: -0.27, comet: -0.7 },
+    { r: 0.84, tilt: 0.3, turn: 4.2, speed: 0.21, comet: 0.85 },
+  ];
+  const HALO = 0.98; // the radius they all fold to on the Drop in
+  const rings = RINGS.map((d) => {
+    const spin = new THREE.Group(); // turns about the vertical: the precession
+    const tilt = new THREE.Group(); // leans the ring off the flat
+    spin.position.y = CENTRE;
+    spin.add(tilt);
+    body.add(spin);
+    const flat = new THREE.Group(); // the ring itself, lying flat when tilt = 0
+    flat.rotation.x = Math.PI / 2;
+    tilt.add(flat);
+    const tubular = fine ? 160 : 72;
+    const metal = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, fine ? 14 : 8, tubular), silver);
+    const lightMat = ringLightMaterial(accent);
+    const channel = new THREE.Mesh(new THREE.TorusGeometry(1.03, 0.011, 6, tubular), lightMat);
+    flat.add(metal, channel);
+    return { d, spin, tilt, flat, metal, channel, lightMat, head: Math.random(), turn: d.turn };
+  });
   const keyLight = new THREE.PointLight(0xe9ddff, 0, 9, 1.4);
   keyLight.position.set(2.4, 3.8, 2.8);
-  // the stone's own light, from inside the collars: its colour falls on the silver and the stage
+  // the core's own light: its colour falls on the rings, the plinth and the stage
   const stoneLight = new THREE.PointLight(accent, 0, 7, 1.4);
   root.add(keyLight, stoneLight);
 
@@ -390,6 +376,17 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
     root,
     top: new THREE.Vector3(0, PED_TOP + 3.57 * SCALE, 0),
     pulse(time) { shockAt = time; },
+    // where the lightning jumps: a point on one of the rings and (optionally) a point in the core
+    sample(onRing, inCore) {
+      const r = rings[(Math.random() * rings.length) | 0];
+      const a = Math.random() * Math.PI * 2;
+      onRing.set(Math.cos(a) * 1.03, Math.sin(a) * 1.03, 0);
+      r.flat.localToWorld(onRing);
+      if (inCore) {
+        inCore.set((Math.random() - 0.5) * CORE.w * 1.2, CORE_H / 2 + (Math.random() - 0.5) * CORE_H * 0.7, (Math.random() - 0.5) * CORE.depth);
+        crystal.localToWorld(inCore);
+      }
+    },
     // rise: 0 hidden in the pedestal, 1 standing. ignite: the stone lights. surge: the drop-in burst.
     // turn the collar so the nearest of its three names faces the camera
     faceName(camera, dt, motion) {
@@ -407,17 +404,29 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
       body.scale.setScalar(SCALE);
       spin += dt * motion * (0.24 + 3.2 * surge + 2.0 * (1 - k) * (rise > 0 ? 1 : 0));
       head.rotation.y = motion ? spin : 0.38;
-      collars.forEach((c, i) => {
-        // the chevrons lift apart on a surge, bottom first
-        c.position.y = COLLARS[i][1] + surge * 0.14 * i + (motion ? Math.sin(time * 1.1 - i * 0.9) * 0.012 : 0);
+      // the core breathes; on the Drop in the rings spin up and fold flat into one halo
+      head.position.y = CENTRE + (motion ? Math.sin(time * 1.3) * 0.035 : 0);
+      const fold = surge * surge * (3 - 2 * surge);
+      rings.forEach((r, i) => {
+        r.turn += dt * motion * r.d.speed * (1 + 5 * surge);
+        r.spin.rotation.y = motion ? r.turn : r.d.turn;
+        r.tilt.rotation.x = r.d.tilt * (1 - fold);
+        const rad = r.d.r + (HALO + (i - 1) * 0.035 - r.d.r) * fold;
+        r.flat.scale.setScalar(rad);
+        r.spin.position.y = CENTRE + (i - 1) * 0.03 * fold;
+        r.head = (r.head + dt * motion * r.d.comet * (1 + 3 * surge) + 1) % 1;
+        r.lightMat.uniforms.uHead.value = r.head;
+        r.lightMat.uniforms.uPower.value = 0.25 + 1.4 * ignite + 1.6 * surge;
       });
+      heart.material.opacity = Math.min(1, 0.55 * ignite + 0.5 * surge) * (motion ? 0.85 + 0.15 * Math.sin(time * 4.1) : 0.9);
+      heart.position.y = head.position.y;
       gemMat.uniforms.uTime.value = time * motion;
       gemMat.uniforms.uIgnite.value = ignite;
       gemMat.uniforms.uSurge.value = surge;
       trim.color.copy(accentCol).multiplyScalar(0.25 + 3.0 * ignite + 4.5 * surge);
       silver.emissiveIntensity = 0.03 * ignite + 0.28 * surge;
       keyLight.intensity = 20 * rise;
-      stoneLight.position.set(0, body.position.y + 1.55 * SCALE, 0);
+      stoneLight.position.set(0, body.position.y + head.position.y * SCALE, 0);
       stoneLight.intensity = 7 * ignite + 18 * surge;
       const s = (time - shockAt) / 1.5;
       shock.visible = s >= 0 && s < 1 && !!motion;

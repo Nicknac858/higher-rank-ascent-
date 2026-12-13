@@ -203,16 +203,14 @@ async function boot() {
 
   const anchors = stage.pods.map((p) => p.anchor);
 
-  // arcs off the trophy itself: from a point on a chevron to the stage or out to a desk
+  // arcs off the trophy itself: from a ring into the core, or from a ring out to a desk
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
   function trophyArc(target, opts) {
-    const a = Math.random() * Math.PI * 2;
-    const tier = (Math.random() * 3) | 0;
-    from.set(Math.sin(a) * (0.5 + 0.16 * tier), 2.6 + 0.55 * tier, Math.cos(a) * (0.5 + 0.16 * tier));
-    if (!target) target = to.set(Math.sin(a) * 2.2, 0.91, Math.cos(a) * 2.2);
-    // no thrown light here: it blooms into a white spot on the chevrons
-    sparks.strike(from, target, { light: false, ...opts });
+    trophy.root.updateMatrixWorld(true);
+    trophy.sample(from, target ? null : to);
+    // no thrown light here: it blooms into a white spot on the silver
+    sparks.strike(from, target || to, { light: false, ...opts });
   }
   let trophyIdle = 1.5;
   const struck = new Array(stage.pods.length).fill(false);
@@ -351,7 +349,7 @@ async function boot() {
         trophyArc(Math.random() < 0.6 ? stage.pods[(Math.random() * 10) | 0].strikes.corners[(Math.random() * 4) | 0] : null, { width: 0.075, amp: 0.1, sparks: 18 });
       }
       trophyIdle -= dt;
-      if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.045, sparks: 8 }); trophyIdle = 1.2 + Math.random() * 2.2; }
+      if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.035, amp: 0.3, sparks: 4 }); trophyIdle = 0.5 + Math.random() * 1.1; }
     }
     sparks.update({ dt, camera, rate, hot: state.mode === 'team' ? state.team : state.hover, motion: MOTION });
 
