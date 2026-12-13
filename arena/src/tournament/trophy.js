@@ -265,7 +265,67 @@ function nameplate() {
   return t;
 }
 
+// Four takes on the Reactor for the owner to compare (?reactor=1-4 on the tournament page).
+// look: silver = polished rings with a light channel; light = rings of pure light; gimbal = nested
+// silver rings on pivots like a gyroscope; arcs = broken arcs of light that roll round, over a beam.
+export const REACTORS = {
+  1: { name: 'Gyro', core: 0.8, heart: 1.5, look: 'silver', tube: 0.022, arcRate: 1.6, rings: [
+    { r: 1.0, tilt: 1.35, turn: 0.0, speed: 0.42, comet: 0.6 },
+    { r: 0.92, tilt: -1.15, turn: 2.1, speed: -0.34, comet: -0.75 },
+    { r: 0.84, tilt: 0.9, turn: 4.2, speed: 0.28, comet: 0.9 }] },
+  2: { name: 'Atom', core: 0.9, heart: 1.3, look: 'light', arcRate: 1.3, rings: [
+    { r: 1.0, tilt: 1.1, turn: 0.0, speed: 0.5, comet: 0.7 },
+    { r: 1.0, tilt: 1.1, turn: 2.094, speed: 0.5, comet: 0.7 },
+    { r: 1.0, tilt: 1.1, turn: 4.189, speed: 0.5, comet: 0.7 }] },
+  3: { name: 'Gimbal', core: 0.85, heart: 1.1, look: 'gimbal', tube: 0.04, arcRate: 1.0, rings: [
+    { r: 1.06, speed: 0.3, comet: 0.5 },
+    { r: 0.93, speed: 0.55, comet: -0.65 },
+    { r: 0.8, speed: -0.8, comet: 0.8 }] },
+  4: { name: 'Arc reactor', core: 0.85, heart: 1.4, look: 'arcs', beam: true, arcRate: 1.4, rings: [
+    { r: 1.0, tilt: 0.6, turn: 0.0, speed: 0.22, roll: 1.3, comet: 0.9 },
+    { r: 0.9, tilt: -0.55, turn: 2.1, speed: -0.18, roll: -1.8, comet: -1.1 },
+    { r: 0.8, tilt: 0.15, turn: 4.2, speed: 0.14, roll: 2.4, comet: 1.3 }] },
+};
+export const REACTOR_NAMES = Object.keys(REACTORS).map((k) => REACTORS[k].name);
+
+// the energy beam from the plinth up into the core (Arc reactor): brightest where you look
+// straight at it, bands of light flowing upward
+function beamMaterial(accent) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uColor: { value: new THREE.Color(accent) }, uTime: { value: 0 }, uPower: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying float vFace;
+      void main(){
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec3 n = normalize(mat3(modelMatrix) * normal);
+        vFace = abs(dot(n, normalize(cameraPosition - wp.xyz)));
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uTime, uPower;
+      varying vec2 vUv; varying float vFace;
+      void main(){
+        float flow = 0.55 + 0.45 * sin(vUv.y * 26.0 - uTime * 9.0);
+        float ends = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.8, vUv.y);
+        float core = pow(clamp(vFace, 0.0, 1.0), 1.6);
+        vec3 col = mix(uColor, vec3(1.0, 0.85, 1.0), core * 0.6) * core * flow * ends * uPower * 1.6;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
 const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _q3 = new THREE.Quaternion();
+const _qf = new THREE.Quaternion();
+const _X = new THREE.Vector3(1, 0, 0);
+const _Y = new THREE.Vector3(0, 1, 0);
+const _Z = new THREE.Vector3(0, 0, 1);
 
 // The plinth's turned profile (radius, height), smoothed: rolled foot, shelf with a groove light,
 // a drum the name collar wraps, a second shelf, then a coved neck up to a small lip.
@@ -277,7 +337,8 @@ function turned(points, samples, segments) {
   return new THREE.LatheGeometry(pts, segments);
 }
 
-export function buildTrophy({ accent, accentCss, detail = 1 }) {
+export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
+  const V = REACTORS[variant] || REACTORS[1];
   const root = new THREE.Group();
   const body = new THREE.Group(); // everything that rises out of the pedestal
   root.add(body);
@@ -310,7 +371,7 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
   body.add(plate);
 
   // the core: the Higher Rank mark in crystal, floating above the plinth's neck and turning
-  const CENTRE = 1.62; // height of the core's middle above the plinth base (before SCALE)
+  const CENTRE = 2.1; // height of the core's middle above the plinth base (before SCALE): the rings clear the neck
   const head = new THREE.Group();
   head.position.y = CENTRE;
   body.add(head);
@@ -319,6 +380,7 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
   const crystal = new THREE.Mesh(chevronCore(fine), gemMat);
   crystal.position.y = -CORE_H / 2;
   head.add(crystal);
+  head.scale.setScalar(V.core);
   const _m4 = new THREE.Matrix4();
   crystal.onBeforeRender = (renderer, scene, camera) => {
     // the camera in the stone's own space, and the turn from there back to the arena
@@ -328,34 +390,78 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
     gemMat.uniforms.uRot.value.setFromMatrix4(_m4);
   };
   const heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTexture(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
-  heart.scale.setScalar(1.15);
+  heart.scale.setScalar(1.15 * V.heart);
   body.add(heart);
   heart.position.y = CENTRE;
 
-  // three silver rings round the core, each tilted its own way and slowly precessing; a light
-  // channel runs along the outside of each with a comet going round it
-  const RINGS = [
-    { r: 1.02, tilt: 1.18, turn: 0.0, speed: 0.34, comet: 0.55 },
-    { r: 0.93, tilt: -0.62, turn: 2.1, speed: -0.27, comet: -0.7 },
-    { r: 0.84, tilt: 0.3, turn: 4.2, speed: 0.21, comet: 0.85 },
-  ];
+  // three rings round the core; each one is a holder whose orientation is worked out every frame
+  // (see update) and whose scale is the ring's radius, so every look shares the fold into a halo
   const HALO = 0.98; // the radius they all fold to on the Drop in
-  const rings = RINGS.map((d) => {
-    const spin = new THREE.Group(); // turns about the vertical: the precession
-    const tilt = new THREE.Group(); // leans the ring off the flat
-    spin.position.y = CENTRE;
-    spin.add(tilt);
-    body.add(spin);
-    const flat = new THREE.Group(); // the ring itself, lying flat when tilt = 0
-    flat.rotation.x = Math.PI / 2;
-    tilt.add(flat);
-    const tubular = fine ? 160 : 72;
-    const metal = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, fine ? 14 : 8, tubular), silver);
+  const tubular = fine ? 160 : 72;
+  const glowMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const rings = V.rings.map((d, i) => {
+    const holder = new THREE.Group();
+    holder.position.y = CENTRE;
+    body.add(holder);
     const lightMat = ringLightMaterial(accent);
-    const channel = new THREE.Mesh(new THREE.TorusGeometry(1.03, 0.011, 6, tubular), lightMat);
-    flat.add(metal, channel);
-    return { d, spin, tilt, flat, metal, channel, lightMat, head: Math.random(), turn: d.turn };
+    if (V.look === 'silver' || V.look === 'gimbal') {
+      const tube = V.tube;
+      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, tube, fine ? 14 : 8, tubular), silver));
+      if (V.look === 'silver') {
+        holder.add(new THREE.Mesh(new THREE.TorusGeometry(1 + tube + 0.004, 0.011, 6, tubular), lightMat));
+      } else {
+        // light channels set in both faces of the heavier gimbal rings
+        for (const z of [-1, 1]) {
+          const ch = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, tubular), lightMat);
+          ch.position.z = z * (tube - 0.004);
+          holder.add(ch);
+        }
+      }
+    } else if (V.look === 'light') {
+      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.016, 8, tubular), lightMat));
+      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.065, 10, tubular), glowMat));
+    } else {
+      // three arcs with gaps between them, rolling round; a faint full ring of glow behind
+      const arc = ((Math.PI * 2) / 3) * 0.78;
+      for (let k = 0; k < 3; k++) {
+        const g = new THREE.TorusGeometry(1, 0.024, 8, Math.round(tubular / 3), arc);
+        g.rotateZ((k * Math.PI * 2) / 3);
+        holder.add(new THREE.Mesh(g, lightMat));
+      }
+      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, tubular), glowMat));
+    }
+    return { d, holder, lightMat, head: Math.random(), turn: d.turn || 0, roll: 0, a: 0 };
   });
+  // the gimbal's pivots: pins between neighbouring rings, and a post from the plinth up to the outer ring
+  const pins = [];
+  let post = null;
+  if (V.look === 'gimbal') {
+    const pinGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 10);
+    for (let i = 1; i < rings.length; i++) {
+      const g = new THREE.Group();
+      g.position.y = CENTRE;
+      body.add(g);
+      const inner = V.rings[i].r, outer = V.rings[i - 1].r;
+      for (const sgn of [-1, 1]) {
+        const m = new THREE.Mesh(pinGeo, silver);
+        m.scale.y = outer - inner + 0.06;
+        m.position.set(sgn * (inner + outer) / 2, 0, 0);
+        m.rotation.z = Math.PI / 2;
+        if (i === 2) { m.position.set(0, sgn * (inner + outer) / 2, 0); m.rotation.z = 0; }
+        g.add(m);
+      }
+      pins.push(g);
+    }
+    post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 1, 12), silver);
+    body.add(post);
+  }
+  let beam = null;
+  if (V.beam) {
+    const h = CENTRE - (CORE_H * V.core) / 2 - 0.96;
+    beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, h, 24, 1, true), beamMaterial(accent));
+    beam.position.y = 0.96 + h / 2;
+    body.add(beam);
+  }
   const keyLight = new THREE.PointLight(0xe9ddff, 0, 9, 1.4);
   keyLight.position.set(2.4, 3.8, 2.8);
   // the core's own light: its colour falls on the rings, the plinth and the stage
@@ -375,13 +481,14 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
   return {
     root,
     top: new THREE.Vector3(0, PED_TOP + 3.57 * SCALE, 0),
+    arcRate: V.arcRate,
     pulse(time) { shockAt = time; },
     // where the lightning jumps: a point on one of the rings and (optionally) a point in the core
     sample(onRing, inCore) {
       const r = rings[(Math.random() * rings.length) | 0];
       const a = Math.random() * Math.PI * 2;
-      onRing.set(Math.cos(a) * 1.03, Math.sin(a) * 1.03, 0);
-      r.flat.localToWorld(onRing);
+      onRing.set(Math.cos(a), Math.sin(a), 0);
+      r.holder.localToWorld(onRing);
       if (inCore) {
         inCore.set((Math.random() - 0.5) * CORE.w * 1.2, CORE_H / 2 + (Math.random() - 0.5) * CORE_H * 0.7, (Math.random() - 0.5) * CORE.depth);
         crystal.localToWorld(inCore);
@@ -408,17 +515,46 @@ export function buildTrophy({ accent, accentCss, detail = 1 }) {
       head.position.y = CENTRE + (motion ? Math.sin(time * 1.3) * 0.035 : 0);
       const fold = surge * surge * (3 - 2 * surge);
       rings.forEach((r, i) => {
-        r.turn += dt * motion * r.d.speed * (1 + 5 * surge);
-        r.spin.rotation.y = motion ? r.turn : r.d.turn;
-        r.tilt.rotation.x = r.d.tilt * (1 - fold);
-        const rad = r.d.r + (HALO + (i - 1) * 0.035 - r.d.r) * fold;
-        r.flat.scale.setScalar(rad);
-        r.spin.position.y = CENTRE + (i - 1) * 0.03 * fold;
-        r.head = (r.head + dt * motion * r.d.comet * (1 + 3 * surge) + 1) % 1;
+        const d = r.d;
+        const sp = dt * motion * (1 + 5 * surge);
+        if (V.look === 'gimbal') {
+          // nested: the outer ring yaws, the middle one swings in it, the inner one in that
+          r.a += sp * d.speed;
+          if (i === 0) _q.setFromAxisAngle(_Y, motion ? r.a : 0.4);
+          else _q.copy(rings[i - 1].q).multiply(_q2.setFromAxisAngle(i === 1 ? _X : _Y, motion ? r.a : 0.9));
+        } else {
+          r.turn += sp * d.speed;
+          r.roll += sp * (d.roll || 0);
+          _q.setFromAxisAngle(_Y, motion ? r.turn : d.turn)
+            .multiply(_q2.setFromAxisAngle(_X, d.tilt + Math.PI / 2))
+            .multiply(_q3.setFromAxisAngle(_Z, r.roll));
+        }
+        r.q = r.q || new THREE.Quaternion();
+        r.q.copy(_q);
+        // Drop in: every ring folds flat into one halo round the core
+        _qf.setFromAxisAngle(_X, Math.PI / 2).multiply(_q3.setFromAxisAngle(_Z, r.roll));
+        r.holder.quaternion.copy(_q).slerp(_qf, fold);
+        r.holder.scale.setScalar(d.r + (HALO + (i - 1) * 0.035 - d.r) * fold);
+        r.holder.position.y = CENTRE + (i - 1) * 0.03 * fold;
+        r.head = (r.head + dt * motion * d.comet * (1 + 3 * surge) + 1) % 1;
         r.lightMat.uniforms.uHead.value = r.head;
         r.lightMat.uniforms.uPower.value = 0.25 + 1.4 * ignite + 1.6 * surge;
       });
-      heart.material.opacity = Math.min(1, 0.55 * ignite + 0.5 * surge) * (motion ? 0.85 + 0.15 * Math.sin(time * 4.1) : 0.9);
+      pins.forEach((g, j) => {
+        _qf.setFromAxisAngle(_X, Math.PI / 2);
+        g.quaternion.copy(rings[j + 1].q).slerp(_qf, fold);
+      });
+      if (post) {
+        const top = CENTRE - V.rings[0].r * (1 - fold);
+        post.scale.y = top - 0.95;
+        post.position.y = 0.95 + (top - 0.95) / 2;
+      }
+      if (beam) {
+        beam.material.uniforms.uTime.value = time * motion;
+        beam.material.uniforms.uPower.value = 0.3 + 1.2 * ignite + 1.5 * surge;
+      }
+      glowMat.opacity = 0.05 + 0.1 * ignite + 0.12 * surge;
+      heart.material.opacity = Math.min(1, (0.55 * ignite + 0.5 * surge) * Math.min(1.25, V.heart)) * (motion ? 0.85 + 0.15 * Math.sin(time * 4.1) : 0.9);
       heart.position.y = head.position.y;
       gemMat.uniforms.uTime.value = time * motion;
       gemMat.uniforms.uIgnite.value = ignite;

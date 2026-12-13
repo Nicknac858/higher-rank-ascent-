@@ -15,18 +15,29 @@ import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
-import { buildTrophy } from './trophy.js';
+import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildSparks } from './sparks.js';
 import { BOOT_ORDER, TEAMS } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
-import { seamAll } from '../seam.js';
+import { seam, seamAll } from '../seam.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+// which take on the Reactor trophy (1-4); the review switcher below is for the owner's preview only
+const REACTOR = Math.min(REACTOR_NAMES.length, Math.max(1, Number(params.get('reactor')) || 1));
+const REVIEW_TROPHY = true;
+if (REVIEW_TROPHY && !TEST) {
+  const box = document.createElement('nav');
+  box.className = 'review-switch';
+  box.setAttribute('aria-label', 'Trophy concepts');
+  box.innerHTML = '<span>Trophy</span>' + REACTOR_NAMES.map((n, i) => `<a class="btn ghost" href="?reactor=${i + 1}#enter"${i + 1 === REACTOR ? ' aria-current="true"' : ''}>${i + 1}. ${n}</a>`).join('');
+  document.body.append(box);
+  box.querySelectorAll('a').forEach(seam);
+}
 const REDUCED = params.has('reduced') || (matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion'));
 const MOTION = !REDUCED;
 const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
@@ -160,7 +171,7 @@ async function boot() {
   scene.add(arena.root);
   const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
-  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
+  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: q.mobile || q.profile === 'light' ? 0 : 1, variant: REACTOR });
   scene.add(trophy.root);
   let ignited = false;
   const sparks = buildSparks({ accent: ACCENT.hex, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
@@ -349,7 +360,7 @@ async function boot() {
         trophyArc(Math.random() < 0.6 ? stage.pods[(Math.random() * 10) | 0].strikes.corners[(Math.random() * 4) | 0] : null, { width: 0.075, amp: 0.1, sparks: 18 });
       }
       trophyIdle -= dt;
-      if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.035, amp: 0.3, sparks: 4 }); trophyIdle = 0.5 + Math.random() * 1.1; }
+      if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.035, amp: 0.3, sparks: 4 }); trophyIdle = (0.5 + Math.random() * 1.1) / trophy.arcRate; }
     }
     sparks.update({ dt, camera, rate, hot: state.mode === 'team' ? state.team : state.hover, motion: MOTION });
 
