@@ -338,9 +338,11 @@ export const REACTORS = {
   // a / b: half-width / half-height of each oval; yaw turns it away from the viewer, lean tips it
   // left or right; osc sways the yaw so the arches move without losing the fan seen in the sketch
   2: { name: 'Atom', core: 1.0, heart: 1.7, look: 'light', oval: true, motes: true, centre: 2.16, arcRate: 1.3, rings: [
-    { r: 1.0, a: 0.8, b: 1.16, yaw: 0.28, lean: 0.17, osc: 0.32, oscSpeed: 0.5, comet: 0.45 },
-    { r: 1.0, a: 0.86, b: 1.08, yaw: -0.78, lean: -0.22, osc: 0.28, oscSpeed: 0.41, comet: -0.55 },
-    { r: 1.0, a: 0.76, b: 1.2, yaw: 1.22, lean: 0.05, osc: 0.36, oscSpeed: 0.33, comet: 0.6 }] },
+    // three distinct arches seen from the front: one leaning left, one right, one upright and
+    // slimmer; none ever turns edge-on (yaw stays within about 50 degrees)
+    { r: 1.0, a: 0.84, b: 1.12, yaw: 0.3, lean: 0.44, osc: 0.14, oscSpeed: 0.5, comet: 0.45 },
+    { r: 1.0, a: 0.84, b: 1.12, yaw: -0.36, lean: -0.44, osc: 0.14, oscSpeed: 0.43, comet: -0.55 },
+    { r: 1.0, a: 0.6, b: 1.26, yaw: 0.5, lean: 0.0, osc: 0.18, oscSpeed: 0.36, comet: 0.6 }] },
   3: { name: 'Gimbal', core: 0.85, heart: 1.1, look: 'gimbal', tube: 0.04, arcRate: 1.0, rings: [
     { r: 1.06, speed: 0.3, comet: 0.5 },
     { r: 0.93, speed: 0.55, comet: -0.65 },
