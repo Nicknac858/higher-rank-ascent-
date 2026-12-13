@@ -50,6 +50,44 @@ if (PAGE_DIAG.has('noblur')) html.classList.add('diag-noblur');
 if (PAGE_DIAG.has('flat')) html.classList.add('diag-flat');
 const probe = document.querySelector('.probe');
 const svcEls = [...document.querySelectorAll('.svc')];
+
+// Command Center: the way into the Higher Rank studio site. A plain click plays the fly-up (the camera
+// rises into the rafters while the hand-off layer lights up), then the browser goes there. Modified
+// clicks (new tab, new window) and visits without JavaScript simply follow the link.
+const PORTAL_URL = 'https://higher-rank-website.vercel.app/';
+const PORTAL_MS = MOTION ? 1700 : 420;
+let portalStart = 0; // performance.now() when the fly-up began; 0 when idle
+let portalTimer = 0;
+const _portalDir = new THREE.Vector3();
+function prefetchPortal() {
+  if (document.querySelector('link[data-portal]')) return;
+  const l = document.createElement('link');
+  l.rel = 'prefetch'; l.href = PORTAL_URL; l.dataset.portal = '';
+  document.head.appendChild(l);
+}
+function goPortal(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (portalStart) return;
+  prefetchPortal();
+  portalStart = performance.now();
+  document.documentElement.classList.add('portal-go');
+  lenis?.stop();
+  portalTimer = setTimeout(() => { location.href = PORTAL_URL; }, PORTAL_MS);
+}
+document.querySelectorAll('a.to-command').forEach((a) => {
+  a.addEventListener('click', goPortal);
+  a.addEventListener('pointerenter', prefetchPortal, { once: true });
+  a.addEventListener('focus', prefetchPortal, { once: true });
+});
+// coming back from the studio site (page restored from the back/forward cache): reset
+addEventListener('pageshow', (e) => {
+  if (!e.persisted || !portalStart) return;
+  clearTimeout(portalTimer);
+  portalStart = 0;
+  document.documentElement.classList.remove('portal-go');
+  lenis?.start();
+});
 // section titles light up as they arrive (light sweep + line, in CSS); they reset once fully gone so
 // coming back lights them again
 const svcTitles = svcEls.map((el) => el.querySelector('.solid'));
@@ -204,7 +242,7 @@ function updateDOM(T, elapsed = 99) {
     lastSweep = sweep;
   }
   // nav: which section you're in, and how far through the story
-  const active = T >= 0.55 && T < 2.5 ? 'services' : T >= 2.5 && T < 3.55 ? 'events' : null;
+  const active = T >= 0.55 && T < 1.5 ? 'events' : null; // Events is now the first window
   if (active !== lastActive) { placePill(active); lastActive = active; }
   const prog = Math.min(1, Math.max(0, T / 4));
   if (Math.abs(prog - lastProg) > 0.002) {
@@ -314,7 +352,8 @@ async function boot() {
   // screen content: its own pass after tone mapping, sharing the glass pass's supersample buffer
   const contentScene = new THREE.Scene();
   const contentPass = new GlassPass(contentScene, camera, { type: bufferType, backdrop: false, ssTarget: glassPass.ssTarget });
-  const screens = [0, 1, 2].map((k) => {
+  // pane order follows the copy: live events & esports, marketing, web design (artwork kinds 2, 1, 0)
+  const screens = [2, 1, 0].map((k) => {
     const mat = glassMaterial({
       map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,
       accent: ACCENT ? ACCENT.hex : 0x2f6dff, shared: glassPass.uniforms,
@@ -437,6 +476,17 @@ async function boot() {
     const focusDist = walk === null
       ? placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION })
       : walkCamera(camera, walk, { mobile, time });
+    if (portalStart && MOTION && walk === null) {
+      // Command Center: rise out of the seats and tip up into the rafters, the lens opening as it goes
+      const p = Math.min(1, (performance.now() - portalStart) / 1500);
+      const e = p * p * (3 - 2 * p);
+      camera.getWorldDirection(_portalDir);
+      camera.position.addScaledVector(_portalDir, 16 * e * e); // push in toward the halo over the stage
+      camera.position.y += 6 * e;                               // and up past it, into the rafters
+      camera.rotateX(0.42 * e);
+      camera.fov += 14 * e * e;
+      camera.updateProjectionMatrix();
+    }
     camera.updateMatrixWorld();
     screens.forEach((s, i) => placeScreen(s, i, T, camera, { mobile, velocity, motion: MOTION, dt, snap: TEST }));
     syncContent(mobile);

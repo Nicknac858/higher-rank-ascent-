@@ -215,7 +215,8 @@ html.lite .menu-pill::before { -webkit-backdrop-filter: none; backdrop-filter: n
 }
 @keyframes live-pulse { 50% { opacity: 0.35; transform: scale(0.75); } }
 /* Command Center: a little locked, a little mysterious */
-.to-command .lock { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; fill: currentColor; opacity: 0.7; }
+.to-command .go { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; fill: currentColor; opacity: 0.8; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (hover: hover) { .to-command:hover .go { transform: translate(1.5px, -1.5px); } }
 .btn.to-command { letter-spacing: 0.06em; text-transform: uppercase; font-size: 13px; }
 
 /* buttons */
@@ -313,14 +314,14 @@ main { position: relative; z-index: 2; }
 @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
   .solid > .face { color: var(--ink); background: none; }
 }
-.svc[data-svc="0"] .solid { --rim: #2f7dff; }
-.svc[data-svc="1"] .solid { --rim: #ff3d9a; }
-.svc[data-svc="2"] .solid { --rim: #9d00ff; }
+.svc[data-kind="web"] .solid { --rim: #2f7dff; }
+.svc[data-kind="marketing"] .solid { --rim: #ff3d9a; }
+.svc[data-kind="events"] .solid { --rim: #9d00ff; }
 
 /* services */
 .services { position: relative; height: 300vh; height: 300svh; }
 .pin { position: sticky; top: 0; height: 100vh; height: 100svh; }
-.anchor { position: absolute; left: 0; top: 66.6%; width: 1px; height: 1px; }
+.anchor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; } /* Events: the first window */
 .svc {
   position: absolute; left: var(--pad); top: 50%;
   width: min(34vw, 470px);
@@ -527,3 +528,29 @@ html.wo-in .giant, html.wo-in .hero-copy { animation: wo-rise 1.2s cubic-bezier(
 html.wo-in .hero-copy { animation-delay: 0.25s; }
 @keyframes wo-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes wo-rise { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Command Center hand-off: the fly-up into the Higher Rank studio site ----------
+   While the camera rises into the rafters, light pours down from above, the brand mark and name come
+   up with a line of light filling beneath them, and the frame settles to near-black so the studio site
+   arrives on a dark page. */
+.portal { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; pointer-events: none; visibility: hidden; opacity: 0; }
+.portal-shaft { position: absolute; inset: 0; background: radial-gradient(120% 75% at 50% -12%, rgba(157, 0, 255, 0.6), rgba(47, 125, 255, 0.28) 42%, rgba(5, 4, 12, 0) 72%); }
+.portal::after { content: ''; position: absolute; inset: 0; background: #05040c; opacity: 0; }
+.portal-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; transform: translateY(12px); }
+.portal-mark { width: 46px; height: 46px; fill: #c9a0ff; filter: drop-shadow(0 0 14px rgba(157, 0, 255, 0.8)); }
+.portal-title { font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: 0.18em; font-size: clamp(14px, 1.4vw, 20px); color: #eef0ff; text-shadow: 0 0 18px rgba(157, 0, 255, 0.6); }
+.portal-line { width: 180px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #2f7dff, #c04bff 55%, #ff3d9a); box-shadow: 0 0 10px rgba(192, 75, 255, 0.8); transform: scaleX(0); transform-origin: 0 50%; }
+/* the page's words step aside so the camera move reads clean */
+html.portal-go main, html.portal-go .nav { opacity: 0; transition: opacity 0.45s ease; pointer-events: none; }
+html.portal-go .portal { visibility: visible; animation: portal-in 1.7s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+html.portal-go .portal::after { animation: portal-dark 1.7s ease-in forwards; }
+html.portal-go .portal-card { animation: portal-card 1.7s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+html.portal-go .portal-line { animation: portal-line 1.5s 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes portal-in { 0% { opacity: 0; } 30% { opacity: 0.45; } 100% { opacity: 1; } }
+@keyframes portal-dark { 0%, 45% { opacity: 0; } 100% { opacity: 0.9; } }
+@keyframes portal-card { 0%, 22% { opacity: 0; transform: translateY(12px); } 60%, 100% { opacity: 1; transform: none; } }
+@keyframes portal-line { to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  html.portal-go .portal, html.portal-go .portal::after, html.portal-go .portal-card { animation-duration: 0.42s; }
+  html.portal-go .portal-line { animation: none; transform: none; }
+}

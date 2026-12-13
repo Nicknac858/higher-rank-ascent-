@@ -11,6 +11,7 @@
     <meta name="claude:search" content="A cinematic website for Higher Rank that opens with a title-fight walkout: a dark tunnel, an Enter the Arena button, then a video of the walk into a lit esports arena with crowd noise, camera flashes and a concert light show, fading into a live 3D arena homepage about web design, marketing and live events." />
     <meta name="description" content="Higher Rank designs websites, runs marketing and produces live events, including esports tournaments it produces and sponsors from 2027." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://higher-rank-website.vercel.app" />
     <!-- link previews (Messages, Slack, Discord, email) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Higher Rank" />
@@ -64,7 +65,7 @@
       </a>
       <nav class="menu" aria-label="Primary">
         <span class="menu-pill" aria-hidden="true"></span>
-        <a class="to-command" href="#services" data-section="services"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7zm1.5 0h3V5a1.5 1.5 0 0 0-3 0z"/></svg>Command Center</a>
+        <a class="to-command" href="https://higher-rank-website.vercel.app/" aria-label="Command Center, opens the Higher Rank studio site"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3h7.5v7.5h-1.7V5.9l-6.9 6.9-1.2-1.2 6.9-6.9H5.5z"/></svg>Command Center</a>
         <a href="#events" data-section="events">Events</a>
         <a class="to-tourney hot" href="./tournament.html#enter"><span class="hot-edge" aria-hidden="true"></span><span class="live-dot" aria-hidden="true"></span>Tournament</a>
         <a class="cta quiet" href="#contact"><span class="long">Discuss your project</span><span class="short">Contact</span></a>
@@ -79,7 +80,7 @@
             <p class="lede">We build websites, run marketing and produce live events, including esports tournaments we produce and sponsor, starting in 2027.</p>
             <div class="actions">
               <a class="btn hot" href="./tournament.html#enter"><span class="hot-edge" aria-hidden="true"></span><span class="live-dot" aria-hidden="true"></span>Enter the Tournament</a>
-              <a class="btn ghost to-command" href="#services"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7zm1.5 0h3V5a1.5 1.5 0 0 0-3 0z"/></svg>Command Center</a>
+              <a class="btn ghost to-command" href="https://higher-rank-website.vercel.app/" aria-label="Command Center, opens the Higher Rank studio site"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3h7.5v7.5h-1.7V5.9l-6.9 6.9-1.2-1.2 6.9-6.9H5.5z"/></svg>Command Center</a>
             </div>
           </div>
           <p class="scroll" aria-hidden="true">Scroll</p>
@@ -92,15 +93,7 @@
 
       <section class="services" id="services" aria-label="What we do">
         <div class="pin">
-          <article class="svc" data-svc="0">
-            <h2 class="solid" data-text="Web design"><span class="face">Web design</span></h2>
-            <p>Websites planned, designed and built from the first sketch to launch, with structure, speed and search basics handled.</p>
-          </article>
-          <article class="svc" data-svc="1">
-            <h2 class="solid" data-text="Marketing"><span class="face">Marketing</span></h2>
-            <p>Campaigns, content and social that put your brand in front of the right people, with straight reporting on what worked.</p>
-          </article>
-          <article class="svc" data-svc="2">
+          <article class="svc" data-svc="0" data-kind="events">
             <h2 class="solid" data-text="Live events &amp; esports"><span class="face">Live events &amp; esports</span></h2>
             <p>Live events from format to final round. From 2027, esports tournaments that we produce and sponsor ourselves.</p>
             <a class="arena-tab" href="./tournament.html#enter">
@@ -124,6 +117,14 @@
               </span>
             </a>
           </article>
+          <article class="svc" data-svc="1" data-kind="marketing">
+            <h2 class="solid" data-text="Marketing"><span class="face">Marketing</span></h2>
+            <p>Campaigns, content and social that put your brand in front of the right people, with straight reporting on what worked.</p>
+          </article>
+          <article class="svc" data-svc="2" data-kind="web">
+            <h2 class="solid" data-text="Web design"><span class="face">Web design</span></h2>
+            <p>Websites planned, designed and built from the first sketch to launch, with structure, speed and search basics handled.</p>
+          </article>
         </div>
         <span class="anchor" id="events" aria-hidden="true"></span>
       </section>
@@ -143,6 +144,15 @@
         </footer>
       </section>
     </main>
+
+    <div class="portal" aria-hidden="true">
+      <div class="portal-shaft"></div>
+      <div class="portal-card">
+        <svg class="portal-mark" viewBox="0 0 20 20"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg>
+        <span class="portal-title">Command Center</span>
+        <span class="portal-line"></span>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>
