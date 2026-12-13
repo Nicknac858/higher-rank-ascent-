@@ -341,25 +341,27 @@ function nameplate() {
     g.restore();
   };
   // four marks: one at each end and one either side of the name
-  const tg = g.createLinearGradient(0, H / 2 - 50, 0, H / 2 + 50);
+  const tg = g.createLinearGradient(0, H / 2 - 62, 0, H / 2 + 62);
   tg.addColorStop(0, '#ffffff');
   tg.addColorStop(1, '#dcc4ff');
   g.fillStyle = tg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const room = W - 2 * 400;
-  let size = 118;
+  // the name as large as the band allows: bigger letters read more clearly than more pixels
+  const room = W - 2 * 330;
+  let size = 152;
   g.font = `800 ${size}px ${DISPLAY}`;
   size = Math.floor(size * Math.min(1, room / g.measureText('HIGHER RANK').width));
   g.font = `800 ${size}px ${DISPLAY}`;
   const tw = g.measureText('HIGHER RANK').width;
   chev(W / 2 - tw / 2 - 170, false);
   chev(W / 2 + tw / 2 + 40, true);
-  g.lineJoin = 'round';
-  g.lineWidth = 7;
-  g.strokeStyle = '#0b0418';
-  g.strokeText('HIGHER RANK', W / 2, H / 2 + 6);
-  g.fillText('HIGHER RANK', W / 2, H / 2 + 6);
+  // a soft dark shadow lifts the letters off the band; an outline would eat into their shapes
+  g.shadowColor = 'rgba(4, 1, 14, 0.95)';
+  g.shadowBlur = 8;
+  g.shadowOffsetY = 3;
+  g.fillText('HIGHER RANK', W / 2, H / 2 + 7);
+  g.shadowColor = 'transparent';
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
