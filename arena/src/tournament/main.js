@@ -27,9 +27,10 @@ seamAll();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
-// which take on the Reactor trophy (1-4); the review switcher below is for the owner's preview only
-const REACTOR = Math.min(REACTOR_NAMES.length, Math.max(1, Number(params.get('reactor')) || 1));
-const REVIEW_TROPHY = true;
+// which take on the Reactor trophy: 2 = Atom, the owner's pick (12 Dec). ?reactor=1-4 still shows the
+// others; REVIEW_TROPHY puts the switcher back for a review build
+const REACTOR = Math.min(REACTOR_NAMES.length, Math.max(1, Number(params.get('reactor')) || 2));
+const REVIEW_TROPHY = false;
 if (REVIEW_TROPHY && !TEST) {
   const box = document.createElement('nav');
   box.className = 'review-switch';
