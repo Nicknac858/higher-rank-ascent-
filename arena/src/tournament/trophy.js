@@ -58,15 +58,24 @@ function ringLightMaterial(accent) {
   });
 }
 
+// a closed oval tube (half-width a, half-height b) in the XY plane; uv.x runs round it
+function ovalTube(a, b, radius, segments, radial) {
+  const pts = Array.from({ length: 72 }, (_, i) => {
+    const t = (i / 72) * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(t) * a, Math.sin(t) * b, 0);
+  });
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), segments, radius, radial, true);
+}
+
 // a violet aura round the whole core
 function auraTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, 'rgba(214,139,255,0.55)');
-  r.addColorStop(0.45, 'rgba(157,0,255,0.28)');
-  r.addColorStop(1, 'rgba(157,0,255,0)');
+  r.addColorStop(0, 'rgba(150,180,255,0.5)');
+  r.addColorStop(0.45, 'rgba(90,70,255,0.26)');
+  r.addColorStop(1, 'rgba(60,80,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);
@@ -82,8 +91,8 @@ function heartTexture() {
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   r.addColorStop(0, 'rgba(255,236,190,1)');
   r.addColorStop(0.25, 'rgba(255,165,50,0.85)');
-  r.addColorStop(0.6, 'rgba(255,43,214,0.25)');
-  r.addColorStop(1, 'rgba(157,0,255,0)');
+  r.addColorStop(0.6, 'rgba(110,90,255,0.22)');
+  r.addColorStop(1, 'rgba(60,90,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);
@@ -132,8 +141,8 @@ function coreMaterial() {
         float apexY = b1 < 1.25 ? uTop : uTop - stp;
         vec3 col;
         if (abs(n.z) > 0.55) {
-          vec3 left = ramp3(vec3(0.9, 0.96, 1.0), vec3(0.35, 0.67, 1.0), vec3(0.25, 0.12, 1.0), 0.55 * u + 0.5 * bar);
-          vec3 right = ramp3(vec3(1.0, 0.75, 0.93), vec3(1.0, 0.16, 0.69), vec3(0.36, 0.04, 1.0), 0.45 * u + 0.5 * bar);
+          vec3 left = ramp3(vec3(0.9, 0.96, 1.0), vec3(0.35, 0.67, 1.0), vec3(0.25, 0.12, 1.0), 0.22 + 0.55 * u + 0.45 * bar);
+          vec3 right = ramp3(vec3(0.94, 0.86, 1.0), vec3(0.58, 0.42, 1.0), vec3(0.3, 0.1, 1.0), 0.18 + 0.45 * u + 0.45 * bar);
           col = vLocal.x < 0.0 ? left : right;
           // the fold down the middle catches a little more light
           col += vec3(0.12) * exp(-ax / 0.025);
@@ -142,7 +151,7 @@ function coreMaterial() {
           col = mix(col, vLocal.x < 0.0 ? mix(vec3(0.03, 0.9, 0.64), vec3(0.1, 0.27, 1.0), u) : vec3(1.0, 0.88, 0.97), topEdge * 0.9);
           // the magenta line along the bottom edge
           float lowEdge = smoothstep(0.84, 0.9, bar) * (1.0 - smoothstep(0.96, 1.02, bar));
-          col = mix(col, vec3(1.0, 0.024, 0.67), lowEdge * 0.85);
+          col = mix(col, vec3(0.62, 0.05, 1.0), lowEdge * 0.75);
           // fine facet lines running down from the apex
           float facet = abs(ax - 0.62 * (apexY - vLocal.y));
           col += vec3(0.35) * (1.0 - smoothstep(0.0, 0.006, facet)) * step(0.08, bar) * step(bar, 0.85);
@@ -184,10 +193,10 @@ function atomRingMaterial(offset) {
       vec3 palette(float t){
         t = fract(t);
         vec3 cyan = vec3(0.03, 0.9, 0.64), blue = vec3(0.1, 0.27, 1.0), violet = vec3(0.53, 0.07, 1.0), magenta = vec3(1.0, 0.024, 0.67);
-        if (t < 0.25) return mix(cyan, blue, t * 4.0);
-        if (t < 0.5) return mix(blue, violet, t * 4.0 - 1.0);
-        if (t < 0.75) return mix(violet, magenta, t * 4.0 - 2.0);
-        return mix(magenta, cyan, t * 4.0 - 3.0);
+        if (t < 0.38) return mix(cyan, blue, t / 0.38);
+        if (t < 0.68) return mix(blue, violet, (t - 0.38) / 0.3);
+        if (t < 0.84) return mix(violet, magenta, (t - 0.68) / 0.16);
+        return mix(magenta, cyan, (t - 0.84) / 0.16);
       }
       void main(){
         vec3 col = palette(vUv.x + uOffset);
@@ -225,7 +234,7 @@ function motesMaterial() {
         vec2 p = gl_PointCoord - 0.5;
         float a = (1.0 - smoothstep(0.05, 0.12, abs(p.x))) * (1.0 - smoothstep(0.25, 0.5, abs(p.y)));
         float life = sin(3.14159 * clamp(vLife, 0.0, 1.0));
-        vec3 col = mix(vec3(1.0, 0.45, 0.85), vec3(1.0, 0.95, 0.82), vTint);
+        vec3 col = mix(vec3(0.55, 0.9, 1.0), vec3(1.0, 0.95, 0.82), vTint);
         gl_FragColor = vec4(col * a * life * uPower, 1.0);
       }
     `,
@@ -326,10 +335,12 @@ export const REACTORS = {
     { r: 1.0, tilt: 1.35, turn: 0.0, speed: 0.42, comet: 0.6 },
     { r: 0.92, tilt: -1.15, turn: 2.1, speed: -0.34, comet: -0.75 },
     { r: 0.84, tilt: 0.9, turn: 4.2, speed: 0.28, comet: 0.9 }] },
-  2: { name: 'Atom', core: 1.0, heart: 1.7, look: 'light', motes: true, centre: 2.02, arcRate: 1.3, rings: [
-    { r: 1.0, tilt: 1.38, turn: 0.35, speed: 0.42, comet: 0.45 },
-    { r: 0.97, tilt: 1.22, turn: 2.45, speed: -0.33, comet: -0.55 },
-    { r: 1.03, tilt: 1.47, turn: 4.3, speed: 0.27, comet: 0.6 }] },
+  // a / b: half-width / half-height of each oval; yaw turns it away from the viewer, lean tips it
+  // left or right; osc sways the yaw so the arches move without losing the fan seen in the sketch
+  2: { name: 'Atom', core: 1.0, heart: 1.7, look: 'light', oval: true, motes: true, centre: 2.16, arcRate: 1.3, rings: [
+    { r: 1.0, a: 0.8, b: 1.16, yaw: 0.28, lean: 0.17, osc: 0.32, oscSpeed: 0.5, comet: 0.45 },
+    { r: 1.0, a: 0.86, b: 1.08, yaw: -0.78, lean: -0.22, osc: 0.28, oscSpeed: 0.41, comet: -0.55 },
+    { r: 1.0, a: 0.76, b: 1.2, yaw: 1.22, lean: 0.05, osc: 0.36, oscSpeed: 0.33, comet: 0.6 }] },
   3: { name: 'Gimbal', core: 0.85, heart: 1.1, look: 'gimbal', tube: 0.04, arcRate: 1.0, rings: [
     { r: 1.06, speed: 0.3, comet: 0.5 },
     { r: 0.93, speed: 0.55, comet: -0.65 },
@@ -469,7 +480,7 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
   // (see update) and whose scale is the ring's radius, so every look shares the fold into a halo
   const HALO = 0.98; // the radius they all fold to on the Drop in
   const tubular = fine ? 160 : 72;
-  const glowMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(V.look === 'light' ? 0x4f7dff : accent), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const rings = V.rings.map((d, i) => {
     const holder = new THREE.Group();
     holder.position.y = CENTRE;
@@ -490,8 +501,13 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
       }
     } else if (V.look === 'light') {
       const atom = atomRingMaterial(i * 0.31);
-      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.015, 8, tubular), atom));
-      holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 10, tubular), glowMat));
+      if (V.oval) {
+        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.015, tubular, 8), atom));
+        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.04, tubular, 10), glowMat));
+      } else {
+        holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.015, 8, tubular), atom));
+        holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 10, tubular), glowMat));
+      }
       return { d, holder, lightMat: atom, head: Math.random(), turn: d.turn || 0, roll: 0, a: 0 };
     } else {
       // three arcs with gaps between them, rolling round; a faint full ring of glow behind
@@ -561,7 +577,7 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
     sample(onRing, inCore) {
       const r = rings[(Math.random() * rings.length) | 0];
       const a = Math.random() * Math.PI * 2;
-      onRing.set(Math.cos(a), Math.sin(a), 0);
+      onRing.set(Math.cos(a) * (r.d.a || 1), Math.sin(a) * (r.d.b || 1), 0);
       r.holder.localToWorld(onRing);
       if (inCore) {
         inCore.set((Math.random() - 0.5) * CORE.w * 1.2, CORE_H / 2 + (Math.random() - 0.5) * CORE_H * 0.7, (Math.random() - 0.5) * CORE.depth);
@@ -594,7 +610,11 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
       rings.forEach((r, i) => {
         const d = r.d;
         const sp = dt * motion * (1 + 5 * surge);
-        if (V.look === 'gimbal') {
+        if (V.oval) {
+          // the fan of arches turns with the viewer (like the core), each one swaying on its own
+          _q.setFromAxisAngle(_Y, faceAz + d.yaw + (motion ? Math.sin(time * d.oscSpeed + i * 1.7) * d.osc : 0))
+            .multiply(_q2.setFromAxisAngle(_Z, d.lean));
+        } else if (V.look === 'gimbal') {
           // nested: the outer ring yaws, the middle one swings in it, the inner one in that
           r.a += sp * d.speed;
           if (i === 0) _q.setFromAxisAngle(_Y, motion ? r.a : 0.4);
@@ -611,7 +631,11 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
         // Drop in: every ring folds flat into one halo round the core
         _qf.setFromAxisAngle(_X, Math.PI / 2).multiply(_q3.setFromAxisAngle(_Z, r.roll));
         r.holder.quaternion.copy(_q).slerp(_qf, fold);
-        r.holder.scale.setScalar(d.r + (HALO + (i - 1) * 0.035 - d.r) * fold);
+        if (V.oval) {
+          // on the fold each oval rounds out into the halo
+          const h = HALO + (i - 1) * 0.035;
+          r.holder.scale.set(1 + (h / d.a - 1) * fold, 1 + (h / d.b - 1) * fold, 1);
+        } else r.holder.scale.setScalar(d.r + (HALO + (i - 1) * 0.035 - d.r) * fold);
         r.holder.position.y = CENTRE + (i - 1) * 0.03 * fold;
         r.head = (r.head + dt * motion * d.comet * (1 + 3 * surge) + 1) % 1;
         r.lightMat.uniforms.uHead.value = r.head;
