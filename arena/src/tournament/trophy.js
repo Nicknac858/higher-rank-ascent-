@@ -176,71 +176,104 @@ function coreMaterial() {
   });
 }
 
-// A ring of pure light as in the sketch: its colour runs round it (cyan, blue, violet, magenta), a
-// white streak travels round (uHead), and the half behind the core is dimmer than the half in front.
+// A ring of pure light as in the sketch, drawn like a neon tube: brightest down its middle, soft at
+// its edges (no hard, aliased silhouette), its colour running round it (cyan, blue, violet, a short
+// run of magenta), a white streak travelling round (uHead), the half behind the core dimmer.
+const RING_PALETTE = /* glsl */ `
+  vec3 palette(float t){
+    t = fract(t);
+    vec3 cyan = vec3(0.03, 0.9, 0.64), blue = vec3(0.1, 0.27, 1.0), violet = vec3(0.53, 0.07, 1.0), magenta = vec3(1.0, 0.024, 0.67);
+    if (t < 0.38) return mix(cyan, blue, t / 0.38);
+    if (t < 0.68) return mix(blue, violet, (t - 0.38) / 0.3);
+    if (t < 0.84) return mix(violet, magenta, (t - 0.68) / 0.16);
+    return mix(magenta, cyan, (t - 0.84) / 0.16);
+  }
+`;
+const RING_VERT = /* glsl */ `
+  varying vec2 vUv; varying float vFront; varying float vFacing;
+  void main(){
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec3 c = modelMatrix[3].xyz;
+    vec3 v = normalize(cameraPosition - wp.xyz);
+    vFront = dot(normalize(wp.xyz - c), normalize(cameraPosition - c));
+    vFacing = abs(dot(normalize(mat3(modelMatrix) * normal), v));
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
 function atomRingMaterial(offset) {
   return new THREE.ShaderMaterial({
     toneMapped: false,
     uniforms: { uHead: { value: 0 }, uPower: { value: 0 }, uOffset: { value: offset } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv; varying float vFront;
-      void main(){
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vec3 c = modelMatrix[3].xyz;
-        vFront = dot(normalize(wp.xyz - c), normalize(cameraPosition - c));
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
+    vertexShader: RING_VERT,
     fragmentShader: /* glsl */ `
       uniform float uHead, uPower, uOffset;
-      varying vec2 vUv; varying float vFront;
-      vec3 palette(float t){
-        t = fract(t);
-        vec3 cyan = vec3(0.03, 0.9, 0.64), blue = vec3(0.1, 0.27, 1.0), violet = vec3(0.53, 0.07, 1.0), magenta = vec3(1.0, 0.024, 0.67);
-        if (t < 0.38) return mix(cyan, blue, t / 0.38);
-        if (t < 0.68) return mix(blue, violet, (t - 0.38) / 0.3);
-        if (t < 0.84) return mix(violet, magenta, (t - 0.68) / 0.16);
-        return mix(magenta, cyan, (t - 0.84) / 0.16);
-      }
+      varying vec2 vUv; varying float vFront; varying float vFacing;
+      ${RING_PALETTE}
       void main(){
         vec3 col = palette(vUv.x + uOffset);
-        // the white streak: a crisp arc with soft ends
         float d = fract(uHead - vUv.x);
         float streak = smoothstep(0.0, 0.015, d) * (1.0 - smoothstep(0.1, 0.14, d));
-        col = mix(col, vec3(1.0, 0.98, 1.0), streak);
+        float core = pow(clamp(vFacing, 0.0, 1.0), 6.0);
+        col = mix(col, vec3(1.0, 0.98, 1.0), clamp(streak + core * 0.45, 0.0, 1.0));
+        float body = 0.35 + 0.65 * pow(clamp(vFacing, 0.0, 1.0), 0.8);
         float side = mix(0.35, 1.0, smoothstep(-0.35, 0.25, vFront));
-        gl_FragColor = vec4(col * side * uPower * (1.0 + 0.5 * streak), 1.0);
+        gl_FragColor = vec4(col * body * side * uPower * (1.0 + 0.5 * streak), 1.0);
+      }
+    `,
+  });
+}
+// the soft glow round each ring, in the ring's own colours, fading to nothing at its edges
+function atomGlowMaterial(offset) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uPower: { value: 0 }, uOffset: { value: offset } },
+    vertexShader: RING_VERT,
+    fragmentShader: /* glsl */ `
+      uniform float uPower, uOffset;
+      varying vec2 vUv; varying float vFront; varying float vFacing;
+      ${RING_PALETTE}
+      void main(){
+        float a = pow(clamp(vFacing, 0.0, 1.0), 2.6) * 0.32;
+        float side = mix(0.4, 1.0, smoothstep(-0.35, 0.25, vFront));
+        gl_FragColor = vec4(palette(vUv.x + uOffset) * a * side * uPower, 1.0);
       }
     `,
   });
 }
 
-// rising motes over the core, like the sketch's sparks: short soft streaks drifting up and fading
+// rising light over the core: many small sparks, each a sharp bright point in a soft halo with a
+// short trail below it, sized in the world (smaller further away) and twinkling as they climb
 function motesMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-    uniforms: { uScale: { value: 1500 }, uPower: { value: 0 } },
+    uniforms: { uScale: { value: 600 }, uPower: { value: 0 }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute float aLife; attribute float aTint;
-      uniform float uScale;
-      varying float vLife; varying float vTint;
+      attribute float aLife; attribute float aTint; attribute float aSize;
+      uniform float uScale, uTime;
+      varying float vLife; varying float vTint; varying float vTw;
       void main(){
         vLife = aLife; vTint = aTint;
+        vTw = 0.7 + 0.3 * sin(uTime * 9.0 + aTint * 40.0);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = uScale * 0.09 / max(0.1, -mv.z);
+        gl_PointSize = clamp(aSize * uScale / max(0.1, -mv.z), 2.0, 26.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uPower;
-      varying float vLife; varying float vTint;
+      varying float vLife; varying float vTint; varying float vTw;
       void main(){
         vec2 p = gl_PointCoord - 0.5;
-        float a = (1.0 - smoothstep(0.05, 0.12, abs(p.x))) * (1.0 - smoothstep(0.25, 0.5, abs(p.y)));
+        float r2 = dot(p, p);
+        float core = exp(-r2 * 75.0);
+        float halo = exp(-r2 * 16.0) * 0.32;
+        float tail = exp(-p.x * p.x * 500.0) * smoothstep(0.5, 0.0, p.y) * step(0.0, p.y) * 0.7;
         float life = sin(3.14159 * clamp(vLife, 0.0, 1.0));
-        vec3 col = mix(vec3(0.55, 0.9, 1.0), vec3(1.0, 0.95, 0.82), vTint);
-        gl_FragColor = vec4(col * a * life * uPower, 1.0);
+        vec3 cool = vec3(0.55, 0.88, 1.0), warm = vec3(1.0, 0.92, 0.75), lav = vec3(0.78, 0.66, 1.0);
+        vec3 col = vTint < 0.5 ? mix(cool, lav, vTint * 2.0) : mix(lav, warm, vTint * 2.0 - 1.0);
+        col = mix(col, vec3(1.0), core * 0.6);
+        gl_FragColor = vec4(col * (core * 1.6 + halo + tail) * life * vTw * uPower, 1.0);
       }
     `,
   });
@@ -274,11 +307,12 @@ function shockMaterial(accent) {
 // it turns gently so one name always faces the camera, from the front and from every team's close-up. Higher Rank chevrons at each end, dark glass edged in the site's
 // colours (blue, ultraviolet, magenta, gold). No soft glows: they bloomed into a haze.
 function nameplate() {
-  const W = 2048, H = 260;
+  const W = 2048, H = 260; // layout units; the canvas is drawn at twice this so the name stays sharp
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  c.width = W * 2;
+  c.height = H * 2;
   const g = c.getContext('2d');
+  g.scale(2, 2);
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#22103d');
   bg.addColorStop(1, '#09051a');
@@ -467,19 +501,31 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
   aura.scale.set(2.3, 2.6, 1);
   aura.position.y = CENTRE;
   body.add(aura);
-  // sparks drifting up off the top of the core
+  // light rising off the core: many small sparks drifting up through the arches
   let motes = null;
-  const MOTES = 26;
+  const MOTES = fine ? 140 : 60;
   const mote = [];
+  const _buf = new THREE.Vector2();
   if (V.motes) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOTES * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aLife', new THREE.BufferAttribute(new Float32Array(MOTES), 1).setUsage(THREE.DynamicDrawUsage));
     const tint = new Float32Array(MOTES);
-    for (let i = 0; i < MOTES; i++) { tint[i] = i % 3 === 0 ? 1 : 0; mote.push({ life: Math.random(), speed: 0, x: 0, y: 0, z: 0 }); }
+    const size = new Float32Array(MOTES);
+    for (let i = 0; i < MOTES; i++) {
+      tint[i] = Math.random();
+      size[i] = 0.03 + Math.random() * 0.04;
+      mote.push({ life: Math.random(), speed: 0, x: 0, y: 0, z: 0, ph: Math.random() * 6.28, sway: 0 });
+    }
     g.setAttribute('aTint', new THREE.BufferAttribute(tint, 1));
+    g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
     motes = new THREE.Points(g, motesMaterial());
     motes.frustumCulled = false;
+    // the sparks keep their size in the world: pixels per unit at one unit away, for this camera
+    motes.onBeforeRender = (renderer, scene, camera) => {
+      renderer.getDrawingBufferSize(_buf);
+      motes.material.uniforms.uScale.value = _buf.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov || 40) / 2));
+    };
     body.add(motes);
   }
 
@@ -509,8 +555,10 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
     } else if (V.look === 'light') {
       const atom = atomRingMaterial(i * 0.31);
       if (V.oval) {
-        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.015, tubular, 8), atom));
-        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.04, tubular, 10), glowMat));
+        const glow = atomGlowMaterial(i * 0.31);
+        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.018, fine ? 256 : 120, fine ? 10 : 8), atom));
+        holder.add(new THREE.Mesh(ovalTube(d.a, d.b, 0.075, fine ? 160 : 96, fine ? 8 : 6), glow));
+        return { d, holder, lightMat: atom, glow, head: Math.random(), turn: d.turn || 0, roll: 0, a: 0 };
       } else {
         holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.015, 8, tubular), atom));
         holder.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 10, tubular), glowMat));
@@ -619,8 +667,12 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
         const sp = dt * motion * (1 + 5 * surge);
         if (V.oval) {
           // the fan of arches turns with the viewer (like the core), each one swaying on its own
-          _q.setFromAxisAngle(_Y, faceAz + d.yaw + (motion ? Math.sin(time * d.oscSpeed + i * 1.7) * d.osc : 0))
-            .multiply(_q2.setFromAxisAngle(_Z, d.lean));
+          // two slow swings at unrelated rates (never quite repeating) turn each arch a little
+          // further one way, then back; the lean breathes too
+          const t = motion ? time : 0;
+          const yaw = d.yaw + Math.sin(t * d.oscSpeed + i * 1.7) * (d.osc + 0.3) + Math.sin(t * d.oscSpeed * 2.37 + i * 4.1) * 0.12;
+          const lean = d.lean + Math.sin(t * 0.47 + i * 2.3) * 0.07;
+          _q.setFromAxisAngle(_Y, faceAz + yaw).multiply(_q2.setFromAxisAngle(_Z, lean));
         } else if (V.look === 'gimbal') {
           // nested: the outer ring yaws, the middle one swings in it, the inner one in that
           r.a += sp * d.speed;
@@ -646,6 +698,7 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
         r.holder.position.y = CENTRE + (i - 1) * 0.03 * fold;
         r.head = (r.head + dt * motion * d.comet * (1 + 3 * surge) + 1) % 1;
         r.lightMat.uniforms.uHead.value = r.head;
+        if (r.glow) r.glow.uniforms.uPower.value = 0.25 + 0.8 * ignite + 1.0 * surge;
         r.lightMat.uniforms.uPower.value = V.look === 'light' ? 0.25 + 0.8 * ignite + 1.0 * surge : 0.25 + 1.4 * ignite + 1.6 * surge;
       });
       pins.forEach((g, j) => {
@@ -670,22 +723,26 @@ export function buildTrophy({ accent, accentCss, detail = 1, variant = 1 }) {
         const pos = motes.geometry.attributes.position.array;
         const life = motes.geometry.attributes.aLife.array;
         mote.forEach((m, i) => {
-          m.life += dt * (motion ? 0.4 : 0);
+          m.life += dt * (motion ? 0.32 : 0);
           if (m.life >= 1 || m.speed === 0) {
             m.life = m.speed === 0 ? Math.random() : 0;
-            m.x = (Math.random() - 0.5) * 1.3;
-            m.z = (Math.random() - 0.5) * 0.6;
-            m.y = CENTRE + 0.1 + Math.random() * 0.4;
-            m.speed = 0.35 + Math.random() * 0.45;
+            // round the core and through the arches, not inside the core where they'd be hidden
+            const a = Math.random() * Math.PI * 2, rr = 0.32 + Math.random() * 0.6;
+            m.x = Math.cos(a) * rr;
+            m.z = Math.sin(a) * rr * 0.7;
+            m.y = CENTRE - 0.9 + Math.random() * 1.0;
+            m.speed = 0.5 + Math.random() * 0.7;
+            m.sway = 0.02 + Math.random() * 0.05;
           }
-          pos[i * 3] = m.x;
-          pos[i * 3 + 1] = m.y + m.life * m.speed * 2.2;
-          pos[i * 3 + 2] = m.z;
+          pos[i * 3] = m.x + Math.sin(time * 1.3 + m.ph) * m.sway;
+          pos[i * 3 + 1] = m.y + m.life * m.speed * 2.0;
+          pos[i * 3 + 2] = m.z + Math.cos(time * 1.1 + m.ph) * m.sway;
           life[i] = m.life;
         });
         motes.geometry.attributes.position.needsUpdate = true;
         motes.geometry.attributes.aLife.needsUpdate = true;
-        motes.material.uniforms.uPower.value = (0.6 * ignite + 0.8 * surge) * (motion ? 1 : 0);
+        motes.material.uniforms.uPower.value = (2.2 * ignite + 1.6 * surge) * (motion ? 1 : 0);
+        motes.material.uniforms.uTime.value = time;
       }
       gemMat.uniforms.uIgnite.value = ignite;
       gemMat.uniforms.uSurge.value = surge;
