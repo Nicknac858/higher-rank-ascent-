@@ -51,10 +51,10 @@ if (PAGE_DIAG.has('flat')) html.classList.add('diag-flat');
 const probe = document.querySelector('.probe');
 const svcEls = [...document.querySelectorAll('.svc')];
 
-// Command Center: the way into the Higher Rank studio site. A plain click plays the fly-up (the camera
-// rises into the rafters while the hand-off layer lights up), then the browser goes there. Modified
+// Command Center: the way up into the Command Center room (command.html). A plain click plays the fly-up
+// (the camera rises into the rafters while the hand-off layer lights up), then the room loads. Modified
 // clicks (new tab, new window) and visits without JavaScript simply follow the link.
-const PORTAL_URL = 'https://higher-rank-website.vercel.app/';
+const PORTAL_URL = './command.html';
 const PORTAL_MS = MOTION ? 1700 : 420;
 let portalStart = 0; // performance.now() when the fly-up began; 0 when idle
 let portalTimer = 0;
@@ -80,7 +80,7 @@ document.querySelectorAll('a.to-command').forEach((a) => {
   a.addEventListener('pointerenter', prefetchPortal, { once: true });
   a.addEventListener('focus', prefetchPortal, { once: true });
 });
-// coming back from the studio site (page restored from the back/forward cache): reset
+// coming back from the Command Center (page restored from the back/forward cache): reset
 addEventListener('pageshow', (e) => {
   if (!e.persisted || !portalStart) return;
   clearTimeout(portalTimer);

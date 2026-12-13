@@ -529,9 +529,9 @@ html.wo-in .hero-copy { animation-delay: 0.25s; }
 @keyframes wo-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes wo-rise { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
 
-/* ---------- Command Center hand-off: the fly-up into the Higher Rank studio site ----------
+/* ---------- Command Center hand-off: the fly-up into the Command Center room ----------
    While the camera rises into the rafters, light pours down from above, the brand mark and name come
-   up with a line of light filling beneath them, and the frame settles to near-black so the studio site
+   up with a line of light filling beneath them, and the frame settles to near-black so the room
    arrives on a dark page. */
 .portal { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; pointer-events: none; visibility: hidden; opacity: 0; }
 .portal-shaft { position: absolute; inset: 0; background: radial-gradient(120% 75% at 50% -12%, rgba(157, 0, 255, 0.6), rgba(47, 125, 255, 0.28) 42%, rgba(5, 4, 12, 0) 72%); }
