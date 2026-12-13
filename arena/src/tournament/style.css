@@ -150,7 +150,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .card::after { inset: 1.5px; background: var(--bevel), var(--fill); }
 /* the side of the banner, showing below its face, and the shadow it throws on the stage behind */
 .card .slab { position: absolute; inset: 0; z-index: -3; clip-path: var(--shape); transform: translateY(var(--depth)); background: linear-gradient(180deg, #5b27a6, #2a0c5e 50%, #13052c); }
-.card .cast { position: absolute; left: 6%; right: 6%; top: 35%; bottom: calc(-1 * var(--depth) - 10px); z-index: -4; border-radius: 50%; background: rgba(4, 0, 16, 0.6); filter: blur(10px); }
+.card .cast { position: absolute; left: -2%; right: -2%; top: 25%; bottom: calc(-1 * var(--depth) - 18px); z-index: -4; background: radial-gradient(closest-side, rgba(4, 0, 16, 0.62), rgba(4, 0, 16, 0.3) 55%, rgba(4, 0, 16, 0)); }
 .card .tip { position: absolute; top: 50%; right: 0; width: 0; height: 0; }
 .grid-right .card .tip { left: 0; right: auto; }
 .card strong {
@@ -175,11 +175,11 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 
 /* a duo that's locked in: gold-to-aqua edge, gold number, and each seat a solid plate with the
    player tag and a CONFIRMED tick; a slow glint runs across the banner */
-.card.confirmed {
-  --edge: conic-gradient(from var(--spin), #ffb547, #2ff3d2, #2f7dff, #9d00ff, #ff3d9a, #ffb547);
+/* the moving edge animates on the edge layer alone, so nothing else in the banner restyles each frame */
+.card.confirmed::before {
+  background: conic-gradient(from var(--spin), #ffb547, #2ff3d2, #2f7dff, #9d00ff, #ff3d9a, #ffb547);
   animation: tab-spin 5s linear infinite;
 }
-.grid-right .card.confirmed { --edge: conic-gradient(from var(--spin), #ffb547, #2ff3d2, #2f7dff, #9d00ff, #ff3d9a, #ffb547); }
 .card.confirmed .slab { background: linear-gradient(180deg, #b23a7c, #5a1046 50%, #22062a); }
 .card.confirmed::after { background: var(--bevel), linear-gradient(106deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
 .grid-right .card.confirmed::after { background: var(--bevel), linear-gradient(254deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
@@ -344,9 +344,15 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 @media (prefers-reduced-motion: reduce) {
   .drop-view .big, .badge-halo, .drop-view .sub { animation: none; }
   .gate, .headline, .deck, .card, .arena-ui.dropping { transition: none; }
-  .card .seat, .card.confirmed, .card.confirmed .glint { animation: none !important; }
+  .card .seat, .card.confirmed::before, .card.confirmed .glint { animation: none !important; }
 }
 
 /* without WebGL: the grid and copy over the still image */
 html.no-gl .gate { display: none; }
+
+/* light profile (work laptops): the crisp 3D edges stay, the blurred shadow steps go, since the
+   locked-in banners repaint every frame for their moving edge */
+html.lite .card strong { filter: drop-shadow(0 0.03em 0 #c2a2ff) drop-shadow(0 0.03em 0 #7f4bdc) drop-shadow(0 0.03em 0 #4f1f9e) drop-shadow(0 0.03em 0 #2b0c60); }
+html.lite .card.confirmed strong { filter: drop-shadow(0 0.03em 0 #ffc2dc) drop-shadow(0 0.03em 0 #e0508c) drop-shadow(0 0.03em 0 #9c1d5e) drop-shadow(0 0.03em 0 #5a0a38); }
+html.lite .card.confirmed .seats { filter: drop-shadow(0 1.5px 0 #4a0846); }
 html.no-gl .leads { display: none; }
