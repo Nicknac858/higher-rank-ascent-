@@ -38,6 +38,13 @@ export function buildGrid({ onHover, onPick }) {
     tip.className = 'tip';
     cast.ariaHidden = slab.ariaHidden = tip.ariaHidden = 'true';
     card.append(cast, slab, title, seats, tip);
+    if (team.confirmed) {
+      // the glint that runs across a locked-in banner (its own layer, above the raised seat plates)
+      const glint = document.createElement('span');
+      glint.className = 'glint';
+      glint.ariaHidden = 'true';
+      card.insertBefore(glint, tip);
+    }
     card._tip = tip;
     team.seats.forEach((name) => {
       const seat = document.createElement('span');
