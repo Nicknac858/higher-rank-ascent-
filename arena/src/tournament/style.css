@@ -28,8 +28,8 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .gate h1 {
   margin: 0 0 clamp(20px, 3.4vh, 36px); font-weight: 800; font-stretch: 125%; text-transform: uppercase;
   font-size: clamp(30px, min(3.5vw, 7vh), 78px); line-height: 0.92; letter-spacing: -0.012em;
-  text-shadow: 0 0.04em 0.3em rgba(0,0,0,0.85);
 }
+.gate h1 .hl-text { display: block; }
 .gate h1 br { display: none; }
 .hint { margin: 12px 0 0; font: 500 11px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
 
@@ -54,10 +54,60 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   margin: 0; width: max-content; max-width: calc(100vw - 2 * var(--pad)); text-align: center;
   font-weight: 800; font-stretch: 125%; text-transform: uppercase;
   font-size: clamp(22px, min(2.8vw, 5vh), 54px); line-height: 1; letter-spacing: -0.008em;
-  text-shadow: 0 2px 24px rgba(0,0,0,0.9);
+  padding: 0.34em 1.45em 0.46em; isolation: isolate;
   transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.headline span { color: var(--accent-hi); }
+
+/* the title lettering (gate and stage): lit from above, white to lavender, set on an extruded
+   violet edge that steps darker as it goes back, then a soft cast shadow. The marks between the
+   words are the Higher Rank chevron, the rank-up symbol, in its warm-to-violet colours. */
+.hl-text {
+  display: inline-block;
+  filter:
+    drop-shadow(0 0.028em 0 #b896ff) drop-shadow(0 0.028em 0 #8d5ce8) drop-shadow(0 0.028em 0 #6c3bcc)
+    drop-shadow(0 0.028em 0 #4f229e) drop-shadow(0 0.028em 0 #351170) drop-shadow(0 0.028em 0 #210848)
+    drop-shadow(0 0.12em 0.16em rgba(0, 0, 0, 0.8));
+}
+.hl-text .w {
+  background: linear-gradient(180deg, #ffffff 32%, #e6dbff 68%, #c6aaff);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hl-text .hi { background-image: linear-gradient(180deg, #f6ebff 18%, #cfa6ff 60%, #a266ff); }
+.rank {
+  display: inline-block; width: 0.64em; height: 0.64em; margin: 0 0.3em; vertical-align: -0.02em;
+  background: linear-gradient(180deg, #ffd48a 18%, #ff6fd8 52%, #b54bff 86%);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 3 16 15.4'%3E%3Cpath d='M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 3 16 15.4'%3E%3Cpath d='M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6zM2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the plate behind the stage title: a slab of dark glass with chevron ends, hung high and tipped
+   toward the viewer (top edge forward), so its underside shows as a band of violet below the face.
+   A gradient rim in the site's colours runs round it and a lit line along the top. */
+.plate {
+  --e: 0.92em;
+  --plate: polygon(var(--e) 0, calc(100% - var(--e)) 0, 100% 50%, calc(100% - var(--e)) 100%, var(--e) 100%, 0 50%);
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  transform: perspective(10em) rotateX(-24deg); transform-origin: 50% 0;
+}
+.plate::before, .plate::after, .plate > span { content: ''; position: absolute; clip-path: var(--plate); }
+/* only its lowest band shows below the face: lit along the top, falling to dark */
+.plate::before { inset: 0; z-index: 0; transform: translateY(0.3em); background: linear-gradient(180deg, #2a0d5c 76%, #a66cff 82%, #6a2fc8 90%, #2a0b5c 100%); }
+.plate::after {
+  inset: 0; z-index: 1;
+  background: linear-gradient(90deg, #2f7dff, #9d00ff 30%, #ff3d9a 62%, #ffb547 86%, #2ff3d2);
+}
+.plate > span {
+  inset: 2px; z-index: 2;
+  background:
+    linear-gradient(90deg, rgba(214,180,255,0) 6%, rgba(214,180,255,0.6) 50%, rgba(214,180,255,0) 94%) top / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(64,28,122,0.92), rgba(24,9,52,0.94) 46%, rgba(9,4,24,0.95));
+}
+/* violet light spilling from under the plate */
+.headline::after {
+  content: ''; position: absolute; left: 12%; right: 12%; bottom: -0.7em; height: 0.9em; z-index: -2; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(157,0,255,0.5), rgba(157,0,255,0)); filter: blur(6px);
+}
 .deck {
   position: absolute; left: 50%; bottom: clamp(14px, 3vh, 34px); transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 10px; width: max-content; max-width: 100vw;
@@ -71,7 +121,11 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 
 /* team banners: the Higher Rank chevron turned on its side, pointing at the duo's desk.
    The two columns bow like brackets so they hug the round stage. */
-.grid { position: absolute; top: 50%; margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(7px, 1.5vh, 16px); width: clamp(200px, 15.8vw, 330px); transform: translateY(-50%); --bow: clamp(12px, 2vw, 44px); }
+.grid {
+  position: absolute; top: 50%; margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(9px, 1.7vh, 18px); width: clamp(200px, 15.8vw, 330px); --bow: clamp(12px, 2vw, 44px);
+  /* each column is a wing angled in toward the stage: the inner edge, where the points are, sits further back */
+  transform: translateY(-50%) perspective(1100px) rotateY(calc(var(--dir) * 12deg));
+}
 .grid-left { left: var(--pad); --dir: 1; }
 .grid-right { right: var(--pad); --dir: -1; }
 .grid li:nth-child(1), .grid li:nth-child(5) { transform: translateX(calc(var(--dir) * var(--bow))); }
@@ -83,6 +137,8 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   --shape: polygon(0 0, calc(100% - var(--p)) 0, 100% 50%, calc(100% - var(--p)) 100%, 0 100%, var(--n) 50%);
   --edge: linear-gradient(90deg, rgba(157,0,255,0.9), rgba(196,123,255,0.4) 45%, #d3a2ff);
   --fill: linear-gradient(106deg, #a914ff 0, #7400cc 26%, rgba(226,194,255,0.9) 26.2%, rgba(226,194,255,0.9) 27%, rgba(17,6,36,0.9) 27.2%, rgba(17,6,36,0.74));
+  --depth: clamp(4px, 0.7vh, 7px); /* the banner's thickness */
+  --bevel: linear-gradient(180deg, rgba(255,255,255,0.2) 0, rgba(255,255,255,0.05) 28%, rgba(255,255,255,0) 52%, rgba(0,0,0,0.32) 100%);
   position: relative; isolation: isolate; width: 100%; height: clamp(48px, 7.6vh, 76px);
   display: grid; grid-template-columns: 28% 1fr; align-items: center; padding: 0;
   text-align: left; cursor: pointer; color: var(--ink); font-family: var(--sans); border: 0; background: none;
@@ -91,15 +147,22 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 }
 .card::before, .card::after { content: ''; position: absolute; z-index: -1; clip-path: var(--shape); }
 .card::before { inset: 0; z-index: -2; background: var(--edge); }
-.card::after { inset: 1.5px; background: var(--fill); }
+.card::after { inset: 1.5px; background: var(--bevel), var(--fill); }
+/* the side of the banner, showing below its face, and the shadow it throws on the stage behind */
+.card .slab { position: absolute; inset: 0; z-index: -3; clip-path: var(--shape); transform: translateY(var(--depth)); background: linear-gradient(180deg, #5b27a6, #2a0c5e 50%, #13052c); }
+.card .cast { position: absolute; left: 6%; right: 6%; top: 35%; bottom: calc(-1 * var(--depth) - 10px); z-index: -4; border-radius: 50%; background: rgba(4, 0, 16, 0.6); filter: blur(10px); }
+.card .tip { position: absolute; top: 50%; right: 0; width: 0; height: 0; }
+.grid-right .card .tip { left: 0; right: auto; }
 .card strong {
   justify-self: center; padding-left: var(--n); transform: skewX(-9deg);
   font-weight: 800; font-stretch: 125%; font-size: clamp(19px, min(1.75vw, 3.4vh), 36px); line-height: 1; letter-spacing: -0.02em;
-  text-shadow: 0 2px 10px rgba(20,0,50,0.7);
+  background: linear-gradient(180deg, #ffffff 38%, #e4d6ff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0.03em 0 #c2a2ff) drop-shadow(0 0.03em 0 #7f4bdc) drop-shadow(0 0.03em 0 #4f1f9e) drop-shadow(0 0.03em 0 #2b0c60) drop-shadow(0 0.1em 0.12em rgba(10, 0, 30, 0.75));
 }
 .card .seats { display: grid; gap: clamp(3px, 0.6vh, 6px); min-width: 0; padding: 0 calc(var(--p) * 0.55) 0 4px; container-type: inline-size; }
 /* an empty seat is a hatched slot; a confirmed player fills it solid */
 .card .seat {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), inset 0 -1px 0 rgba(0,0,0,0.4);
   display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px;
   font-weight: 600; font-size: clamp(10px, min(0.8vw, 1.5vh), 14px); line-height: 1.55; color: #cbb8ec;
   background: repeating-linear-gradient(115deg, rgba(196,123,255,0.22) 0 3px, rgba(196,123,255,0) 3px 8px) 0 0 / 200% 100%, rgba(255,255,255,0.05);
@@ -114,9 +177,10 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   animation: tab-spin 5s linear infinite;
 }
 .grid-right .card.confirmed { --edge: conic-gradient(from var(--spin), #ffb547, #2ff3d2, #2f7dff, #9d00ff, #ff3d9a, #ffb547); }
-.card.confirmed::after { background: linear-gradient(106deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
-.grid-right .card.confirmed::after { background: linear-gradient(254deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
-.card.confirmed strong { text-shadow: 0 2px 12px rgba(90,0,40,0.8); }
+.card.confirmed .slab { background: linear-gradient(180deg, #b23a7c, #5a1046 50%, #22062a); }
+.card.confirmed::after { background: var(--bevel), linear-gradient(106deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
+.grid-right .card.confirmed::after { background: var(--bevel), linear-gradient(254deg, #ffb547 0, #ff3d9a 26%, rgba(255,226,180,0.95) 26.2%, rgba(255,226,180,0.95) 27%, rgba(26,8,40,0.92) 27.2%, rgba(14,6,34,0.8)); }
+.card.confirmed strong { filter: drop-shadow(0 0.03em 0 #ffc2dc) drop-shadow(0 0.03em 0 #e0508c) drop-shadow(0 0.03em 0 #9c1d5e) drop-shadow(0 0.03em 0 #5a0a38) drop-shadow(0 0.1em 0.12em rgba(40, 0, 20, 0.75)); }
 .card.confirmed .seat.named {
   display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 0 6px 0 9px;
   background: linear-gradient(90deg, rgba(157,0,255,0.85), rgba(255,61,154,0.55));
@@ -227,14 +291,18 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 
 /* phones and tall windows: the stage on top, two columns of five below */
 @media (max-aspect-ratio: 9/10) {
-  .headline { top: 62px; width: 100%; font-size: clamp(19px, 6vw, 40px); padding: 0 14px; }
-  .headline span { display: block; }
+  .headline { top: 58px; width: calc(100% - 20px); font-size: clamp(19px, 6vw, 40px); padding: 0.3em 1em 0.44em; }
+  /* two lines make a taller plate: a gentler tip keeps the second line on its face */
+  .headline .plate { --e: 0.6em; transform: perspective(16em) rotateX(-14deg); }
+  .headline .r2 { display: none; }
+  .headline .hi { display: block; }
+  .gate h1 .rank { display: none; }
   .gate h1 { font-size: clamp(30px, 8.4vw, 64px); line-height: 1; }
   .gate h1 br { display: inline; }
   .grid { top: auto; bottom: 150px; width: calc(50% - 16px); gap: 6px; transform: none; --bow: 7px; }
   .grid-left { left: 8px; }
   .grid-right { right: 8px; }
-  .card { --p: 15px; --n: 8px; height: 38px; grid-template-columns: 40% 1fr; }
+  .card { --p: 15px; --n: 8px; --depth: 4px; height: 38px; grid-template-columns: 40% 1fr; }
   .grid-right .card { grid-template-columns: 1fr 40%; }
   .card strong { font-size: 17px; }
   .card .seats { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
@@ -251,7 +319,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 
 /* short landscape windows */
 @media (max-height: 560px) and (min-aspect-ratio: 9/10) {
-  .headline { top: 54px; font-size: 18px; }
+  .headline { top: 60px; font-size: 18px; }
   .grid { gap: 4px; width: 160px; --bow: 10px; }
   .card { --p: 14px; --n: 8px; height: 34px; }
   .card strong { font-size: 15px; }

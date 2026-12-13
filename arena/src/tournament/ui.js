@@ -28,7 +28,17 @@ export function buildGrid({ onHover, onPick }) {
     title.textContent = String(team.id).padStart(2, '0'); // the number on the front of its desk
     const seats = document.createElement('span');
     seats.className = 'seats';
-    card.append(title, seats);
+    // depth: the banner's thickness and its shadow behind the face; the tip marks its point,
+    // which is where the lead to the desk starts (the columns are angled in 3D, so the box isn't enough)
+    const cast = document.createElement('span');
+    cast.className = 'cast';
+    const slab = document.createElement('span');
+    slab.className = 'slab';
+    const tip = document.createElement('span');
+    tip.className = 'tip';
+    cast.ariaHidden = slab.ariaHidden = tip.ariaHidden = 'true';
+    card.append(cast, slab, title, seats, tip);
+    card._tip = tip;
     team.seats.forEach((name) => {
       const seat = document.createElement('span');
       seat.className = name ? 'seat named' : 'seat';
@@ -76,11 +86,11 @@ export function buildGrid({ onHover, onPick }) {
         const { path, dot } = leads[i];
         path.classList.toggle('hot', hot === i);
         if (!box.width || svg.parentElement.hidden) return;
-        const r = card.getBoundingClientRect();
-        if (!r.width) return;
+        if (!card.getBoundingClientRect().width) return;
         const left = i < 5;
-        const x0 = (left ? r.right : r.left) - box.left;
-        const y0 = r.top + r.height / 2 - box.top;
+        const t = card._tip.getBoundingClientRect();
+        const x0 = t.left - box.left;
+        const y0 = t.top - box.top;
         v.copy(anchors[i]).project(camera);
         const x1 = (v.x * 0.5 + 0.5) * box.width;
         const y1 = (0.5 - v.y * 0.5) * box.height;
