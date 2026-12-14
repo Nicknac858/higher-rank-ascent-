@@ -48,6 +48,34 @@ function arcBox(r0, r1, y0, h, t0, t1, seg = 32) {
 
 // Horizontal ring tube (torus lying flat) at radius r, height y.
 // gap: half-angle of an opening centred on +z (the walkout tunnel side), 0 for a full ring
+// A flat ring whose v runs from the inner edge (0) to the outer edge (1): light pooling on a surface.
+function spillRing(r0, r1, y) {
+  const g = new THREE.RingGeometry(r0, r1, 200, 1);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getX(i), p.getY(i));
+    uv.setXY(i, Math.atan2(p.getY(i), p.getX(i)) / (Math.PI * 2) + 0.5, (r - r0) / (r1 - r0));
+  }
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, y, 0);
+  return g;
+}
+function spillMaterial(color, intensity) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: color.clone() }, uIntensity: { value: intensity }, uTime: { value: 0 }, uPower: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uIntensity, uTime, uPower; varying vec2 vUv;
+      void main(){
+        float f = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 2.4) * smoothstep(0.0, 0.04, vUv.y + 0.02);
+        float breathe = 0.92 + 0.08 * sin(uTime * 1.3 + vUv.x * 6.2831);
+        gl_FragColor = vec4(uColor * uIntensity * clamp(uPower, 0.0, 1.0) * f * breathe, 1.0);
+      }`,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  });
+}
+
 function flatTorus(r, tube, y, radial = 6, tubular = 256, gap = 0) {
   const g = new THREE.TorusGeometry(r, tube, radial, tubular, Math.PI * 2 - 2 * gap);
   if (gap) g.rotateZ(Math.PI / 2 + gap);
@@ -234,13 +262,33 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   // ---------- stage ----------
   const stage = new THREE.Group();
   root.add(stage);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(DIM.stageR, DIM.stageR, DIM.stageH, 160, 1, true), M.metalDark);
-  body.position.y = DIM.stageH / 2;
+  // v2: the stage edge is a rounded metal nosing (a real stage has no knife edge) with an LED channel
+  // tucked under it; its light lands on the step and the floor instead of being a drawn line.
+  const LIP = 0.075;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(DIM.stageR, DIM.stageR, DIM.stageH - LIP, 160, 1, true), M.metalDark);
+  body.position.y = (DIM.stageH - LIP) / 2;
   stage.add(body);
-  const top = new THREE.Mesh(new THREE.CircleGeometry(DIM.stageR, 160), M.stageTop);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(DIM.stageR - LIP, 160), M.stageTop);
   top.rotation.x = -Math.PI / 2;
   top.position.y = DIM.stageH;
   stage.add(top);
+  const nosePts = [];
+  for (let k = 0; k <= 10; k++) {
+    const a = (k / 10) * Math.PI * 0.5;
+    nosePts.push(new THREE.Vector2(DIM.stageR - LIP + LIP * Math.sin(a), DIM.stageH - LIP + LIP * Math.cos(a)));
+  }
+  stage.add(new THREE.Mesh(new THREE.LatheGeometry(nosePts, 200), M.metal));
+  const lipLed = new THREE.Mesh(new THREE.CylinderGeometry(DIM.stageR + 0.006, DIM.stageR + 0.006, 0.02, 320, 1, true), stripMaterial({ color: ACC ?? 0x5a9bff, intensity: 3.4 }));
+  lipLed.position.y = DIM.stageH - LIP - 0.016;
+  stage.add(lipLed);
+  anim.strips.push({ mat: lipLed.material, group: 'stage' });
+  const spillCol = new THREE.Color(ACC ?? 0x5a9bff).lerp(new THREE.Color(0x8cb4ff), 0.45);
+  for (const [r0, r1, y, k] of [[DIM.stageR + 0.03, DIM.stageR + 0.9, 0.323, 0.5], [DIM.stageR + 0.9, DIM.stageR + 3.4, 0.008, 0.2]]) {
+    const spill = new THREE.Mesh(spillRing(r0, r1, y), spillMaterial(spillCol, k));
+    spill.renderOrder = 2;
+    stage.add(spill);
+    anim.strips.push({ mat: spill.material, group: 'stage' });
+  }
   const step = new THREE.Mesh(arcBox(DIM.stageR, DIM.stageR + 0.9, 0, 0.32, 0, TAU, 160), M.metalDark);
   stage.add(step);
 
