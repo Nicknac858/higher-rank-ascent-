@@ -507,6 +507,75 @@ async function boot() {
       // where a desk's marker lands on screen, in normalised device coordinates
       project(key) { const v = desks.anchorWorld(key).project(camera); return [v.x, v.y, v.z]; },
       hitAt(x, y) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera); return desks.hitTest(ray); },
+      // ---- realism lab (test only): hand the room to an offline renderer ----
+      roomVisible(v) { room.root.visible = v; css.domElement.style.visibility = v ? '' : 'hidden'; },
+      async exportRoom() {
+        const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+        const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+        roomScene.updateMatrixWorld(true);
+        const meta = { strips: {}, rects: {}, points: [], hemi: null, screens: [], aspect: camera.aspect, fov: camera.fov };
+        const restore = [];
+        const hide = (o) => { if (o.visible) { o.visible = false; restore.push(() => { o.visible = true; }); } };
+        const extras = new THREE.Group();
+        let n = 0;
+        const visit = (o) => {
+          if (o.name === 'depth' || o.name === 'desks' || !o.visible) return hide(o); // whole branch left out
+          if (o.isRectAreaLight) {
+            const name = `RECT_${n++}`;
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(o.width, o.height), new THREE.MeshBasicMaterial());
+            m.name = name; o.updateMatrixWorld(true); m.applyMatrix4(o.matrixWorld); extras.add(m);
+            meta.rects[name] = { color: o.color.toArray(), intensity: o.intensity };
+          } else if (o.isPointLight) {
+            meta.points.push({ pos: o.getWorldPosition(new THREE.Vector3()).toArray(), color: o.color.toArray(), intensity: o.intensity, distance: o.distance });
+          } else if (o.isHemisphereLight) {
+            meta.hemi = { sky: o.color.toArray(), ground: o.groundColor.toArray(), intensity: o.intensity };
+          }
+          if (!o.isMesh && !o.isPoints) return;
+          if (o.isPoints || o.renderOrder === 11 || !o.visible) return hide(o);
+          const mat = o.material;
+          // textures the exporter cannot read (live camera feeds, data textures) are left out
+          for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap', 'emissiveMap', 'alphaMap', 'aoMap']) {
+            const t = mat && mat[k];
+            const img = t && t.image;
+            if (t && !(img instanceof HTMLCanvasElement || img instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap))) {
+              if (k === 'map' && mat.isMeshBasicMaterial) return hide(o);
+              mat[k] = null; restore.push(() => { mat[k] = t; mat.needsUpdate = true; });
+            }
+          }
+          if (o.isInstancedMesh) {
+            const parts = [];
+            const mx = new THREE.Matrix4();
+            for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, mx); const g = o.geometry.clone(); g.applyMatrix4(mx); parts.push(g); }
+            const m = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ color: 0x1a8f3a }));
+            m.name = `INST_${n++}`; m.applyMatrix4(o.matrixWorld); extras.add(m);
+            return hide(o);
+          }
+          if (mat && mat.isShaderMaterial) {
+            const name = `${o.renderOrder === 10 ? 'GLASS' : 'STRIP'}_${n++}`;
+            const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial());
+            m.name = name; m.applyMatrix4(o.matrixWorld); extras.add(m);
+            if (o.renderOrder !== 10 && mat.uniforms.uColor) meta.strips[name] = { color: mat.uniforms.uColor.value.toArray(), intensity: mat.uniforms.uIntensity ? mat.uniforms.uIntensity.value : 1 };
+            return hide(o);
+          }
+        };
+        const walk = (o) => { const kids = [...o.children]; if (visit(o) === undefined && o.visible) kids.forEach(walk); };
+        walk(room.root);
+        for (const sc of stations.screens) {
+          const name = `SCREEN_${n++}`;
+          const m = new THREE.Mesh(sc.over.geometry, new THREE.MeshBasicMaterial());
+          m.name = name; m.applyMatrix4(sc.over.matrixWorld); extras.add(m);
+          meta.screens.push(name);
+          hide(sc.over);
+        }
+        const cam = camera.clone(); cam.name = 'CAM'; camera.updateMatrixWorld(true);
+        cam.matrix.copy(camera.matrixWorld); cam.matrix.decompose(cam.position, cam.quaternion, cam.scale);
+        const buf = await new GLTFExporter().parseAsync([room.root, extras, cam], { binary: true, onlyVisible: true, maxTextureSize: 2048 });
+        restore.forEach((f) => f());
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return { glb: btoa(bin), meta };
+      },
       renderAt({ t = 6, frames = 3, prime = true } = {}) {
         if (prime) primeFeeds = true;
         for (let i = 0; i < frames; i++) renderFrame({ time: t + i / 60, elapsed: t + i / 60, dt: 1 / 60 });
