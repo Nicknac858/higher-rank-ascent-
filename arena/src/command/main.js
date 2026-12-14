@@ -53,10 +53,10 @@ function fallback(reason) {
 // Where you stand. Room coordinates for the eye, world coordinates for the point you look at.
 function shot(aspect) {
   const tall = aspect < 0.9;
-  if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.64, 1.55), look: new THREE.Vector3(0, 7.6, 0), fov: 72 };
+  if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.8, 2.5), look: new THREE.Vector3(0, 7.2, 0), fov: 72 };
   // narrow landscape windows widen the lens so the console wings stay in frame
   const fov = Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(46)) / Math.max(aspect, 0.9))));
-  return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.68, 1.95), look: new THREE.Vector3(0, 8.2, 0), fov: Math.min(fov, 68) };
+  return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.86, 2.95), look: new THREE.Vector3(0, 7.4, 0), fov: Math.min(fov, 68) };
 }
 
 async function boot() {
@@ -246,7 +246,7 @@ async function boot() {
   // goes) or one of the desks. Every request glides from wherever the camera is to the new pose
   // (1.3 s, a slight crane lift on the way); reduced motion cuts instead.
   // 1.7 s with a sine ease: a peak of ~3.6 m/s on the longest move (the wing desks), gentle at both ends
-  const GLIDE = 1.7;
+  const GLIDE = 1.95; // v2: the overview stands further back, so the move is longer
   const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
   const cam = { open: null, k: 1, start: null, from: null, doneAt: -1e9 };
   const cur = { eye: new THREE.Vector3(), fov: 60 };
@@ -355,7 +355,9 @@ async function boot() {
     const show = !cam.open && cam.k >= 1 && !view.tall;
     for (const [key, el] of markerEls) {
       desks.anchorWorld(key, mv).project(camera);
-      const on = show && mv.z < 1 && Math.abs(mv.x) < 0.96 && Math.abs(mv.y) < 0.92;
+      const hot0 = key === (hoverKey || markerHover);
+      // v2: a label shows only while the pointer is on its desk
+      const on = show && hot0 && mv.z < 1 && Math.abs(mv.x) < 0.96 && Math.abs(mv.y) < 0.92;
       const x = Math.round((mv.x * 0.5 + 0.5) * innerWidth);
       const y = Math.round((-mv.y * 0.5 + 0.5) * innerHeight);
       const hot = key === (hoverKey || markerHover);

@@ -25,11 +25,11 @@ html.cc-test .cc-title .face { animation: none; --sweep: 42%; } /* screenshots: 
   margin: 0 0 12px; display: inline-flex; align-items: center; gap: 10px;
   font: 500 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--mute);
 }
-.cc-led { width: 7px; height: 7px; border-radius: 50%; background: #ff3b4a; box-shadow: 0 0 8px #ff3b4a; animation: cc-tally 2.4s steps(1) infinite; }
+.cc-led { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ff3b4a; box-shadow: 0 0 8px #ff3b4a; animation: cc-tally 2.4s steps(1) infinite; }
 @keyframes cc-tally { 0%, 70% { opacity: 1; } 71%, 100% { opacity: 0.25; } }
 .cc-title {
   margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase;
-  font-size: clamp(34px, min(5vw, 9vh), 88px); line-height: 0.9; letter-spacing: -0.012em;
+  font-size: clamp(28px, min(3.4vw, 6.4vh), 58px); line-height: 0.9; letter-spacing: -0.012em;
   transform-origin: 0% 100%; will-change: transform;
 }
 .cc-title .cc-line { position: relative; display: block; width: max-content; white-space: nowrap; }
@@ -67,7 +67,7 @@ html.cc-test .cc-title .face { animation: none; --sweep: 42%; } /* screenshots: 
 @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
   .cc-title .face { color: var(--ink); background: none; }
 }
-.cc-sub { margin: 14px 0 0; font-size: clamp(15px, 1.2vw, 19px); color: var(--body); text-shadow: 0 2px 14px #000; }
+.cc-sub { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-size: clamp(15px, 1.2vw, 19px); color: var(--body); text-shadow: 0 2px 14px #000; }
 .cc-preview {
   position: absolute; right: var(--pad); bottom: clamp(22px, 5vh, 56px); margin: 0;
   font: 500 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); opacity: 0.7;
