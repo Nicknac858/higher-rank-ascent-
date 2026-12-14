@@ -1,5 +1,5 @@
-// Walkout intro on the page: a poster with "Enter the Arena", then the pre-rendered video (PC or phone cut),
-// cross-fading into the live arena on its last second. The head script decides whether it runs
+// Walkout intro on the page: the pre-rendered video (PC or phone cut) starts by itself, without sound,
+// and cross-fades into the live arena on its last second. No button: "Skip intro" or Esc leaves early. The head script decides whether it runs
 // (adds html.wo). Events to main.js: 'hr-walkout' with detail 'pause' | 'resume' | 'done'.
 import pcVideo from './walkout/walkout-pc.mp4?url';
 import phoneVideo from './walkout/walkout-phone.mp4?url';
@@ -15,7 +15,6 @@ export function initWalkout() {
     return false;
   }
   const video = layer.querySelector('.wo-video');
-  const go = layer.querySelector('.wo-go');
   const skip = layer.querySelector('.wo-skip');
   const behind = [document.querySelector('main'), document.querySelector('.nav')];
   behind.forEach((el) => { if (el) el.inert = true; });
@@ -25,7 +24,6 @@ export function initWalkout() {
   video.src = portrait ? phoneVideo : pcVideo;
   video.preload = 'auto';
   video.load();
-  go.focus({ preventScroll: true });
 
   let state = 'idle';
   let watchdog = 0;
@@ -51,21 +49,15 @@ export function initWalkout() {
     }, fast ? 480 : 950);
   }
 
-  go.addEventListener('click', () => {
-    if (state !== 'idle') return;
-    state = 'playing';
-    html.classList.add('wo-playing');
-    emit('pause');
-    video.muted = false;
-    const started = () => clearTimeout(watchdog);
-    video.addEventListener('playing', started, { once: true });
-    // a slow connection shouldn't hold anyone at the door
-    watchdog = setTimeout(() => finish(true), 6000);
-    video.play().catch(() => {
-      video.muted = true;
-      video.play().catch(() => finish(true));
-    });
-  });
+  // start straight away: muted video is allowed to play by itself everywhere
+  state = 'playing';
+  html.classList.add('wo-playing');
+  emit('pause');
+  video.muted = true;
+  video.addEventListener('playing', () => clearTimeout(watchdog), { once: true });
+  // a slow connection shouldn't hold anyone at the door
+  watchdog = setTimeout(() => finish(true), 6000);
+  video.play().catch(() => finish(true));
   skip.addEventListener('click', () => finish(true));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') finish(true); });
   video.addEventListener('timeupdate', () => {

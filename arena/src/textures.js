@@ -1,6 +1,8 @@
 // Canvas-drawn content for the arena's LED surfaces and the broadcast screens.
 // Everything here is graphic placeholder content: no logos, clients or results.
 import * as THREE from 'three';
+import { SPONSORS } from './sponsors.js';
+import { TEAMS } from './tournament/teams.js';
 
 export const DISPLAY = '"Archivo HR", "Archivo", "Arial Black", system-ui, sans-serif';
 export const MONO = '"Plex Mono HR", ui-monospace, "SFMono-Regular", Menlo, monospace';
@@ -323,111 +325,76 @@ export function makeScreenTexture(kind, scale = 1) {
     g.stroke();
   }
 
-  // placeholder tag
+  // stop tag (pane order on the page: the prize, the players, the backers = kinds 2, 1, 0)
   font(g, 500, 22, MONO);
   spacing(g, 5);
   g.fillStyle = BLUE_HI;
   g.textBaseline = 'alphabetic';
-  g.fillText('PLACEHOLDER  —  PROJECT FOOTAGE GOES HERE', 74, 96);
+  g.fillText(['03  /  WHO IS BEHIND IT', '02  /  WHO IS PLAYING', '01  /  WHAT IS AT STAKE'][kind], 74, 96);
   spacing(g, 0);
 
   g.lineCap = 'round';
   g.lineJoin = 'round';
 
   if (kind === 0) {
-    // Web design: a browser wireframe being laid out.
-    const x = 520;
-    const y = 150;
-    const w = 660;
-    const h = 420;
-    g.fillStyle = 'rgba(20,50,120,0.55)';
-    g.fillRect(x, y, w, h);
-    g.fillStyle = 'rgba(140,198,255,0.85)';
-    g.fillRect(x, y, w, 34);
-    g.fillStyle = '#061433';
-    for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x + 22 + i * 22, y + 17, 6, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = 'rgba(47,125,255,0.9)';
-    g.fillRect(x + 30, y + 70, w * 0.55, 54);
-    g.fillStyle = 'rgba(140,198,255,0.55)';
-    g.fillRect(x + 30, y + 140, w * 0.42, 14);
-    g.fillRect(x + 30, y + 164, w * 0.36, 14);
-    g.fillStyle = 'rgba(47,125,255,0.35)';
-    for (let i = 0; i < 3; i++) g.fillRect(x + 30 + i * 204, y + 220, 184, 160);
-    g.fillStyle = WHITE;
-    g.beginPath();
-    g.moveTo(x + 420, y + 300);
-    g.lineTo(x + 420, y + 344);
-    g.lineTo(x + 432, y + 332);
-    g.lineTo(x + 446, y + 358);
-    g.lineTo(x + 454, y + 354);
-    g.lineTo(x + 440, y + 328);
-    g.lineTo(x + 456, y + 326);
-    g.closePath();
-    g.fill();
+    // The backers: one presenting plate and four partner slots (open slots are drawn dashed).
+    const slotBox = (x, y, w, h, sp, big) => {
+      const open = !sp.name;
+      g.fillStyle = open ? 'rgba(20,50,120,0.28)' : 'rgba(47,125,255,0.5)';
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = open ? 'rgba(140,198,255,0.55)' : WHITE;
+      g.lineWidth = open ? 2 : 4;
+      g.setLineDash(open ? [12, 10] : []);
+      g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      g.setLineDash([]);
+      g.textBaseline = 'middle';
+      font(g, 500, big ? 20 : 16, MONO);
+      spacing(g, 3);
+      g.fillStyle = BLUE_HI;
+      g.fillText(sp.tier.toUpperCase(), x + 22, y + (big ? 34 : 28));
+      spacing(g, 0);
+      g.fillStyle = open ? 'rgba(238,244,255,0.7)' : WHITE;
+      const label = (sp.name || sp.open || '').toUpperCase();
+      fitText(g, label, w - 44, 800, big ? 54 : 26, DISPLAY, 'expanded');
+      g.fillText(label, x + 22, y + h - (big ? 52 : 34));
+    };
+    slotBox(470, 140, 710, 150, SPONSORS[0], true);
+    SPONSORS.slice(1, 5).forEach((sp, i) => slotBox(470 + (i % 2) * 362, 306 + Math.floor(i / 2) * 118, 348, 104, sp, false));
   } else if (kind === 1) {
-    // Marketing: reach graph with bars and a rising line.
-    const x0 = 500;
-    const y0 = 590;
-    for (let i = 0; i < 12; i++) {
-      const hgt = 40 + i * 24 + Math.sin(i * 1.3) * 26;
-      g.fillStyle = i > 8 ? 'rgba(140,198,255,0.9)' : 'rgba(47,125,255,0.55)';
-      g.fillRect(x0 + i * 56, y0 - hgt, 34, hgt);
-    }
-    g.strokeStyle = WHITE;
-    g.lineWidth = 6;
-    g.beginPath();
-    for (let i = 0; i < 12; i++) {
-      const px = x0 + 17 + i * 56;
-      const py = y0 - 90 - i * 30 - Math.sin(i * 0.9) * 30;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.stroke();
-    g.fillStyle = BLUE_HI;
-    g.beginPath();
-    g.arc(x0 + 17 + 11 * 56, y0 - 90 - 11 * 30 - Math.sin(11 * 0.9) * 30, 13, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = 'rgba(140,198,255,0.35)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x0 - 20, y0 + 1);
-    g.lineTo(x0 + 680, y0 + 1);
-    g.stroke();
+    // The players: ten duos in two columns; a team lights up when both seats are confirmed.
+    TEAMS.forEach((t, i) => {
+      const col = i < 5 ? 0 : 1;
+      const row = i % 5;
+      const x = 500 + col * 346;
+      const y = 140 + row * 80;
+      g.fillStyle = t.confirmed ? 'rgba(47,125,255,0.6)' : 'rgba(20,50,120,0.3)';
+      g.fillRect(x, y, 330, 66);
+      g.strokeStyle = t.confirmed ? WHITE : 'rgba(140,198,255,0.45)';
+      g.lineWidth = t.confirmed ? 3 : 2;
+      g.setLineDash(t.confirmed ? [] : [10, 8]);
+      g.strokeRect(x + 1, y + 1, 328, 64);
+      g.setLineDash([]);
+      g.textBaseline = 'middle';
+      g.fillStyle = t.confirmed ? WHITE : 'rgba(238,244,255,0.65)';
+      font(g, 800, 30, DISPLAY, 'expanded');
+      g.fillText(`TEAM ${String(t.id).padStart(2, '0')}`, x + 20, y + 34);
+      font(g, 500, 15, MONO);
+      spacing(g, 2);
+      g.fillStyle = BLUE_HI;
+      g.fillText(t.confirmed ? 'CONFIRMED' : 'OPEN', x + 222, y + 34);
+      spacing(g, 0);
+    });
   } else {
-    // Events & esports: an eight-team bracket.
-    g.strokeStyle = 'rgba(140,198,255,0.9)';
-    g.lineWidth = 5;
-    const x = 520;
-    const top = 140;
-    const rowH = 50;
-    const colW = 150;
-    const slot = (col, i) => top + (rowH * Math.pow(2, col)) * (i + 0.5);
-    for (let col = 0; col < 3; col++) {
-      const n = 8 / Math.pow(2, col);
-      for (let i = 0; i < n; i++) {
-        const y = slot(col, i);
-        g.fillStyle = col === 0 ? 'rgba(47,125,255,0.45)' : 'rgba(47,125,255,0.7)';
-        g.fillRect(x + col * colW, y - 16, 110, 32);
-        if (i % 2 === 0) {
-          const y2 = slot(col, i + 1);
-          g.beginPath();
-          g.moveTo(x + col * colW + 110, y);
-          g.lineTo(x + col * colW + 130, y);
-          g.lineTo(x + col * colW + 130, y2);
-          g.lineTo(x + col * colW + 110, y2);
-          g.moveTo(x + col * colW + 130, (y + y2) / 2);
-          g.lineTo(x + (col + 1) * colW, (y + y2) / 2);
-          g.stroke();
-        }
-      }
-    }
-    const fy = slot(3, 0);
+    // The prize: the rank mark, large, over a plinth line.
+    drawChevrons(g, 690, 120, 300, 400, 3, BLUE_HI, 0.3);
+    g.fillStyle = 'rgba(47,125,255,0.7)';
+    g.fillRect(640, 536, 400, 12);
     g.fillStyle = WHITE;
-    g.fillRect(x + 3 * colW, fy - 20, 130, 40);
-    drawChevrons(g, x + 3 * colW + 160, fy - 46, 70, 92, 3, BLUE_HI, 0.3);
+    g.fillRect(690, 520, 300, 10);
   }
 
   // lower third
-  const title = ['WEB DESIGN', 'MARKETING', 'LIVE EVENTS & ESPORTS'][kind];
+  const title = ['THE BACKERS', 'THE PLAYERS', 'THE PRIZE'][kind];
   const lt = g.createLinearGradient(0, H - 190, 0, H);
   lt.addColorStop(0, 'rgba(0,4,14,0)');
   lt.addColorStop(0.3, 'rgba(0,4,14,0.62)');

@@ -194,7 +194,7 @@ export function deskSet() {
   return { P, S, K, Pd };
 }
 
-export function buildArena({ quality, renderer, accent = null, booths = true, walkout = false, tickerItems = ['HIGHER RANK', 'LIVE EVENTS', 'ESPORTS', 'MARKETING', 'WEB DESIGN'] }) {
+export function buildArena({ quality, renderer, accent = null, booths = true, walkout = false, tickerItems = ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'INVITE ONLY', 'SPONSOR SLOTS OPEN'] }) {
   const ACC = accent ? accent.hex : null;
   // walkout: the tunnel and its openings exist only in the offline video renders; the live site keeps
   // the approved arena unchanged (the video cross-fades over the difference)

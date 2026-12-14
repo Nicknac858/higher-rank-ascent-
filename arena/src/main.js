@@ -352,7 +352,7 @@ async function boot() {
   // screen content: its own pass after tone mapping, sharing the glass pass's supersample buffer
   const contentScene = new THREE.Scene();
   const contentPass = new GlassPass(contentScene, camera, { type: bufferType, backdrop: false, ssTarget: glassPass.ssTarget });
-  // pane order follows the copy: live events & esports, marketing, web design (artwork kinds 2, 1, 0)
+  // pane order follows the copy: the prize, the players, the backers (artwork kinds 2, 1, 0)
   const screens = [2, 1, 0].map((k) => {
     const mat = glassMaterial({
       map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,

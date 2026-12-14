@@ -7,22 +7,22 @@
     <meta name="color-scheme" content="dark" />
     <!-- concept preview with placeholder footage: keep it out of search results until launch -->
     <meta name="robots" content="noindex" />
-    <title>Higher Rank — Web design, marketing and live events</title>
-    <meta name="claude:search" content="A cinematic website for Higher Rank that opens with a title-fight walkout: a dark tunnel, an Enter the Arena button, then a video of the walk into a lit esports arena with crowd noise, camera flashes and a concert light show, fading into a live 3D arena homepage about web design, marketing and live events." />
-    <meta name="description" content="Higher Rank designs websites, runs marketing and produces live events, including esports tournaments it produces and sponsors from 2027." />
+    <title>Higher Rank — Zero Build duos tournament</title>
+    <meta name="claude:search" content="The Higher Rank tournament site: a short walk into a lit esports arena, then a live 3D arena home page that scrolls through the prize, the players and the backers of an invite-only Zero Build duos tournament, with links to the tournament stage and the Command Center booth." />
+    <meta name="description" content="An invite-only Zero Build duos tournament: twenty players, ten teams, one trophy. Produced by Higher Rank." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- link previews (Messages, Slack, Discord, email) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Higher Rank" />
     <meta property="og:title" content="Higher Rank" />
-    <meta property="og:description" content="Websites, marketing and live events, including esports tournaments Higher Rank produces and sponsors from 2027." />
+    <meta property="og:description" content="An invite-only Zero Build duos tournament: twenty players, ten teams, one trophy. Produced by Higher Rank." />
     <meta property="og:url" content="https://higher-rank-tournament.vercel.app/" />
     <meta property="og:image" content="https://higher-rank-tournament.vercel.app/og/home.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <script>
-      // Walkout intro: first visit this session, motion allowed, no deep link. ?walk forces it, ?nowalk skips it.
+      // Walkout intro: plays by itself (no button, no sound) on the first visit this session, motion allowed, no deep link. ?walk forces it, ?nowalk skips it.
       (function () {
         try {
           var d = document.documentElement, q = new URLSearchParams(location.search), force = q.has('walk');
@@ -45,10 +45,6 @@
           </span>
           <button class="wo-skip" type="button">Skip intro</button>
         </div>
-        <div class="wo-start">
-          <button class="wo-go" type="button"><span class="wo-go-edge" aria-hidden="true"></span><span class="wo-go-label">Enter the Arena</span></button>
-          <p class="wo-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" /><path d="M13 6.5a5 5 0 0 1 0 7M15.5 4a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>Sound on</p>
-        </div>
       </div>
     </div>
     <canvas id="gl" aria-hidden="true"></canvas>
@@ -65,9 +61,9 @@
       <nav class="menu" aria-label="Primary">
         <span class="menu-pill" aria-hidden="true"></span>
         <a class="to-command" href="./command.html"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3h7.5v7.5h-1.7V5.9l-6.9 6.9-1.2-1.2 6.9-6.9H5.5z"/></svg>Command Center</a>
-        <a href="#events" data-section="events">Events</a>
+        <a href="#events" data-section="events">The event</a>
         <a class="to-tourney hot" href="./tournament.html#enter"><span class="hot-edge" aria-hidden="true"></span><span class="live-dot" aria-hidden="true"></span>Tournament</a>
-        <a class="cta quiet" href="#contact"><span class="long">Discuss your project</span><span class="short">Contact</span></a>
+        <a class="cta quiet" href="#contact">Contact</a>
         <span class="menu-progress" aria-hidden="true"></span>
       </nav>
     </header>
@@ -76,7 +72,7 @@
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="hero-row">
           <div class="hero-copy">
-            <p class="lede">We build websites, run marketing and produce live events, including esports tournaments we produce and sponsor, starting in 2027.</p>
+            <p class="lede">An invite-only Zero Build duos tournament. Twenty players, ten teams, one trophy. Produced by Higher Rank.</p>
             <div class="actions">
               <a class="btn hot" href="./tournament.html#enter"><span class="hot-edge" aria-hidden="true"></span><span class="live-dot" aria-hidden="true"></span>Enter the Tournament</a>
               <a class="btn ghost to-command" href="./command.html"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3h7.5v7.5h-1.7V5.9l-6.9 6.9-1.2-1.2 6.9-6.9H5.5z"/></svg>Command Center</a>
@@ -90,11 +86,11 @@
         </h1>
       </section>
 
-      <section class="services" id="services" aria-label="What we do">
+      <section class="services" id="services" aria-label="The event">
         <div class="pin">
           <article class="svc" data-svc="0" data-kind="events">
-            <h2 class="solid" data-text="Live events &amp; esports"><span class="face">Live events &amp; esports</span></h2>
-            <p>Live events from format to final round. From 2027, esports tournaments that we produce and sponsor ourselves.</p>
+            <h2 class="solid" data-text="The prize"><span class="face">The prize</span></h2>
+            <p>One trophy, on the centre stage. Zero Build duos, invite only.</p>
             <a class="arena-tab" href="./tournament.html#enter">
               <span class="tab-halo" aria-hidden="true"></span>
               <span class="tab-shine" aria-hidden="true"></span>
@@ -117,12 +113,14 @@
             </a>
           </article>
           <article class="svc" data-svc="1" data-kind="marketing">
-            <h2 class="solid" data-text="Marketing"><span class="face">Marketing</span></h2>
-            <p>Campaigns, content and social that put your brand in front of the right people, with straight reporting on what worked.</p>
+            <h2 class="solid" data-text="The players"><span class="face">The players</span></h2>
+            <p>Ten duos, twenty seats. Four teams are locked in and the rest are being filled.</p>
+            <a class="svc-link" href="./tournament.html#enter">See the teams</a>
           </article>
           <article class="svc" data-svc="2" data-kind="web">
-            <h2 class="solid" data-text="Web design"><span class="face">Web design</span></h2>
-            <p>Websites planned, designed and built from the first sketch to launch, with structure, speed and search basics handled.</p>
+            <h2 class="solid" data-text="The backers"><span class="face">The backers</span></h2>
+            <p>Presented by Higher Rank, with a clan partner and an esports partner to be announced. Two sponsor slots are open.</p>
+            <a class="svc-link" href="#contact">Become a sponsor</a>
           </article>
         </div>
         <span class="anchor" id="events" aria-hidden="true"></span>
@@ -130,16 +128,17 @@
 
       <section class="close" id="contact" aria-labelledby="close-title">
         <div class="close-inner">
-          <h2 id="close-title" class="solid" data-text="Let's talk about what you're building."><span class="face">Let's talk about what you're building.</span></h2>
-          <p>Tell us where you are and where you want to go. We'll reply with a clear next step.</p>
+          <h2 id="close-title" class="solid" data-text="Want in?"><span class="face">Want in?</span></h2>
+          <p>Players: ask for an invite. Brands: two sponsor slots are open.</p>
           <div class="actions">
-            <a class="btn primary" href="mailto:N.Young@HigherRankMedia.com?subject=Project%20enquiry">Discuss your project</a>
+            <a class="btn primary" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20invite%20request">Request an invite</a>
+            <a class="btn ghost" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20sponsorship">Become a sponsor</a>
             <a class="email" href="mailto:N.Young@HigherRankMedia.com">N.Young@HigherRankMedia.com</a>
           </div>
         </div>
         <footer class="foot">
           <span>© 2026 Higher Rank</span>
-          <span>Concept preview, stage one. Screens show placeholder content.</span>
+          <span>Sponsor slots marked open are placeholders.</span>
         </footer>
       </section>
     </main>
