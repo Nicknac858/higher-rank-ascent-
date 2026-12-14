@@ -1,7 +1,7 @@
 // Ten duo stations around the centre of the stage: desk, two chairs, two monitors, and a lit
 // slot drawn into the stage floor. Each station powers up and highlights on its own.
 import * as THREE from 'three';
-import { DIM, rbox, at, merge } from '../arena.js';
+import { DIM, rbox, at, merge, shadowMaterial, shadowPatch, spillMaterial } from '../arena.js';
 import { gamingChair, gamingDeskSet, leatherGrain, TEAM_KITS, TEAM_KEYCAPS } from '../gear/esports.js';
 import { stripMaterial, fogUniforms } from '../materials.js';
 import { makeKeyboardTexture, drawChevrons, DISPLAY, MONO } from '../textures.js';
@@ -207,6 +207,16 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   slotGeo.rotateX(-Math.PI / 2);
   slotGeo.translate(0, 0.006, 0.42);
 
+  // v2: every station sits on the floor (soft footprints under the desk and both chairs) and its front
+  // light line puts a pool of light on the stage in front of it
+  const shadowGeo = merge([
+    shadowPatch(2.75, 1.5, 0, 0, 0),
+    ...SEATS.map((x) => shadowPatch(1.0, 1.0, x, 0, CHAIR_Z)),
+  ]);
+  const poolGeo = new THREE.PlaneGeometry(1.9, 0.95);
+  poolGeo.rotateX(-Math.PI / 2);
+  poolGeo.translate(0, 0.005, -0.38 - 0.475);
+
   const m4 = new THREE.Matrix4();
   const pods = TEAMS.map((team, i) => {
     const t = THREE.MathUtils.degToRad(TEAM_ANGLE[i]);
@@ -228,6 +238,13 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     group.add(new THREE.Mesh(pipingGeo, pipingMat));
     group.add(new THREE.Mesh(stripGeo, stripMat));
     group.add(new THREE.Mesh(plateGeo, plateMat));
+    const shadow = new THREE.Mesh(shadowGeo, shadowMaterial());
+    shadow.renderOrder = 1;
+    group.add(shadow);
+    const pool = spillMaterial(new THREE.Color(accent), 1.3);
+    const poolMesh = new THREE.Mesh(poolGeo, pool);
+    poolMesh.renderOrder = 2;
+    group.add(poolMesh);
     const slotMesh = new THREE.Mesh(slotGeo, slot);
     slotMesh.renderOrder = 1;
     group.add(slotMesh);
@@ -235,7 +252,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
 
     const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(group.matrixWorld);
     return {
-      team, i, angle: t, group, screenMat, pipingMat, stripMat, plateMat, slot,
+      team, i, angle: t, group, screenMat, pipingMat, stripMat, plateMat, slot, pool,
       power: 0, hot: 0,
       // where a card's lead line lands, and places electricity can strike
       anchor: world(0, 1.55, 0),
@@ -261,6 +278,9 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
       p.stripMat.uniforms.uIntensity.value = 3.0 + 4.0 * p.hot;
       p.stripMat.uniforms.uTime.value = time;
       p.plateMat.color.setScalar(0.12 + 1.1 * p.power + 1.6 * p.hot);
+      p.pool.uniforms.uPower.value = p.power;
+      p.pool.uniforms.uIntensity.value = 1.3 + 1.2 * p.hot;
+      p.pool.uniforms.uTime.value = time;
       p.slot.uniforms.uPower.value = p.power;
       p.slot.uniforms.uHot.value = p.hot;
       p.slot.uniforms.uTime.value = time;

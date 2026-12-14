@@ -61,7 +61,7 @@ function spillRing(r0, r1, y) {
   g.translate(0, y, 0);
   return g;
 }
-function spillMaterial(color, intensity) {
+export function spillMaterial(color, intensity) {
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: color.clone() }, uIntensity: { value: intensity }, uTime: { value: 0 }, uPower: { value: 0 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -142,6 +142,33 @@ function buildTruss(R, Y, segs, w, t, material, lacing = true) {
   inst.instanceMatrix.needsUpdate = true;
   group.add(inst);
   return group;
+}
+
+// ---------- contact shadows: soft dark footprints so furniture sits on the floor instead of floating ----------
+let _shadowMat = null;
+export function shadowMaterial() {
+  if (_shadowMat) return _shadowMat;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(0,0,0,1)');
+  grd.addColorStop(0.45, 'rgba(0,0,0,0.72)');
+  grd.addColorStop(0.8, 'rgba(0,0,0,0.2)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  _shadowMat = new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+  return _shadowMat;
+}
+// one footprint: w x d metres, centred on (x, z), turned by yaw, lying just above height y
+export function shadowPatch(w, d, x, y, z, yaw = 0) {
+  const g = new THREE.PlaneGeometry(w, d);
+  g.rotateX(-Math.PI / 2);
+  if (yaw) g.rotateY(yaw);
+  g.translate(x, y + 0.004, z);
+  return g;
 }
 
 // ---------- furniture (shared with the tournament stage) ----------
@@ -349,6 +376,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     piping: [[], []], panels: [[], []],
   };
   const deskGeos0 = [];
+  const shadowGeos = [];
   // real-world hardware (shared with the tournament stage): racing chairs, thin-bezel monitors,
   // keycap keyboards, mice on stitched desk mats
   const chairProto = gamingChair({ detail });
@@ -377,6 +405,9 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
       B.pad.push(...place(cloneAll(deskProto.Pd), t, dPos));
       B.piping[team].push(...place(cloneAll(deskProto.A), t, dPos));
       const cPos = polar(5.32, t + (rand() - 0.5) * 0.02, DIM.stageH);
+      shadowGeos.push(shadowPatch(1.0, 1.0, cPos.x, DIM.stageH, cPos.z));
+      const sPos = polar(4.5, t, DIM.stageH);
+      shadowGeos.push(shadowPatch(1.7, 1.5, sPos.x, DIM.stageH, sPos.z, t));
       const yaw = t + Math.PI + (rand() - 0.5) * 0.3;
       B.leather.push(...place(cloneAll(chairProto.L), yaw, cPos));
       B.panels[team].push(...place(cloneAll(chairProto.Pn), yaw, cPos));
@@ -387,6 +418,9 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   }
   if (booths) {
     stage.add(new THREE.Mesh(merge(deskGeos0), M.metalDark));
+    const shadows = new THREE.Mesh(merge(shadowGeos), shadowMaterial());
+    shadows.renderOrder = 1;
+    stage.add(shadows);
     stage.add(new THREE.Mesh(merge(B.leather), M.chair));
     stage.add(new THREE.Mesh(merge(B.metal), M.chairMetal));
     stage.add(new THREE.Mesh(merge(B.plastic), M.plastic));
