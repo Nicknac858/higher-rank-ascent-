@@ -153,12 +153,20 @@ try:
             check('v2: the view turns with the pointer (10 to 18 degrees at the edge)', 10 < abs(math.degrees(y1 - y0)) < 18, round(math.degrees(y1 - y0), 2))
             seen = []
             for dy in (120, 120, 120, 120, -120, -120, -120, -120):
-                pg.mouse.move(800, 450); pg.mouse.wheel(0, dy); pg.wait_for_timeout(760)
+                pg.mouse.move(800, 450); pg.mouse.wheel(0, dy); pg.wait_for_timeout(1050)
                 seen.append(pg.evaluate("__hr.cameraState().open"))
             check('v2: the wheel walks overview -> three desks and back, stopping at both ends', seen == ['live-content', 'marketing', 'logistics', 'logistics', 'marketing', 'live-content', None, None], seen)
-            pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(760)
+            # one long flick (inertia: many events over ~1.6 s, ending with a few backwards) = exactly one stop
+            for i in range(40):
+                pg.mouse.wheel(0, 60 if i < 34 else -8); pg.wait_for_timeout(40)
+            pg.wait_for_timeout(1100)
+            flick = pg.evaluate("__hr.cameraState().open")
+            check('v2: one long flick of the wheel moves exactly one stop and stays there', flick == 'live-content', flick)
+            pg.wait_for_timeout(300); pg.mouse.wheel(0, -120); pg.wait_for_timeout(1050)
+            check('v2: the next separate scroll goes back', pg.evaluate("__hr.cameraState().open") is None)
+            pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(1050)
             k1 = pg.evaluate("__hr.cameraState().open")
-            pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(760)
+            pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(1050)
             k2 = pg.evaluate("__hr.cameraState().open")
             check('v2: arrow keys walk the room too', k1 == 'live-content' and k2 is None, [k1, k2])
             check('v2: the hint goes away after the first step', pg.evaluate("document.documentElement.classList.contains('cc-toured')"))

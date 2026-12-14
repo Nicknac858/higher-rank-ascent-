@@ -304,7 +304,7 @@ async function boot() {
   let wheelAt = 0;
   function step(dir) {
     const now = performance.now();
-    if (now - stepAt < 650) return false;
+    if (now - stepAt < 900) return false; // let the glide get most of the way before the next step
     const i = STOPS.indexOf(cam.open);
     const j = Math.min(STOPS.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir));
     if (j === i) return false;
@@ -319,13 +319,18 @@ async function boot() {
     if (!el || el.scrollHeight <= el.clientHeight + 2) return false;
     return dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 2;
   }
+  // One wheel gesture = one step. A trackpad flick or a free-spinning wheel keeps sending events for a
+  // second or more (and can end with a few in the other direction); without this the room skipped past
+  // the first desk or bounced off it. The gesture ends when the wheel has been quiet for 220 ms.
+  let gestureStepped = false;
   addEventListener('wheel', (e) => {
     if (e.ctrlKey || briefCanScroll(e.target, Math.sign(e.deltaY))) return;
     const now = performance.now();
-    if (now - wheelAt > 400) wheelSum = 0; // a new gesture
+    if (now - wheelAt > 220) { wheelSum = 0; gestureStepped = false; } // a new gesture
     wheelAt = now;
+    if (gestureStepped) return;
     wheelSum += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-    if (Math.abs(wheelSum) >= 50) { step(Math.sign(wheelSum)); wheelSum = 0; }
+    if (Math.abs(wheelSum) >= 40) { step(Math.sign(wheelSum)); gestureStepped = true; wheelSum = 0; }
   }, { passive: true });
   addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
