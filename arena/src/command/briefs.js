@@ -1,3 +1,4 @@
+import { SPONSORS } from '../sponsors.js';
 // The page side of the desks: the desk buttons under the heading, the markers in the room and the
 // brief panels. With the 3D running, a request goes to the camera ('cc-desk-request') and the panels
 // follow the camera's answer ('cc-desk'), so a click in the room and a button press end up the same
@@ -59,4 +60,19 @@ export function initBriefs({ gl: glAtStart }) {
     // the 3D view went away (context lost): from now on the buttons open the briefs directly
     useGl(v) { gl = v; if (!v) show(null); },
   };
+}
+
+// the Sponsors brief lists the backers' slots from the same data as the home page
+for (const ul of document.querySelectorAll('[data-sponsors]')) {
+  for (const sp of SPONSORS) {
+    const li = document.createElement('li');
+    const tier = document.createElement('span');
+    tier.className = 'cc-tier';
+    tier.textContent = sp.tier;
+    const name = document.createElement('span');
+    name.className = sp.name ? 'cc-name' : 'cc-name is-open';
+    name.textContent = sp.name || sp.open;
+    li.append(tier, name);
+    ul.append(li);
+  }
 }

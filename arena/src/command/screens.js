@@ -3,6 +3,7 @@
 // Figures are invented for the look and every such screen says SAMPLE DATA.
 import * as THREE from 'three';
 import { DISPLAY, MONO } from '../textures.js';
+import { SPONSORS } from '../sponsors.js';
 
 const RED = '#ff3348';
 const GREEN = '#21e07a';
@@ -107,6 +108,21 @@ export const overlays = {
     label(g, timecode(s.t), m, H - m - 40, { size: 26, color: INK });
     chevrons(g, W - m - 46, H - m - 58, 46, s.accent);
     label(g, 'HIGHER RANK', W - m - 58, H - m - 22, { size: 22, color: INK, font: DISPLAY, weight: 800, align: 'right' });
+    // the sponsor bug: each backer's slot in turn (open slots are shown as open, dashed)
+    {
+      const sp = SPONSORS[Math.floor((s.t || 0) / 6) % SPONSORS.length];
+      const open = !sp.name;
+      const bw = W * 0.3; const bh = 62; const bx = (W - bw) / 2; const by = m - 6;
+      g.fillStyle = 'rgba(8,8,16,0.78)';
+      g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = open ? 'rgba(255,255,255,0.55)' : s.accent;
+      g.lineWidth = 2;
+      g.setLineDash(open ? [8, 6] : []);
+      g.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+      g.setLineDash([]);
+      label(g, sp.tier.toUpperCase(), W / 2, by + 22, { size: 15, color: DIM, align: 'center' });
+      label(g, (sp.name || sp.open).toUpperCase(), W / 2, by + 50, { size: 24, color: INK, font: DISPLAY, weight: 800, align: 'center' });
+    }
     // a lower third now and then
     if (s.lower > 0) {
       const a = Math.min(1, s.lower * 3);

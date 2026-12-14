@@ -149,7 +149,9 @@ try:
             pg.evaluate("__hr.hover(null); __hr.renderAt({ t: 8.2, frames: 1 })")
             check('v2: no preview tag, no services pitch, one heading', pg.evaluate("!document.querySelector('.cc-preview') && !document.querySelector('.cc-turn') && !/discuss your project/i.test(document.body.innerText) && document.querySelectorAll('h1').length === 1"))
             words = pg.evaluate("[...document.querySelectorAll('.cc-brief')].map((b) => b.innerText.trim().split(/\\s+/).length)")
-            check('v2: each brief is short (60 words or fewer)', len(words) == 3 and max(words) <= 60, words)
+            check('v2: each brief is short (75 words or fewer; the sponsors brief also lists the five slots)', len(words) == 3 and max(words) <= 75, words)
+            slots = pg.evaluate("[...document.querySelectorAll('#brief-marketing .cc-slots li')].map((l) => l.innerText.replace(/\\s+/g, ' ').trim())")
+            check('v2: sponsors brief lists five slots, Higher Rank presenting, no invented names', len(slots) == 5 and 'Higher Rank' in slots[0] and all(('announced' in x.lower() or 'open' in x.lower()) for x in slots[1:]), slots)
             if n == 3:
                 pg.click(".cc-desks button[data-desk='marketing']"); pg.evaluate("__hr.renderAt({ t: 9, frames: 1 })")
                 st = pg.evaluate(f"({{ vis: ({VIS})('#brief-marketing'), open: document.documentElement.classList.contains('cc-open'), focus: !!document.activeElement.closest('#brief-marketing'), cam: __hr.cameraState().open }})")

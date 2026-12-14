@@ -126,6 +126,12 @@ html.cc-open-right .cc-brief { right: var(--pad); }
   filter: drop-shadow(0 0.05em 0 color-mix(in srgb, var(--accent) 70%, #10142a));
 }
 .cc-lead { margin: 14px 0 0; font-size: 17px; line-height: 1.45; color: var(--ink); }
+.cc-where { margin: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--body); }
+.cc-brief .cc-slots { gap: 7px; }
+.cc-slots li { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
+.cc-tier { font: 500 11px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
+.cc-name { font-weight: 700; color: #fff; text-align: right; }
+.cc-name.is-open { font-weight: 500; color: var(--body); border-bottom: 1px dashed rgba(255,255,255,0.4); }
 .cc-brief ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 11px; }
 .cc-brief li { position: relative; padding-left: 20px; font-size: 15px; line-height: 1.5; color: var(--body); }
 .cc-brief li::before { content: ''; position: absolute; left: 0; top: 0.72em; width: 10px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
