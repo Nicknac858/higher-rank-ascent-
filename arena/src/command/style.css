@@ -182,3 +182,10 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
   .cc-led { animation: none; }
   .cc-title .face { animation: none; }
 }
+
+/* v2: how to move through the room (shown at the overview until the first step) */
+.cc-hint { margin: 16px 0 0; font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.72); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.8); transition: opacity 0.5s ease; }
+.cc-hint-touch { display: none; }
+@media (pointer: coarse) { .cc-hint-fine { display: none; } .cc-hint-touch { display: inline; } }
+@media (prefers-reduced-motion: reduce) { .cc-hint-look { display: none; } }
+html.cc-toured .cc-hint { opacity: 0; }

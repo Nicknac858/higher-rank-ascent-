@@ -224,6 +224,8 @@ async function boot() {
 
   // the eye: a person standing at the producer's desk, breathing, glancing where the pointer goes
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  const LOOK_YAW = 0.26;
+  const LOOK_PITCH = 0.09;
   if (matchMedia('(pointer: fine)').matches && MOTION) {
     addEventListener('pointermove', (e) => {
       pointer.tx = (e.clientX / innerWidth) * 2 - 1;
@@ -258,13 +260,15 @@ async function boot() {
       out.eye.copy(view.eye).add(room.root.position);
       // a slow drift across the tier, so the desks, the glass frames and the arena slide past each other
       const drift = view.tall ? 0.05 : 0.16; // phones: a narrow frame, so a smaller drift
-      out.eye.x += m * (Math.sin(time * 0.05) * drift + Math.sin(time * 0.17) * 0.03 + pointer.x * 0.08);
+      out.eye.x += m * (Math.sin(time * 0.05) * drift + Math.sin(time * 0.17) * 0.03 + pointer.x * 0.2);
       out.eye.z += m * Math.sin(time * 0.037 + 1.3) * 0.08;
       out.eye.y += m * (Math.sin(time * 0.23) * 0.012);
       out.look.copy(view.look);
       out.fov = view.fov;
-      out.yaw = -m * (pointer.x * 0.06 + Math.sin(time * 0.09) * 0.006);
-      out.pitch = -m * pointer.y * 0.035;
+      // v2 look-around: the view turns with the pointer (or a finger drag) like turning your head:
+      // up to ~15 degrees each way, ~5 up and down. Kept small so it stays a booth, not a game.
+      out.yaw = -m * (pointer.x * LOOK_YAW + Math.sin(time * 0.09) * 0.006);
+      out.pitch = -m * pointer.y * LOOK_PITCH;
       return out;
     }
     // at a desk the view holds still while you read (moving the mouse to the brief must not swing it);
@@ -289,6 +293,72 @@ async function boot() {
     dispatchEvent(new CustomEvent('cc-desk', { detail: { key } }));
   }
   addEventListener('cc-desk-request', (e) => requestDesk(e.detail?.key, e.detail?.instant));
+
+  // ---------- v2: walk the room ----------
+  // The wheel (or a swipe up/down, or the arrow / page keys) steps through the stops: the overview,
+  // then each desk in turn, and back. It only asks for a desk the same way a button does
+  // ('cc-desk-request'), so the briefs, focus and deep links behave exactly as before.
+  const STOPS = [null, 'live-content', 'marketing', 'logistics'];
+  let stepAt = -1e9;
+  let wheelSum = 0;
+  let wheelAt = 0;
+  function step(dir) {
+    const now = performance.now();
+    if (now - stepAt < 650) return false;
+    const i = STOPS.indexOf(cam.open);
+    const j = Math.min(STOPS.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir));
+    if (j === i) return false;
+    stepAt = now;
+    document.documentElement.classList.add('cc-toured');
+    dispatchEvent(new CustomEvent('cc-desk-request', { detail: { key: STOPS[j] } }));
+    return true;
+  }
+  // a brief that is taller than its box (small phones) scrolls first; the room moves once it hits its end
+  function briefCanScroll(target, dir) {
+    const el = target instanceof Element ? target.closest('.cc-brief') : null;
+    if (!el || el.scrollHeight <= el.clientHeight + 2) return false;
+    return dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 2;
+  }
+  addEventListener('wheel', (e) => {
+    if (e.ctrlKey || briefCanScroll(e.target, Math.sign(e.deltaY))) return;
+    const now = performance.now();
+    if (now - wheelAt > 400) wheelSum = 0; // a new gesture
+    wheelAt = now;
+    wheelSum += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    if (Math.abs(wheelSum) >= 50) { step(Math.sign(wheelSum)); wheelSum = 0; }
+  }, { passive: true });
+  addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (t instanceof Element && t.closest('input, textarea, select, [contenteditable]')) return;
+    const dir = (e.key === 'ArrowDown' || e.key === 'PageDown') ? 1 : (e.key === 'ArrowUp' || e.key === 'PageUp') ? -1 : 0;
+    if (!dir || briefCanScroll(document.querySelector('.cc-brief:not([hidden])'), dir)) return;
+    if (step(dir)) e.preventDefault();
+  });
+  // touch: a swipe up or down walks the room; a sideways drag turns the view
+  {
+    let t0 = null;
+    addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      const onUi = e.target instanceof Element && e.target.closest('a, button, header');
+      t0 = e.touches.length === 1 && !onUi ? { x: t.clientX, y: t.clientY, tx: pointer.tx, ty: pointer.ty, target: e.target } : null;
+    }, { passive: true });
+    addEventListener('touchmove', (e) => {
+      if (!t0 || !MOTION || cam.open) return;
+      const t = e.touches[0];
+      const dx = t.clientX - t0.x;
+      if (Math.abs(dx) > 8) pointer.tx = Math.min(1, Math.max(-1, t0.tx - (dx / innerWidth) * 2.4));
+    }, { passive: true });
+    addEventListener('touchend', (e) => {
+      if (!t0) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - t0.x;
+      const dy = t.clientY - t0.y;
+      const dir = dy < 0 ? 1 : -1;
+      if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3 && !briefCanScroll(t0.target, dir)) step(dir);
+      t0 = null;
+    }, { passive: true });
+  }
   // the camera's turn is a rotation between two orientations (slerp), so it turns at an even rate
   // however the look point and the eye move; the eye travels a straight line with a slight lift
   const qTo = new THREE.Quaternion();

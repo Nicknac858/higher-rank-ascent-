@@ -140,6 +140,30 @@ try:
             n = pg.evaluate("document.querySelectorAll('.cc-desks button[data-desk]').length")
             check('three desk buttons under the heading', n == 3, n)
             pg.evaluate("__hr.renderAt({ t: 8, frames: 1 })")
+            # v2: look-around and walking the room with the wheel / keys
+            import math
+            def yaw_of(q):
+                x, y, z, w = q
+                return math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + x * x))
+            pg.evaluate("__hr.pointer(0, 0); __hr.renderAt({ t: 7.0, frames: 2 })")
+            y0 = yaw_of(pg.evaluate("__hr.cameraState().quat"))
+            pg.evaluate("__hr.pointer(1, 0); __hr.renderAt({ t: 7.0, frames: 2 })")
+            y1 = yaw_of(pg.evaluate("__hr.cameraState().quat"))
+            pg.evaluate("__hr.pointer(0, 0); __hr.renderAt({ t: 7.0, frames: 2 })")
+            check('v2: the view turns with the pointer (10 to 18 degrees at the edge)', 10 < abs(math.degrees(y1 - y0)) < 18, round(math.degrees(y1 - y0), 2))
+            seen = []
+            for dy in (120, 120, 120, 120, -120, -120, -120, -120):
+                pg.mouse.move(800, 450); pg.mouse.wheel(0, dy); pg.wait_for_timeout(760)
+                seen.append(pg.evaluate("__hr.cameraState().open"))
+            check('v2: the wheel walks overview -> three desks and back, stopping at both ends', seen == ['live-content', 'marketing', 'logistics', 'logistics', 'marketing', 'live-content', None, None], seen)
+            pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(760)
+            k1 = pg.evaluate("__hr.cameraState().open")
+            pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(760)
+            k2 = pg.evaluate("__hr.cameraState().open")
+            check('v2: arrow keys walk the room too', k1 == 'live-content' and k2 is None, [k1, k2])
+            check('v2: the hint goes away after the first step', pg.evaluate("document.documentElement.classList.contains('cc-toured')"))
+            pg.mouse.move(1200, 130)
+            pg.evaluate("__hr.open('logistics', { instant: true }); __hr.close({ instant: true }); __hr.hover(null); __hr.pointer(0, 0); __hr.renderAt({ t: 7.9, frames: 2 })")
             ON = "[...document.querySelectorAll('.cc-markers .cc-marker')].filter((m) => m.classList.contains('is-on')).map((m) => m.dataset.desk)"
             mk = pg.evaluate(ON)
             check('v2: no desk labels in the room at rest', mk == [], mk)
