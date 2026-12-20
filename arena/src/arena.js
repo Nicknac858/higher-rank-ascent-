@@ -11,7 +11,7 @@ import {
   ledMaterial, stripMaterial, beamMaterial, floorMaterial, crowdMaterial,
   bokehMaterial, hazeMaterial, flareMaterial, MAX_POOLS,
 } from './materials.js';
-import { makeHaloTexture, makeTickerTexture, makeUndersideTexture, makeMonitorTexture, makeKeyboardTexture } from './textures.js';
+import { makeHaloTexture, makeTickerTexture, makeDisplayTexture, makeUndersideTexture, makeMonitorTexture, makeKeyboardTexture } from './textures.js';
 import { leatherGrain, gamingChair, gamingDeskSet } from './gear/esports.js';
 
 const TAU = Math.PI * 2;
@@ -725,15 +725,18 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     anim.strips.push(...tunnel.strips);
   }
 
-  const ribbonTex = makeTickerTexture({ items: tickerItems, height: 96 * tk, width: 4096 * tk, fg: '#cfe2ff', band: '#0a2a80' });
-  // 5 cm diodes (23 rows) read as blocky letters at desktop sizes: 1.8 cm (64 rows) on desktop
-  const ribbonPitch = hiLed ? 1.15 / 64 : 0.05;
-  const ribbonRows = hiLed ? 64 : 23;
+  // v2.1: the arena's ring is a broadcast display: coloured panels, trophy and chevron marks, a frame,
+  // a sweep of light. Taller (1.6 m) and brighter than the old grey band, with white capped so type stays crisp.
+  const RIB_H = 1.6;
+  const ribbonTex = makeDisplayTexture({ items: tickerItems, height: 128 * tk, width: 4096 * tk, accent: ACC != null ? `#${new THREE.Color(ACC).getHexString()}` : null });
+  // 5 cm diodes read as blocky letters at desktop sizes: 1.8 cm on desktop
+  const ribbonPitch = hiLed ? 0.018 : 0.05;
+  const ribbonRows = Math.round(RIB_H / ribbonPitch);
   const ribbon = new THREE.Mesh(
-    new THREE.CylinderGeometry(43.37, 43.37, 1.15, 360, 1, true),
+    new THREE.CylinderGeometry(43.37, 43.37, RIB_H, 360, 1, true),
     ledMaterial({
-      map: ribbonTex, grid: [Math.round((TAU * 43.37) / ribbonPitch), ribbonRows], intensity: 0.24,
-      side: THREE.BackSide, flip: true, cab: hiLed ? [89, 64] : [32, 23],
+      map: ribbonTex, grid: [Math.round((TAU * 43.37) / ribbonPitch), ribbonRows], intensity: 0.9,
+      side: THREE.BackSide, flip: true, cab: hiLed ? [89, 89] : [32, 32], clamp: 1.3, sweep: 0.9,
     }),
   );
   ribbon.material.uniforms.uRepeat.value = 6;
@@ -741,7 +744,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   root.add(ribbon);
   anim.leds.push({ mesh: ribbon, group: 'ticker', speed: 0.004 });
   const rails = new THREE.Mesh(
-    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400, WG_BOWL), flatTorus(43.36, 0.03, 13.0, 6, 400), flatTorus(43.36, 0.03, 11.45, 6, 400)]),
+    merge([flatTorus(DIM.floorR - 0.02, 0.035, 1.5, 6, 400, WG_BOWL), flatTorus(43.36, 0.035, 13.09, 6, 400), flatTorus(43.36, 0.035, 11.41, 6, 400)]),
     stripMaterial({ color: 0x2f7dff, intensity: 2.2 }),
   );
   root.add(rails);

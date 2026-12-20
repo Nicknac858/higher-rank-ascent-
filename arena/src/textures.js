@@ -199,6 +199,83 @@ export function makeTickerTexture({ items, height = 96, fg = BLUE_HI, accent = n
   return t;
 }
 
+// A small trophy cup (our own simple mark: bowl, two handles, stem, foot), centred on (cx, cy), h tall.
+export function drawTrophy(g, cx, cy, h, color) {
+  const w = h * 0.62;
+  g.fillStyle = color;
+  g.strokeStyle = color;
+  g.beginPath(); // bowl
+  g.moveTo(cx - w / 2, cy - h / 2);
+  g.lineTo(cx + w / 2, cy - h / 2);
+  g.bezierCurveTo(cx + w / 2, cy + h * 0.12, cx + w * 0.2, cy + h * 0.16, cx + w * 0.1, cy + h * 0.18);
+  g.lineTo(cx - w * 0.1, cy + h * 0.18);
+  g.bezierCurveTo(cx - w * 0.2, cy + h * 0.16, cx - w / 2, cy + h * 0.12, cx - w / 2, cy - h / 2);
+  g.fill();
+  g.lineWidth = Math.max(2, h * 0.07); // handles
+  for (const sgn of [-1, 1]) {
+    g.beginPath();
+    g.arc(cx + sgn * w * 0.52, cy - h * 0.22, h * 0.17, sgn > 0 ? -Math.PI / 2 : Math.PI / 2, sgn > 0 ? Math.PI / 2 : Math.PI * 1.5);
+    g.stroke();
+  }
+  g.fillRect(cx - w * 0.07, cy + h * 0.16, w * 0.14, h * 0.2); // stem
+  g.fillRect(cx - w * 0.36, cy + h * 0.36, w * 0.72, h * 0.14); // foot
+}
+
+// The arena's display ring: a broadcast-style LED band. Each message sits on its own coloured panel,
+// with a trophy or the rank chevrons between panels and a bright frame line top and bottom.
+export function makeDisplayTexture({ items, height = 256, width = 8192, accent = null }) {
+  accent = accent || ACCENT;
+  const c = makeCanvas(width, height);
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, width, height);
+  const size = Math.round(height * 0.5);
+  font(g, 800, size, DISPLAY, 'expanded');
+  spacing(g, Math.round(size * 0.05));
+  const pad = size * 0.7;
+  const icon = size * 1.5;
+  const widths = items.map((t) => g.measureText(t).width);
+  const unit = widths.reduce((a, b) => a + b + pad * 2 + icon, 0);
+  const reps = Math.max(1, Math.round(width / unit));
+  const sx = width / (unit * reps);
+  const PANELS = [['#1a45c8', '#0b1f66'], ['#6a1fd0', '#2a0b66'], ['#b01c8c', '#4a0b40'], ['#0f7fb8', '#0a2f52']];
+  g.save();
+  g.scale(sx, 1);
+  g.textBaseline = 'middle';
+  let x = 0;
+  let k = 0;
+  for (let r = 0; r < reps; r++) {
+    items.forEach((t, i) => {
+      const pw = widths[i] + pad * 2;
+      const [c0, c1] = PANELS[(i + r) % PANELS.length];
+      const grd = g.createLinearGradient(0, 0, 0, height);
+      grd.addColorStop(0, c0);
+      grd.addColorStop(1, c1);
+      g.fillStyle = grd;
+      g.fillRect(x, height * 0.1, pw, height * 0.8);
+      g.fillStyle = 'rgba(255,255,255,0.16)'; // a glossy top third, like a lit panel
+      g.fillRect(x, height * 0.1, pw, height * 0.2);
+      g.fillStyle = '#ffffff';
+      g.fillText(t, x + pad, height * 0.53);
+      x += pw;
+      // between panels: trophy and chevrons take turns
+      const cx = x + icon / 2;
+      if (k % 2 === 0) drawTrophy(g, cx, height * 0.5, size * 0.9, '#ffd76a');
+      else drawChevrons(g, cx - size * 0.32, height * 0.5 - size * 0.38, size * 0.64, size * 0.74, 3, accent, 0.3);
+      k += 1;
+      x += icon;
+    });
+  }
+  g.restore();
+  // frame lines
+  g.fillStyle = '#9fd0ff';
+  g.fillRect(0, 0, width, Math.max(3, height * 0.035));
+  g.fillRect(0, height - Math.max(3, height * 0.035), width, Math.max(3, height * 0.035));
+  const t = finish(c, { wrap: true, mipmaps: true });
+  t.anisotropy = 16;
+  return t;
+}
+
 // Underside of the halo: a dial with the rank insignia at its centre.
 export function makeUndersideTexture() {
   const S = 1024;
