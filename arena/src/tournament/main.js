@@ -17,7 +17,7 @@ import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildSparks } from './sparks.js';
-import { BOOT_ORDER, TEAMS } from './teams.js';
+import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
 import { seam, seamAll } from '../seam.js';
@@ -75,20 +75,74 @@ const dropViewEl = $('.drop-view');
 // the 3D scene plugs its camera moves in here once it is running
 const scene3d = { toTeam() {}, toStage() {}, toTrophy() {} };
 
+// v2.1: the teams in the order they sit round the stage (by angle), so "next" is the neighbouring desk
+const RING = TEAMS.map((_, i) => i).sort((a, b) => TEAM_ANGLE[a] - TEAM_ANGLE[b]);
+const neighbour = (i, dir) => RING[(RING.indexOf(i) + dir + RING.length) % RING.length];
+function openTeam(i, { focus = true } = {}) {
+  const hop = state.mode === 'team'; // already at a desk: a short move to the neighbour
+  state.mode = 'team';
+  state.team = i;
+  state.hover = -1;
+  uiEl.classList.add('focus');
+  teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
+  teamEl.querySelector('p').textContent = teamSummary(TEAMS[i]);
+  teamEl.querySelector('.team-prev .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, -1)].id}`;
+  teamEl.querySelector('.team-next .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, 1)].id}`;
+  teamEl.hidden = false;
+  if (focus) teamEl.querySelector('.back-grid').focus({ preventScroll: true });
+  scene3d.toTeam(i, hop);
+}
+// step to the neighbouring team; the camera travels round the stage from desk to desk
+let teamStepAt = -1e9;
+function stepTeam(dir) {
+  if (state.mode !== 'team') return false;
+  const now = performance.now();
+  if (now - teamStepAt < 700) return false;
+  teamStepAt = now;
+  teamEl.classList.add('toured');
+  openTeam(neighbour(state.team, dir), { focus: false });
+  return true;
+}
 const grid = buildGrid({
   onHover: (i) => { state.hover = i; },
-  onPick: (i) => {
-    state.mode = 'team';
-    state.team = i;
-    state.hover = -1;
-    uiEl.classList.add('focus');
-    teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
-    teamEl.querySelector('p').textContent = teamSummary(TEAMS[i]);
-    teamEl.hidden = false;
-    teamEl.querySelector('button').focus({ preventScroll: true });
-    scene3d.toTeam(i);
-  },
+  onPick: (i) => openTeam(i),
 });
+teamEl.querySelector('.team-prev').addEventListener('click', () => stepTeam(-1));
+teamEl.querySelector('.team-next').addEventListener('click', () => stepTeam(1));
+addEventListener('keydown', (e) => {
+  if (state.mode !== 'team' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (dir && stepTeam(dir)) e.preventDefault();
+});
+{
+  // one wheel gesture = one desk (a flick keeps sending events; wait for 220 ms of quiet)
+  let sum = 0;
+  let at = 0;
+  let stepped = false;
+  addEventListener('wheel', (e) => {
+    if (state.mode !== 'team' || e.ctrlKey) return;
+    const now = performance.now();
+    if (now - at > 220) { sum = 0; stepped = false; }
+    at = now;
+    if (stepped) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    sum += e.deltaMode === 1 ? d * 32 : d;
+    if (Math.abs(sum) >= 40) { stepTeam(Math.sign(sum)); stepped = true; sum = 0; }
+  }, { passive: true });
+  // touch: swipe left = next desk to the right, swipe right = the one to the left
+  let t0 = null;
+  addEventListener('touchstart', (e) => {
+    const onUi = e.target instanceof Element && e.target.closest('a, button');
+    t0 = state.mode === 'team' && e.touches.length === 1 && !onUi ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  addEventListener('touchend', (e) => {
+    if (!t0) return;
+    const dx = e.changedTouches[0].clientX - t0.x;
+    const dy = e.changedTouches[0].clientY - t0.y;
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.3) stepTeam(dx < 0 ? 1 : -1);
+    t0 = null;
+  }, { passive: true });
+}
 
 function drop() {
   state.mode = 'drop';
@@ -240,7 +294,8 @@ async function boot() {
     if (state.mode === 'team') return set.team(stage.pods[state.team].angle);
     return state.mode === 'drop' ? set.trophy : set.stage;
   };
-  scene3d.toTeam = (i) => rig.go(set.team(stage.pods[i].angle), clock, MOTION ? 1.5 : 0);
+  // from the grid: 1.5 s. From a neighbouring desk: a shorter glide round the stage.
+  scene3d.toTeam = (i, hop = false) => rig.go(set.team(stage.pods[i].angle), clock, MOTION ? (hop ? 1.05 : 1.5) : 0);
   scene3d.toStage = () => rig.go(set.stage, clock, MOTION ? 1.3 : 0);
   scene3d.toTrophy = () => {
     state.dropAt = clock;

@@ -356,3 +356,11 @@ html.lite .card strong { filter: drop-shadow(0 0.03em 0 #c2a2ff) drop-shadow(0 0
 html.lite .card.confirmed strong { filter: drop-shadow(0 0.03em 0 #ffc2dc) drop-shadow(0 0.03em 0 #e0508c) drop-shadow(0 0.03em 0 #9c1d5e) drop-shadow(0 0.03em 0 #5a0a38); }
 html.lite .card.confirmed .seats { filter: drop-shadow(0 1.5px 0 #4a0846); }
 html.no-gl .leads { display: none; }
+
+/* v2.1: move from team to team round the stage */
+.team-nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; }
+.team-nav .btn { min-width: 0; }
+.team-hint { margin: 12px 0 0; font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.7); text-shadow: 0 1px 2px rgba(0,0,0,0.95); transition: opacity 0.5s ease; }
+.team-hint .touch { display: none; }
+@media (pointer: coarse) { .team-hint .fine { display: none; } .team-hint .touch { display: inline; } }
+.team-view.toured .team-hint { opacity: 0; }
