@@ -303,6 +303,8 @@ function crystalMaterial(envMap, fine) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
     shader.fragmentShader = shader.fragmentShader
+      // stage spotlights would put white glare on the stone and wash its colour out: keep their highlights small
+      .replace('vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = min(reflectedLight.directSpecular, vec3(0.35)) + min(reflectedLight.indirectSpecular, vec3(0.9));')
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vObj;
         uniform vec3 uCamObj;
@@ -359,7 +361,7 @@ function crystalMaterial(envMap, fine) {
           totalEmissiveRadiance += (body + cracks) * (0.1 + 0.9 * uIgnite + 0.5 * uSurge);
         }`);
   };
-  mat.customProgramCacheKey = () => `cup-crystal-${fine ? 2 : 1}`;
+  mat.customProgramCacheKey = () => `cup-crystal-b-${fine ? 2 : 1}`;
   mat.userData.u = u;
   return mat;
 }

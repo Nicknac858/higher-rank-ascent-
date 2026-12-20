@@ -178,8 +178,10 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
     if (screen.spring) screen.spring.live = false;
     return s;
   }
-  let a = path.focus;
-  let b = path.focus;
+  // v2.2: the first pane (the prize) rests higher and further off, so the real cup on the stage is in clear view
+  const focus = i === 0 ? (mobile ? [0.0, 0.5, -12.5, 0.0, 0.0, 0.0] : [0.52, 0.24, -11.4, -0.16, 0.0, 0.0]) : path.focus;
+  let a = focus;
+  let b = focus;
   let kx = 0;
   let ky = 0;
   let kz = 0;
