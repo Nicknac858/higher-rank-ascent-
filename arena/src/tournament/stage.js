@@ -200,6 +200,9 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   const stripGeo = new THREE.PlaneGeometry(1.9, 0.028);
   stripGeo.rotateY(Math.PI);
   stripGeo.translate(0, 0.69, -0.376);
+  // v2.2: white light bars up both ends of the desk front (the white
+  // accents of a broadcast desk); they come on with the station
+  const edgeGeo = merge([-1, 1].map((sx) => { const g = new THREE.PlaneGeometry(0.024, 0.5); g.rotateY(Math.PI); g.translate(sx * 0.905, 0.42, -0.3312); return g; }));
   const plateGeo = new THREE.PlaneGeometry(0.72, 0.36);
   plateGeo.rotateY(Math.PI);
   plateGeo.translate(0, 0.42, -0.334);
@@ -237,6 +240,8 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     group.add(new THREE.Mesh(screenGeo, screenMat));
     group.add(new THREE.Mesh(pipingGeo, pipingMat));
     group.add(new THREE.Mesh(stripGeo, stripMat));
+    const edgeMat = stripMaterial({ color: 0xdfeaff, intensity: 1.35 });
+    group.add(new THREE.Mesh(edgeGeo, edgeMat));
     group.add(new THREE.Mesh(plateGeo, plateMat));
     const shadow = new THREE.Mesh(shadowGeo, shadowMaterial());
     shadow.renderOrder = 1;
@@ -252,7 +257,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
 
     const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(group.matrixWorld);
     return {
-      team, i, angle: t, group, screenMat, pipingMat, stripMat, plateMat, slot, pool,
+      team, i, angle: t, group, screenMat, pipingMat, stripMat, edgeMat, plateMat, slot, pool,
       power: 0, hot: 0,
       // where a card's lead line lands, and places electricity can strike
       anchor: world(0, 1.55, 0),
@@ -277,6 +282,9 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
       p.stripMat.uniforms.uPower.value = p.power;
       p.stripMat.uniforms.uIntensity.value = 3.0 + 4.0 * p.hot;
       p.stripMat.uniforms.uTime.value = time;
+      p.edgeMat.uniforms.uPower.value = p.power;
+      p.edgeMat.uniforms.uIntensity.value = 1.35 + 1.2 * p.hot;
+      p.edgeMat.uniforms.uTime.value = time;
       p.plateMat.color.setScalar(0.12 + 1.1 * p.power + 1.6 * p.hot);
       p.pool.uniforms.uPower.value = p.power;
       p.pool.uniforms.uIntensity.value = 1.3 + 1.2 * p.hot;

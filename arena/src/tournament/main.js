@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset,
+  VignetteEffect, SMAAEffect, SMAAPreset, DepthOfFieldEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { fogUniforms } from '../materials.js';
@@ -267,6 +267,13 @@ async function boot() {
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.85, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.64 });
+  // v2.2: a camera's shallow focus on capable graphics cards: whatever the shot is about stays sharp,
+  // the far stands and anything right in front of the lens go soft. Off on phones and built-in graphics.
+  const dof = (q.profile === 'full' && !q.mobile && q.tier >= 2 && !params.has('nodof')) || params.has('dof')
+    ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: 0.5 })
+    : null;
+  if (dof) composer.addPass(new EffectPass(camera, dof));
+  let dofFocus = 16;
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
   if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
   const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
@@ -433,6 +440,14 @@ async function boot() {
     arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
     // the rig's centre column flares as the trophy arrives, then stays soft behind it
     arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= (params.has("reactor") ? 0.16 : 0.03) + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge; // v2.2: almost off behind the cup, so nothing veils it
+    if (dof) {
+      // focus where the shot looks; a deep zone of sharpness so the whole stage holds, only the far hall softens
+      // at a team's desk the focus sits on their station (about 6.5 m away) and holds to the trophy behind it
+      dofFocus += ((state.mode === 'team' ? 9.0 : focusDist) - dofFocus) * Math.min(1, dt * 3);
+      dof.cocMaterial.worldFocusDistance = dofFocus;
+      // a long ramp: everything on the stage stays crisp (within ~8 m of the focus nothing softens); only the hall beyond goes soft
+      dof.cocMaterial.worldFocusRange = 38;
+    }
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
