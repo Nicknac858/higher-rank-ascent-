@@ -750,6 +750,15 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   root.add(rails);
   anim.strips.push({ mat: rails.material, group: 'rings' });
 
+  // v2.1: the top of the building: two light lines round the upper wall, so the arena has a visible edge
+  {
+    const topR = 43.4 + 22 * 0.95 + 0.38;
+    const topY = 13.0 + 22 * 0.55;
+    const rimHi = new THREE.Mesh(flatTorus(topR, 0.07, topY + 1.3, 6, 400), stripMaterial({ color: 0x3f7dff, intensity: 1.5 }));
+    const rimTop = new THREE.Mesh(flatTorus(topR, 0.05, topY + 5.6, 6, 400), stripMaterial({ color: ACC ?? 0x5a9bff, intensity: 1.1 }));
+    root.add(rimHi, rimTop);
+    anim.strips.push({ mat: rimHi.material, group: 'rings' }, { mat: rimTop.material, group: 'rings' });
+  }
   // crowd lights
   {
     const pts = [];
@@ -775,17 +784,28 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
       const j = Math.floor(rand() * (i + 1));
       [pts[i], pts[j]] = [pts[j], pts[i]];
     }
-    const N = Math.min(pts.length, quality.crowd);
+    const NC = Math.min(pts.length, quality.crowd);
+    // v2.1: aisle step lights, two rails up every stair between sections (drawn with the crowd: no extra cost)
+    const aisle = [];
+    for (let sct = 0; sct < sections; sct++) {
+      const t0 = (sct / sections) * TAU;
+      for (const rows of [lowerRows, upperRows]) {
+        if (walkout && rows === lowerRows && sct === 0) continue; // the walkout tunnel's slot
+        for (const row of rows) for (const side of [-1, 1]) aisle.push([row.r - 0.35, row.y + 0.05, t0 + side * gap * 0.32]);
+      }
+    }
+    const N = NC + aisle.length;
     const pos = new Float32Array(N * 3);
     const data = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) {
-      const [r, y, t] = pts[i];
+      const isAisle = i >= NC;
+      const [r, y, t] = isAisle ? aisle[i - NC] : pts[i];
       pos[i * 3] = r * Math.sin(t);
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = r * Math.cos(t);
       data[i * 4] = rand();
-      data[i * 4 + 1] = rand();
-      data[i * 4 + 2] = 0.09 + rand() * 0.07;
+      data[i * 4 + 1] = isAisle ? 2 : rand();
+      data[i * 4 + 2] = isAisle ? 0.06 : 0.09 + rand() * 0.07;
       data[i * 4 + 3] = rand();
     }
     const g = new THREE.BufferGeometry();

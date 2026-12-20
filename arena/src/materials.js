@@ -372,9 +372,25 @@ export function crowdMaterial() {
           a = lvl;
         } else {
           // everyone else: faint spill from the stage on the lower rows, so the bowl reads as people
-          float spill = smoothstep(46.0, 30.0, rad) * smoothstep(13.0, 3.0, base.y);
-          col = vec3(0.32, 0.4, 0.62);
-          a = spill * (0.05 + 0.1 * energy) * (0.6 + 0.4 * r2);
+          // v2.1: it now reaches the upper tier too (fainter), so the bowl no longer fades into nothing
+          float spill = max(smoothstep(46.0, 30.0, rad) * smoothstep(13.0, 3.0, base.y), 0.34 * smoothstep(70.0, 40.0, rad));
+          col = mix(vec3(0.32, 0.4, 0.62), vec3(0.62, 0.46, 0.56), r2 * 0.55);
+          a = spill * (0.1 + 0.2 * energy) * (0.6 + 0.4 * r2);
+          // a phone camera flash now and then: each person on their own clock, and whether a given
+          // moment fires is rolled fresh every time, so no pattern ever repeats
+          if (kind < 0.62) {
+            float cyc = t * 0.09 + r1 * 211.0;
+            float fire = step(0.8, hash12(vec2(floor(cyc), r3 * 91.0)));
+            float flash = fire * smoothstep(0.035, 0.0, fract(cyc)) * uMotion;
+            col = mix(col, vec3(2.4, 2.4, 2.6), flash);
+            a = max(a, flash);
+          }
+        }
+        // aisle step lights (kind 2): small warm markers up every stair, steady
+        if (kind > 1.5) {
+          p = base;
+          col = vec3(1.0, 0.7, 0.36) * 0.85;
+          a = 0.5;
         }
 
         float lit = 0.0;
@@ -385,8 +401,10 @@ export function crowdMaterial() {
           lit += k;
           litCol += uBeamCols[i] * k;
         }
-        col += litCol * 1.4;
-        a = max(a, min(1.0, lit) * (0.3 + 0.7 * r2));
+        if (kind < 1.5) {
+          col += litCol * 1.4;
+          a = max(a, min(1.0, lit) * (0.3 + 0.7 * r2));
+        }
 
         float dA = abs(mod(ang - uWave + 3.14159, 6.28318) - 3.14159);
         float wave = exp(-dA * dA * uWaveWidth) * uWaveOn * step(kind, 0.7);
