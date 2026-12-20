@@ -16,6 +16,7 @@ import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
+import { buildCup } from './cup.js';
 import { buildSparks } from './sparks.js';
 import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
@@ -226,10 +227,15 @@ async function boot() {
   scene.add(arena.root);
   const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
-  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: q.mobile || q.profile === 'light' ? 0 : 1, variant: REACTOR });
+  // v2.2: the championship cup (the owner's proposal trophy). ?reactor=1-4 still shows the earlier Reactor takes.
+  const trophyDetail = q.mobile || q.profile === 'light' ? 0 : 1;
+  const trophy = params.has('reactor')
+    ? buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: trophyDetail, variant: REACTOR })
+    : buildCup({ accent: ACCENT.hex, renderer, detail: trophyDetail });
   scene.add(trophy.root);
   let ignited = false;
-  const sparks = buildSparks({ accent: ACCENT.hex, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
+  // v2.2: the lightning is electric blue, like the light inside the crystal
+  const sparks = buildSparks({ accent: params.has('reactor') ? ACCENT.hex : 0x4da6ff, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
   scene.add(sparks.root);
   // a satin stage top, so the centre light spreads instead of showing as a hot dot
   arena.M.stageTop.roughness = 0.55;
@@ -426,7 +432,7 @@ async function boot() {
     const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
     arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
     // the rig's centre column flares as the trophy arrives, then stays soft behind it
-    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.16 + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge;
+    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= (params.has("reactor") ? 0.16 : 0.03) + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge; // v2.2: almost off behind the cup, so nothing veils it
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
@@ -495,6 +501,7 @@ async function boot() {
       quality: q,
       state,
       view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
+      shot(th, r, y, look, fov = 40) { rig.go({ th, r, y, lx: look[0], ly: look[1], lz: look[2], fov, lift: 0 }, clock, 0); },
       sparks: () => sparks.stats(),
       trophy() {
         let tris = 0;

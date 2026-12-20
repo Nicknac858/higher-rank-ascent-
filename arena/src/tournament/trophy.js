@@ -280,7 +280,7 @@ function motesMaterial() {
 }
 
 // An expanding ring of light across the stage floor.
-function shockMaterial(accent) {
+export function shockMaterial(accent) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -306,7 +306,7 @@ function shockMaterial(accent) {
 // The name band on the pedestal: a smooth collar round the middle step with the name three times;
 // it turns gently so one name always faces the camera, from the front and from every team's close-up. Higher Rank chevrons at each end, dark glass edged in the site's
 // colours (blue, ultraviolet, magenta, gold). No soft glows: they bloomed into a haze.
-function nameplate() {
+export function nameplate() {
   const W = 2048, H = 260; // layout units; the canvas is drawn at twice this so the name stays sharp
   const c = document.createElement('canvas');
   c.width = W * 2;
