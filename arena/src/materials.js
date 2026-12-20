@@ -23,7 +23,10 @@ void main(){
 
 // LED wall: content sampled per LED cell and drawn as round diodes that blend to an
 // even glow at distance (no moire). uBoot wipes the panel on with a flicker.
-export function ledMaterial({ map, grid, intensity = 2.4, tint = 0xffffff, side = THREE.FrontSide, flip = false, dot = 0.36, planar = false, cab = [16, 16] }) {
+// v2.1: `clamp` caps how bright white content gets (0 = off). White type far above the glow threshold blooms
+// into a soft halo and reads as blurry; capped, letters keep hard edges while colours stay vivid.
+// `sweep` adds a band of light travelling round the display now and then (0 = off).
+export function ledMaterial({ map, grid, intensity = 2.4, tint = 0xffffff, side = THREE.FrontSide, flip = false, dot = 0.36, planar = false, cab = [16, 16], clamp = 0, sweep = 0 }) {
   return new THREE.ShaderMaterial({
     side,
     uniforms: {
@@ -39,10 +42,13 @@ export function ledMaterial({ map, grid, intensity = 2.4, tint = 0xffffff, side 
       uDot: { value: dot },
       uCab: { value: new THREE.Vector2(cab[0], cab[1]) },
       uPlanar: { value: planar ? 1 : 0 },
+      uClamp: { value: clamp },
+      uSweep: { value: sweep },
       ...fogUniforms,
     },
     vertexShader: VERT_BASIC,
     fragmentShader: /* glsl */ `
+      uniform float uClamp, uSweep;
       uniform sampler2D map;
       uniform vec2 uGrid;
       uniform vec3 uTint;
@@ -84,7 +90,18 @@ export function ledMaterial({ map, grid, intensity = 2.4, tint = 0xffffff, side 
         float stutter = uBoot < 0.999 ? (0.45 + 0.55 * step(0.35, hash12(vec2(floor(uTime * 30.0), cell.y * 0.13)))) : 1.0;
         float scan = 0.92 + 0.08 * sin((uv.y * 2.0 - uTime * 0.35) * 6.2831);
         vec3 base = vec3(0.010, 0.012, 0.018) * dotm;
-        vec3 col = (c * uTint * uIntensity * m * wipe * stutter * scan + base) * (1.0 - 0.9 * seam);
+        vec3 lit = c * uTint * uIntensity;
+        if (uClamp > 0.0) {
+          float lum = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+          lit *= min(1.0, uClamp / max(lum, 1e-3));
+        }
+        if (uSweep > 0.0) {
+          // one soft band of extra light circling the display every ~24 s, at an uneven pace
+          float sp = fract(uTime * 0.041 + 0.07 * sin(uTime * 0.11));
+          float dx = abs(fract(uv0.x - sp + 0.5) - 0.5);
+          lit *= 1.0 + uSweep * smoothstep(0.035, 0.0, dx);
+        }
+        vec3 col = (lit * m * wipe * stutter * scan + base) * (1.0 - 0.9 * seam);
         gl_FragColor = vec4(applyFog(col, vDist), 1.0);
       }
     `,

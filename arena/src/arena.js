@@ -332,7 +332,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     ledMaterial({
       map: fasciaTex,
       grid: [Math.round((TAU * (DIM.stageR + 0.02)) / fasciaPitch), Math.round(fasciaH / fasciaPitch)],
-      intensity: 2.2, dot: 0.38, cab: [125, 125],
+      intensity: 2.2, dot: 0.38, cab: [125, 125], clamp: 1.45,
     }),
   );
   fascia.material.uniforms.uRepeat.value = 4;
@@ -442,7 +442,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   const haloGrid = [Math.round((TAU * DIM.haloR) / 0.03), Math.round(DIM.haloH / 0.03)];
   const outer = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.haloR, DIM.haloR, DIM.haloH, 256, 1, true),
-    ledMaterial({ map: haloTex, grid: haloGrid, intensity: 2.4, cab: [24, 29] }),
+    ledMaterial({ map: haloTex, grid: haloGrid, intensity: 2.4, cab: [24, 29], clamp: 1.3 }),
   );
   outer.position.y = DIM.haloY;
   halo.add(outer);
@@ -478,7 +478,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   const tickGrid = [Math.round((TAU * DIM.tickR) / 0.028), Math.round(DIM.tickH / 0.028)];
   const tick = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.tickR, DIM.tickR, DIM.tickH, 200, 1, true),
-    ledMaterial({ map: tickTex, grid: tickGrid, intensity: 2.2, cab: [24, 28] }),
+    ledMaterial({ map: tickTex, grid: tickGrid, intensity: 2.2, cab: [24, 28], clamp: 1.3 }),
   );
   tick.position.y = DIM.tickY;
   halo.add(tick);
