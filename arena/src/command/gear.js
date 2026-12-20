@@ -220,6 +220,173 @@ export function switcher(M) {
   };
 }
 
+// ---------- the director's console (v2.2) ----------
+// A large production switcher: three rows of lit bus keys, two rows of function keys, a keypad, a
+// transition block with a T-bar. Every key is backlit and throws a little light on the panel round it.
+let _keyGlow = null;
+function keyGlowTexture() {
+  if (_keyGlow) return _keyGlow;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.32)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  _keyGlow = new THREE.CanvasTexture(c);
+  return _keyGlow;
+}
+// the top of a backlit key: brightest in the middle where the lamp sits, a fine bright edge
+let _keyFace = null;
+function keyFaceTexture() {
+  if (_keyFace) return _keyFace;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5a5a5a';
+  g.fillRect(0, 0, 64, 64);
+  const grd = g.createRadialGradient(32, 30, 2, 32, 32, 36);
+  grd.addColorStop(0, '#ffffff');
+  grd.addColorStop(0.55, '#b8b8b8');
+  grd.addColorStop(1, '#5c5c5c');
+  g.fillStyle = grd;
+  g.fillRect(3, 3, 58, 58);
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineWidth = 2;
+  g.strokeRect(4, 4, 56, 56);
+  _keyFace = new THREE.CanvasTexture(c);
+  _keyFace.colorSpace = THREE.SRGBColorSpace;
+  return _keyFace;
+}
+export function productionSwitcher(M) {
+  const group = new THREE.Group();
+  const W = 1.56;
+  const D = 0.5;
+  const deck = new THREE.Group();
+  deck.rotation.x = 0.16; // tipped toward the operator
+  deck.position.y = 0.05;
+  group.add(deck);
+  const shell = rbox(W, 0.075, D, 0.014);
+  shell.translate(0, -0.014, 0);
+  deck.add(mesh(shell, M.body));
+  const plate = rbox(W - 0.03, 0.006, D - 0.03, 0.003);
+  plate.translate(0, 0.0245, 0);
+  deck.add(mesh(plate, M.satin));
+  const rest = rbox(W - 0.03, 0.012, 0.04, 0.005); // padded edge under the wrists
+  rest.translate(0, 0.028, D / 2 - 0.035);
+  deck.add(mesh(rest, M.rubber));
+
+  // every key: where it is, how big, and what it does
+  const keys = [];
+  const BUS = 18;
+  for (let c = 0; c < BUS; c++) {
+    const x = -0.7 + c * 0.054;
+    keys.push({ x, z: 0.155, s: 0.04, kind: 'pgm', c }, { x, z: 0.097, s: 0.04, kind: 'pvw', c }, { x, z: 0.039, s: 0.04, kind: 'aux', c });
+  }
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 22; c++) keys.push({ x: -0.705 + c * 0.0437, z: -0.028 - r * 0.045, s: 0.031, kind: 'fn', c: c + r * 22 });
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) keys.push({ x: 0.325 + c * 0.044, z: -0.122 + r * 0.044, s: 0.032, kind: 'pad', c: r * 4 + c });
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) keys.push({ x: 0.345 + c * 0.056, z: 0.075 + r * 0.045, s: 0.04, kind: 'trans', c: r * 2 + c });
+  const N = keys.length;
+  const caps = new THREE.InstancedMesh(rbox(1, 0.35, 1, 0.1), M.key, N);
+  const ledGeo = new THREE.PlaneGeometry(0.9, 0.9);
+  ledGeo.rotateX(-Math.PI / 2);
+  const leds = ledField(N, ledGeo);
+  leds.material.map = keyFaceTexture();
+  const glowGeo = new THREE.PlaneGeometry(2.6, 2.6);
+  glowGeo.rotateX(-Math.PI / 2);
+  const glow = new THREE.InstancedMesh(glowGeo, new THREE.MeshBasicMaterial({ map: keyGlowTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), N);
+  glow.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+  glow.renderOrder = 3;
+  const m4 = new THREE.Matrix4();
+  const sc = new THREE.Vector3();
+  const q0 = new THREE.Quaternion();
+  keys.forEach((k, i) => {
+    m4.compose(new THREE.Vector3(k.x, 0.0315, k.z), q0, sc.set(k.s, k.s, k.s));
+    caps.setMatrixAt(i, m4);
+    m4.compose(new THREE.Vector3(k.x, 0.0315 + k.s * 0.18, k.z), q0, sc.set(k.s, 1, k.s));
+    leds.setMatrixAt(i, m4);
+    m4.compose(new THREE.Vector3(k.x, 0.0285, k.z), q0, sc.set(k.s, 1, k.s));
+    glow.setMatrixAt(i, m4);
+    k.h = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; // each key's own number
+  });
+  deck.add(caps, glow, leds);
+
+  // knobs and a small joystick along the top
+  const knobs = [];
+  for (let i = 0; i < 12; i++) { const kn = cyl(0.011, 0.0125, 0.02, 14); kn.translate(-0.7 + i * 0.062, 0.0375, -0.185); knobs.push(kn); }
+  const stickBase = cyl(0.03, 0.034, 0.012, 20); stickBase.translate(0.62, 0.0335, -0.15);
+  const stick = cyl(0.008, 0.008, 0.05, 10); stick.translate(0.62, 0.062, -0.15);
+  const stickTop = cyl(0.016, 0.014, 0.014, 14); stickTop.translate(0.62, 0.092, -0.15);
+  deck.add(merged(knobs, M.alu), merged([stickBase, stick, stickTop], M.key));
+
+  // T-bar
+  const tb = new THREE.Group();
+  tb.position.set(0.62, 0.0275, 0.09);
+  tb.add(mesh(rbox(0.06, 0.008, 0.22, 0.004), M.rubber));
+  const lever = new THREE.Group();
+  lever.userData.dynamic = true;
+  const rod = cyl(0.007, 0.007, 0.13, 10);
+  rod.translate(0, 0.065, 0);
+  const handle = rbox(0.13, 0.028, 0.034, 0.011);
+  handle.translate(0, 0.13, 0);
+  lever.add(merged([rod], M.alu), mesh(handle, M.body));
+  tb.add(lever);
+  deck.add(tb);
+
+  // source names under the bus rows, lit like a small display
+  const nameC = document.createElement('canvas');
+  nameC.width = 2048;
+  nameC.height = 48;
+  const ng = nameC.getContext('2d');
+  ng.fillStyle = '#02040a';
+  ng.fillRect(0, 0, 2048, 48);
+  ng.font = '600 24px "Plex Mono HR", monospace';
+  ng.textAlign = 'center';
+  ng.fillStyle = '#8fd0ff';
+  ['CAM1', 'CAM2', 'CAM3', 'CAM4', 'CAM5', 'GFX1', 'GFX2', 'RPLY', 'STRM', 'MV', 'VT A', 'VT B', 'KEY1', 'KEY2', 'CLR', 'BARS', 'BLK', 'AUX'].forEach((t, i) => ng.fillText(t, (i + 0.5) * (2048 / BUS), 33));
+  const nameTex = new THREE.CanvasTexture(nameC);
+  nameTex.colorSpace = THREE.SRGBColorSpace;
+  nameTex.anisotropy = 8;
+  const strip = mesh(new THREE.PlaneGeometry(BUS * 0.054, 0.02), new THREE.MeshBasicMaterial({ map: nameTex, color: new THREE.Color().setScalar(0.95), toneMapped: false }));
+  strip.rotation.x = -Math.PI / 2;
+  strip.position.set(-0.7 + ((BUS - 1) * 0.054) / 2, 0.0282, 0.196);
+  deck.add(strip);
+
+  const col = new THREE.Color();
+  const RED = [1.0, 0.07, 0.12], TEAL = [0.08, 0.95, 0.88], WHITE = [0.82, 0.88, 1.0], AMBER = [1.0, 0.62, 0.12];
+  const paint = (i, rgb, k) => {
+    leds.setColorAt(i, col.setRGB(rgb[0] * k, rgb[1] * k, rgb[2] * k));
+    const g = Math.max(0, k - 0.35) * 0.6;
+    glow.setColorAt(i, col.setRGB(rgb[0] * g, rgb[1] * g, rgb[2] * g));
+  };
+  let leverPos = 0;
+  return {
+    group,
+    // pgm / pvw: camera numbers 1..5; mix 0..1 moves the T-bar during a mix
+    set(pgm, pvw, t, mix = 0) {
+      keys.forEach((k, i) => {
+        if (k.kind === 'pgm') paint(i, RED, k.c === pgm - 1 ? 3.0 : 0.62);
+        else if (k.kind === 'pvw') paint(i, TEAL, k.c === pvw - 1 ? 2.3 : 0.5);
+        else if (k.kind === 'aux') paint(i, WHITE, k.c === 8 ? 1.7 : 0.62 + 0.1 * Math.sin(t * 0.6 + k.c));
+        else if (k.kind === 'trans') paint(i, k.c === 0 ? RED : k.c === 1 ? WHITE : TEAL, k.c === 0 ? 2.2 : k.c === 1 ? 1.5 : 0.5 + (mix > 0.02 && mix < 0.98 && k.c === 3 ? 1.6 : 0));
+        else {
+          // function keys and the keypad: each holds a state for a few seconds, then may change (its own clock)
+          const slot = Math.floor(t / (4 + k.h * 11) + k.h * 7);
+          const r = Math.abs(Math.sin((i + 1) * 78.233 + slot * 37.719) * 43758.5453) % 1;
+          if (k.kind === 'pad') paint(i, r < 0.22 ? TEAL : WHITE, r < 0.22 ? 1.7 : 0.7);
+          else paint(i, r < 0.28 ? TEAL : r < 0.4 ? RED : r < 0.46 ? AMBER : WHITE, r < 0.46 ? 1.8 : r < 0.75 ? 0.8 : 0.3);
+        }
+      });
+      leds.instanceColor.needsUpdate = true;
+      glow.instanceColor.needsUpdate = true;
+      leverPos += (mix - leverPos) * 0.25;
+      lever.position.z = 0.08 - 0.16 * leverPos;
+    },
+  };
+}
+
 // a camera control panel (RCP): joystick for iris and black, a tally lamp, a small display
 export function rcp(M) {
   const group = new THREE.Group();

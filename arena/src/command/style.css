@@ -189,3 +189,17 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
 @media (pointer: coarse) { .cc-hint-fine { display: none; } .cc-hint-touch { display: inline; } }
 @media (prefers-reduced-motion: reduce) { .cc-hint-look { display: none; } }
 html.cc-toured .cc-hint { opacity: 0; }
+
+/* v2.2: on wide screens the heading moves to the top left, so nothing covers the director's console */
+@media (min-width: 761px) {
+  .cc-head { top: clamp(76px, 10.5vh, 104px); bottom: auto; }
+  .cc-title { transform-origin: 0% 0%; font-size: clamp(22px, min(2.3vw, 4.4vh), 38px); }
+  .cc-sub { margin-top: 10px; font-size: 15px; }
+  .cc-desks { margin-top: 14px; }
+  .cc-shade {
+    background:
+      linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 18%),
+      radial-gradient(30% 44% at 0% 14%, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 100%),
+      linear-gradient(to top, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 9%);
+  }
+}

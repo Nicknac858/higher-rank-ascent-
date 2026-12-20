@@ -208,6 +208,58 @@ export const overlays = {
     });
     sheen(g, W, H);
   },
+  // scopes on the director's desk: where the picture's colours sit (vectorscope) and its brightness (waveform)
+  vectorscope(g, W, H, s) {
+    g.fillStyle = '#03050a';
+    g.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2 + 8, R0 = Math.min(W, H) * 0.4;
+    g.strokeStyle = 'rgba(120,160,255,0.35)';
+    g.lineWidth = 1.5;
+    for (const k of [1, 0.66, 0.33]) { g.beginPath(); g.arc(cx, cy, R0 * k, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(cx - R0, cy); g.lineTo(cx + R0, cy); g.moveTo(cx, cy - R0); g.lineTo(cx, cy + R0); g.stroke();
+    // colour targets
+    [['R', 1.8, '#ff4a5a'], ['Mg', 1.05, '#ff5ad0'], ['B', 0.2, '#5a8bff'], ['Cy', -1.35, '#3fe6e0'], ['G', -2.1, '#4be07a'], ['Yl', 2.95, '#ffd84a']].forEach(([n, a, c]) => {
+      const x = cx + Math.cos(a) * R0 * 0.82, y = cy - Math.sin(a) * R0 * 0.82;
+      g.strokeStyle = c; g.strokeRect(x - 7, y - 7, 14, 14);
+    });
+    // the trace: this shot's colours, leaning toward blue and magenta like the arena, never still
+    const lean = [0.2, 0.6, 1.05, 0.35, 0.8, 0.5][(s.pgm || 1) % 6];
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 260; i++) {
+      const a = lean + Math.sin(i * 12.9898 + s.t * 0.9) * 0.9 + Math.sin(i * 3.7) * 0.5;
+      const r = R0 * (0.08 + 0.5 * Math.abs(Math.sin(i * 78.233 + s.t * 0.37)) * Math.abs(Math.sin(i * 0.61)));
+      g.fillStyle = `hsla(${200 + ((i * 37) % 120)}, 90%, 70%, 0.35)`;
+      g.fillRect(cx + Math.cos(a) * r, cy - Math.sin(a) * r, 2.4, 2.4);
+    }
+    g.globalCompositeOperation = 'source-over';
+    label(g, 'VECTOR', 10, 22, { size: 15, color: DIM });
+    label(g, `CAM ${s.pgm}`, W - 10, 22, { size: 15, color: DIM, align: 'right' });
+    sheen(g, W, H);
+  },
+  waveform(g, W, H, s) {
+    g.fillStyle = '#03050a';
+    g.fillRect(0, 0, W, H);
+    const x0 = 34, y0 = 30, w = W - x0 - 10, h = H - y0 - 14;
+    g.strokeStyle = 'rgba(120,160,255,0.28)';
+    g.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const y = y0 + (h * k) / 4; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + w, y); g.stroke(); label(g, String(100 - k * 25), 6, y + 5, { size: 12, color: DIM }); }
+    g.globalCompositeOperation = 'lighter';
+    const ph = (s.pgm || 1) * 1.7;
+    for (let i = 0; i < w; i += 2) {
+      const u = i / w;
+      // a dark hall with bright lights: most of the picture low, peaks where the fixtures are
+      const base = 0.14 + 0.1 * Math.sin(u * 9 + ph) + 0.06 * Math.sin(u * 31 + s.t * 0.8);
+      const peak = Math.pow(Math.abs(Math.sin(u * 13 + ph * 2 + s.t * 0.25)), 9) * 0.7;
+      for (let k = 0; k < 5; k++) {
+        const v = Math.min(0.98, base + peak * (k / 4) + 0.03 * Math.sin(i * 1.3 + k * 2.1 + s.t * 3));
+        g.fillStyle = 'rgba(110,230,170,0.5)';
+        g.fillRect(x0 + i, y0 + h * (1 - v), 2, 2);
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+    label(g, 'WAVEFORM', x0, 20, { size: 15, color: DIM });
+    sheen(g, W, H);
+  },
   router(g, W, H, s) {
     g.fillStyle = '#05060a';
     g.fillRect(0, 0, W, H);

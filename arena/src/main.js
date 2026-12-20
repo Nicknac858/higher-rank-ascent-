@@ -7,6 +7,7 @@ import {
   SMAAEffect, SMAAPreset,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
+import { buildCup } from './tournament/cup.js';
 import { fogUniforms } from './materials.js';
 import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
@@ -334,6 +335,9 @@ async function boot() {
   setAccent(ACCENT ? ACCENT.css : null);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, walkout: TEST && q.profile === 'film' });
   scene.add(arena.root);
+  // v2.2: the championship cup stands on the centre stage here too (it is the prize the page is about)
+  const cup = buildCup({ accent: ACCENT.hex, renderer, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
+  scene.add(cup.root);
 
   const SW = 4.8;
   const SH = 2.7;
@@ -495,6 +499,9 @@ async function boot() {
     for (let i = 0; i < 3; i++) screenFocus = Math.max(screenFocus, serviceState(i, T).focus);
     power.screenFocus = screenFocus;
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    cup.update({ time, dt: dt || 0, rise: 1, ignite: Math.min(1, Math.max(0, power.stage)), surge: 0, motion: MOTION ? 1 : 0 });
+    cup.faceName(camera, dt || 0, MOTION ? 1 : 0);
+    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.12; // nothing veils the cup
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (mobile ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();

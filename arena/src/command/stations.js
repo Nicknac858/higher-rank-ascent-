@@ -6,7 +6,7 @@
 // a cursor still typing, the switcher cutting on its own.
 import * as THREE from 'three';
 import { ROOM } from './room.js';
-import { gearMaterials, display, monitorOnStand, monitorOnArm, switcher, rcp, keyboard, streamDeck, gooseneck, boomMic, headset, laptop, onAir, audioConsole, mouse } from './gear.js';
+import { gearMaterials, display, monitorOnStand, monitorOnArm, switcher, productionSwitcher, rcp, keyboard, streamDeck, gooseneck, boomMic, headset, laptop, onAir, audioConsole, mouse } from './gear.js';
 import { buildScreen, overlays, sample } from './screens.js';
 import { CAMS } from './feeds.js';
 
@@ -47,10 +47,10 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const feedTex = (id) => feeds.byId[id]?.rt.texture;
 
   // ---------- monitor bridge over the centre glass ----------
-  const BY = 2.61; // display centre height
+  const BY = 2.66; // display centre height
   const BZ = -2.93;
-  const BW = 1.45;
-  const BH = 0.815;
+  const BW = 1.7;
+  const BH = 0.956;
   {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.06, 0.08), M.darkMetal);
     rail.position.set(0, R.h - 0.07, BZ - 0.06);
@@ -169,11 +169,25 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   const talkR = gooseneck(M, { lean: 0.6 });
   put(talkR.group, 2.05, TOP, R.zf + 0.7, -0.3);
 
-  // ---------- producer's desk (tier) ----------
+  // ---------- producer's desk (tier): the director's position (v2.2) ----------
+  // The big switcher sits in the middle, right in front of you; scopes either side of the view of the
+  // stage; the run-of-show and programme screens, the audio console and a keyboard to the right; the
+  // laptop, talkback mic and headset to the left.
+  const swP = productionSwitcher(M);
+  put(swP.group, 0, PTOP, R.tierZ + 0.5, 0);
+  const scopeL = monitorOnStand(M, 0.27, 0.17, { lift: 0.035 });
+  put(scopeL.group, -0.58, PTOP, R.tierZ + 0.12, 0.22);
+  const scopeR = monitorOnStand(M, 0.27, 0.17, { lift: 0.035 });
+  put(scopeR.group, 0.58, PTOP, R.tierZ + 0.12, -0.22);
+  const vec = buildScreen({ dom: true, w: 0.27, h: 0.17, px: 384, draw: overlays.vectorscope, every: 0.25, brightness: 0.9 });
+  scopeL.anchor.add(vec.group);
+  const wav = buildScreen({ dom: true, w: 0.27, h: 0.17, px: 384, draw: overlays.waveform, every: 0.25, brightness: 0.9 });
+  scopeR.anchor.add(wav.group);
+  screens.push(vec, wav);
   const P1 = monitorOnStand(M, 0.6, 0.34);
-  put(P1.group, 1.66, PTOP, R.tierZ + 0.26, -0.42);
+  put(P1.group, 1.8, PTOP, R.tierZ + 0.3, -0.46);
   const P2 = monitorOnStand(M, 0.6, 0.34);
-  put(P2.group, 0.98, PTOP, R.tierZ + 0.2, -0.16);
+  put(P2.group, 1.14, PTOP, R.tierZ + 0.2, -0.2);
   const ros = buildScreen({ dom: true, w: 0.6, h: 0.34, px: 768, draw: overlays.runofshow, every: 0.6 });
   P1.anchor.add(ros.group);
   const ppTiles = [{ x: 12, y: 14, w: 366, h: 206, id: 'pgm' }, { x: 390, y: 14, w: 366, h: 206, id: 'pvw' }];
@@ -181,24 +195,29 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   P2.anchor.add(pp.group);
   screens.push(ros, pp);
   const lap = laptop(M);
-  put(lap.group, 0.22, PTOP, R.tierZ + 0.42, -0.08);
+  put(lap.group, -1.2, PTOP, R.tierZ + 0.42, 0.24);
   const codeScr = buildScreen({ dom: true, w: lap.screen[0], h: lap.screen[1], px: 512, draw: overlays.code, every: 0.12, brightness: 0.8 });
   lap.anchor.add(codeScr.group);
   codeScr.element?.classList.add('cc-screen-laptop'); // dimmed on phones, where the heading covers it
   screens.push(codeScr);
   const talkP = gooseneck(M);
-  put(talkP.group, -0.42, PTOP, R.tierZ + 0.3, 0.2);
-  const kbP = keyboard(M);
-  put(kbP.group, -0.5, PTOP, R.tierZ + 0.6, 0.05);
+  put(talkP.group, -0.9, PTOP, R.tierZ + 0.2, 0.2);
   const hsP = headset(M);
-  put(hsP.group, -1.05, PTOP, R.tierZ + 0.45, 2.6);
-  // in front of the producer's screens: a keyboard and mouse, and the audio console with live meters
+  put(hsP.group, -1.66, PTOP, R.tierZ + 0.52, 2.6);
   const kbP2 = keyboard(M);
-  put(kbP2.group, 1.24, PTOP, R.tierZ + 0.6, -0.24);
+  put(kbP2.group, 1.56, PTOP, R.tierZ + 0.64, -0.3);
   const mouseP = mouse(M);
-  put(mouseP.group, 1.6, PTOP, R.tierZ + 0.66, -0.3);
+  put(mouseP.group, 1.9, PTOP, R.tierZ + 0.7, -0.36);
   const mixP = audioConsole(M);
-  put(mixP.group, 0.62, PTOP, R.tierZ + 0.58, -0.06);
+  put(mixP.group, 1.04, PTOP, R.tierZ + 0.6, -0.1);
+  // the lit keys colour the desk round the switcher: red on the programme side, teal on the other
+  if (!lightProfile) {
+    for (const [x, hex] of [[-0.42, 0xff3048], [0.3, 0x2fe0d8]]) {
+      const l = new THREE.PointLight(hex, 0.16, 1.1, 2);
+      l.position.set(x, PTOP + 0.2, R.tierZ + 0.62);
+      root.add(l);
+    }
+  }
   // the producer's screens light the desk
   {
     // a small point light is far cheaper than an area light and reads the same at this size
@@ -275,7 +294,9 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
     // hardware follows the show
     const mixing = s.cut % 3 === 0;
     const sinceCut = time - cutAt;
-    sw.set(s.pgm, s.pvw, time, mixing ? (s.cut % 2 ? 1 - smooth(0, 0.9, sinceCut) : smooth(0, 0.9, sinceCut)) : s.cut % 2);
+    const tbar = mixing ? (s.cut % 2 ? 1 - smooth(0, 0.9, sinceCut) : smooth(0, 0.9, sinceCut)) : s.cut % 2;
+    sw.set(s.pgm, s.pvw, time, tbar);
+    swP.set(s.pgm, s.pvw, time, tbar);
     rcps.forEach((r, i) => r.setTally(i + 1 === s.pgm ? 'pgm' : i + 1 === s.pvw ? 'pvw' : null, time, i));
     talkP.setTalk(state.talk >= 0);
     talkL.setTalk((time % 31) > 20 && (time % 31) < 22.5);
