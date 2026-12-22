@@ -18,6 +18,9 @@ import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildCup } from './cup.js';
 import { buildSparks } from './sparks.js';
+import { deckMaterial, loadStationLight, showLights } from './real.js';
+import { buildPeople } from './people.js';
+import { N8AOPostPass } from 'n8ao';
 import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
 import { buildGrid, teamSummary } from './ui.js';
 import { shots, createRig } from './camera.js';
@@ -221,6 +224,7 @@ async function boot() {
     ]),
     new Promise((r) => setTimeout(r, 2500)),
   ]).catch(() => {});
+  await loadStationLight().catch(() => {}); // without it the stage still draws, just flatter
 
   setAccent(ACCENT.css);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, tickerItems: ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'ONE TROPHY', 'INVITE ONLY'] });
@@ -231,15 +235,22 @@ async function boot() {
   const trophyDetail = q.mobile || q.profile === 'light' ? 0 : 1;
   const trophy = params.has('reactor')
     ? buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: trophyDetail, variant: REACTOR })
-    : buildCup({ accent: ACCENT.hex, renderer, detail: trophyDetail });
+    : buildCup({ accent: ACCENT.hex, renderer, detail: trophyDetail, v4: true });
   scene.add(trophy.root);
   let ignited = false;
   // v2.2: the lightning is electric blue, like the light inside the crystal
   const sparks = buildSparks({ accent: params.has('reactor') ? ACCENT.hex : 0x4da6ff, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
   scene.add(sparks.root);
-  // a satin stage top, so the centre light spreads instead of showing as a hot dot
-  arena.M.stageTop.roughness = 0.55;
-  arena.M.stageTop.clearcoatRoughness = 0.42;
+  // v4: strong = a real graphics card. It gets both shadow lights, calculated corner shading and a
+  // finer mirror; phones and built-in graphics get one shadow light and the shading baked in Blender.
+  const strong = q.profile === 'full' && !q.mobile && q.tier >= 2;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const deckMat = deckMaterial({ taps: strong ? 13 : 6 });
+  arena.stageTop.material = deckMat;
+  arena.stageTop.receiveShadow = true;
+  const show = showLights(scene, { strong, mobile: q.mobile });
 
   // stage lighting so the desks and chairs read: a soft key from the house side and a
   // violet glow from the centre of the stage, where the trophy stands
@@ -250,9 +261,21 @@ async function boot() {
   const back = new THREE.DirectionalLight(0x7f9bff, 0);
   back.position.set(-9, 8, -12);
   scene.add(key, core, back);
+  trophy.root.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.castShadow = true; } });
+  // the arena's three roaming beams used to flood the deck grey: they pass over it now
+  const roam = arena.anim.spots.map((x) => x.light);
+
+  const people = buildPeople(arena.anim.crowd);
+  arena.anim.crowd.material.uniforms.uPeople.value = 1;
+  scene.add(people);
 
   const reflection = createReflection(renderer, { type: bufferType });
   const floorU = arena.floor.material.uniforms;
+  floorU.uWet.value = 1;
+  floorU.uReflPower.value = 0.7;
+  const deckMirror = createReflection(renderer, { type: bufferType });
+  const deckU = deckMat.userData.u;
+  deckU.uTexMatrix.value = deckMirror.textureMatrix;
   const reflHide = [...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh)];
   if (q.cheap) {
     arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
@@ -264,6 +287,18 @@ async function boot() {
 
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  if (strong && !params.has('noao')) {
+    // corner shading measured on the live picture: where chair legs meet the deck, under monitors, in seams
+    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    ao.configuration.aoRadius = 0.55;
+    ao.configuration.distanceFalloff = 0.6;
+    ao.configuration.intensity = 2.6;
+    ao.configuration.halfRes = true;
+    ao.configuration.gammaCorrection = false;
+    ao.configuration.transparencyAware = false;
+    ao.setQualityMode('Medium');
+    composer.addPass(ao);
+  }
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.85, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.64 });
@@ -331,6 +366,9 @@ async function boot() {
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
+    deckMirror.setSize(w * dpr, h * dpr, (strong ? 0.6 : q.refl) * gov.current.refl);
+    deckU.tRefl.value = deckMirror.sharp;
+    deckU.tReflBlur.value = deckMirror.blurred;
     viewH = h * dpr;
     set = shots(w / h);
     rig.retarget(shotFor());
@@ -411,9 +449,11 @@ async function boot() {
     });
     stage.update({ time, motion });
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
-    key.intensity = 0.9 * lit;
-    back.intensity = 0.8 * lit;
-    core.intensity = (34 - 24 * rise) * lit;
+    key.intensity = 0.1 * lit;
+    back.intensity = 0.22 * lit;
+    core.intensity = (22 - 17 * rise) * lit;
+    show.key.intensity = 1500 * lit;
+    show.back.intensity = 1300 * lit;
 
     // the trophy rises out of the pedestal, then the stone catches light
     const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
@@ -435,6 +475,10 @@ async function boot() {
 
     const power = powerAt(elapsed, !MOTION);
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= 0.3; });
+    arena.anim.haloLight.intensity *= 0.3; // it washed the whole deck blue
+    roam.forEach((l) => { l.intensity *= 0.16; });
+    floorU.uPoolCols.value.forEach((c) => c.multiplyScalar(0.12));
     // on a tall screen the hanging screens would cover the headline: they rise out on the way in
     const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
     arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
@@ -452,7 +496,10 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
+    // shadows follow the turning trophy; on lighter devices the slow turn doesn't need every frame
+    if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
     if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
     composer.render(dt);
     if (!uiEl.hidden) grid.update({ draw: seq - 2.5, camera, anchors, hot: state.hover });
   }
@@ -504,6 +551,28 @@ async function boot() {
     if (document.hidden) cancelAnimationFrame(raf);
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
+
+  // v4: the silver mirrors this arena. One look round from the cup's place with every light on, taken
+  // before the first frame is shown.
+  if (trophy.reflectHall) {
+    const rt = new THREE.WebGLCubeRenderTarget(strong ? 512 : 256, { type: bufferType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const eye = new THREE.CubeCamera(0.2, 200, rt);
+    eye.position.set(0, 3.4, 0);
+    arena.update({ time: 3, power: powerAt(60, true), motion: 1, camera, viewHeight: 512, pixelRatio: 1 });
+    stage.pods.forEach((p) => { p.power = 1; });
+    stage.update({ time: 3, motion: 0 });
+    key.intensity = 0.1; back.intensity = 0.22; show.key.intensity = 1500; show.back.intensity = 1300;
+    trophy.root.visible = false;
+    arena.anim.pedestalBeam.visible = false;
+    scene.updateMatrixWorld(true);
+    renderer.shadowMap.needsUpdate = true;
+    eye.update(renderer, scene);
+    trophy.root.visible = true;
+    arena.anim.pedestalBeam.visible = true;
+    stage.pods.forEach((p) => { p.power = 0; });
+    trophy.reflectHall(rt.texture);
+    rt.dispose();
+  }
 
   // compile before the first visible frame so the dive doesn't stutter
   rig.apply(camera, 0, { time: 0, pointer, motion: false });

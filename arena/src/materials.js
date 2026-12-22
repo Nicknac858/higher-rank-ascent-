@@ -225,6 +225,7 @@ export function floorMaterial() {
       uAccentColor: { value: new THREE.Color(0x2f7dff) },
       uReflPower: { value: 1 },
       uCheap: { value: 0 },
+      uWet: { value: 0 }, // 1 = wet black floor: reflections drawn out into streaks (tournament page)
       uPools: { value: pools },
       uPoolCols: { value: poolCols },
       ...fogUniforms,
@@ -247,7 +248,7 @@ export function floorMaterial() {
       uniform sampler2D tRefl;
       uniform sampler2D tReflBlur;
       uniform vec3 uCamPos;
-      uniform float uTime, uRings, uReflPower, uCheap;
+      uniform float uTime, uRings, uReflPower, uCheap, uWet;
       uniform vec3 uRingColor;
       uniform vec3 uAccentColor;
       uniform vec4 uPools[${MAX_POOLS}];
@@ -269,6 +270,19 @@ export function floorMaterial() {
         vec3 blurred = texture2DProj(tReflBlur, ruv).rgb;
         float rough = smoothstep(0.3, 0.75, n1);
         vec3 refl = mix(sharp, blurred, clamp(0.55 + 0.42 * rough, 0.0, 1.0));
+        if (uWet > 0.5) {
+          vec2 wuv = vRefl.xy / vRefl.w;
+          wuv += (vec2(vnoise2(p * 3.1), vnoise2(p * 3.1 + 9.7)) - 0.5) * vec2(0.008, 0.03);
+          vec3 acc = vec3(0.0); float ws = 0.0;
+          float jit = hash12(gl_FragCoord.xy) - 0.5;
+          for (int i = 0; i < 7; i++) {
+            float k = (float(i) + jit) / 6.0 * 2.0 - 1.0;
+            float w = exp(-k * k * 2.0);
+            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * 0.075)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * 0.075)).rgb, 0.6) * w;
+            ws += w;
+          }
+          refl = acc / ws * (0.75 + 0.5 * n2);
+        }
         vec3 V = normalize(uCamPos - vWorld);
         float ndv = clamp(V.y, 0.0, 1.0);
         float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
@@ -327,11 +341,12 @@ export function crowdMaterial() {
       uBeams: { value: beams },
       uBeamCols: { value: beamCols },
       uMotion: { value: 1 },
+      uPeople: { value: 0 }, // 1 = figures stand here (tournament page): only phones and flashes stay as lights
       ...fogUniforms,
     },
     vertexShader: /* glsl */ `
       attribute vec4 aData;
-      uniform float uTime, uPower, uScale, uWave, uWaveOn, uWaveWidth, uFogDensity, uMotion;
+      uniform float uTime, uPower, uScale, uWave, uWaveOn, uWaveWidth, uFogDensity, uMotion, uPeople;
       uniform vec3 uWaveColor, uAccent;
       uniform vec4 uBeams[${CROWD_BEAMS}];
       uniform vec3 uBeamCols[${CROWD_BEAMS}];
@@ -411,13 +426,18 @@ export function crowdMaterial() {
         col += uWaveColor * wave * 2.0;
         a = max(a, wave);
         a *= step(aData.w, uPower);
+        if (uPeople > 0.5 && kind < 1.5) {
+          if (kind < 0.16) { col *= 0.8; }
+          else if (kind < 0.62) { a *= kind < 0.52 ? 0.12 : step(1.5, col.r); }
+          else a = 0.0;
+        }
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float dist = -mv.z;
         float fd = uFogDensity * dist;
         float fog = exp(-fd * fd * 1.6);
-        float s = aData.z * uScale / max(dist, 0.1);
+        float s = aData.z * (uPeople > 0.5 ? 0.55 : 1.0) * uScale / max(dist, 0.1);
         gl_PointSize = clamp(s, 1.0, 10.0);
         vAlpha = a * min(1.0, s * s) * fog;
         vColor = col;

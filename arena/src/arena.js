@@ -346,6 +346,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   const innerEdge = new THREE.Mesh(flatTorus(2.2, 0.02, DIM.stageH + 0.005, 6, 160), stripMaterial({ color: ACC ?? 0x2f7dff, intensity: 2.6 }));
   stage.add(innerEdge);
   anim.strips.push({ mat: innerEdge.material, group: 'stage' });
+  anim.innerEdge = innerEdge;
 
   // centre pedestal and the light column that links stage and halo
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.32, 96), M.metal);
@@ -1079,7 +1080,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     }
   }
 
-  return { root, anim, floor, update, M };
+  return { root, anim, floor, stageTop: top, update, M };
 }
 
 // Studio-style environment so metal and lacquer pick up believable highlights.
