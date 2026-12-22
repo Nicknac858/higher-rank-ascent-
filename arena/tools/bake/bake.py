@@ -1,10 +1,10 @@
 """Path-trace how much stage light reaches every point of the team stations (Blender Cycles).
 
 usage: python bake.py <export_dir> <out_dir>     (python with `pip install bpy numpy pillow`)
-Writes station-light.bin (one byte per vertex, order = station-light.json) and floor-*.png, the soft
+Writes station-light.b64.txt (base64, one byte per vertex, order = station-light.json) and floor-*.png, the soft
 darkening each piece leaves on the stage floor.
 """
-import bpy, json, sys, numpy as np
+import base64, bpy, json, sys, numpy as np
 from PIL import Image, ImageFilter
 src, out = sys.argv[1], sys.argv[2]
 SAMPLES = 96
@@ -89,5 +89,5 @@ for d in (0, 1):
             yy, xx = np.mgrid[0:H, 0:W]; e = np.minimum(np.minimum(xx, W - 1 - xx) / (W * .14), np.minimum(yy, H - 1 - yy) / (H * .14)).clip(0, 1)
             dark = (1 - a) * (e * e * (3 - 2 * e))
             Image.fromarray((dark.clip(0, 1) * 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(1.3)).save(f'{out}/floor-{name}.png')
-np.concatenate(blob).tofile(f'{out}/station-light.bin')
+open(f'{out}/station-light.b64.txt', 'w').write(base64.b64encode(np.concatenate(blob).tobytes()).decode())
 json.dump(meta, open(f'{out}/station-light.json', 'w'))

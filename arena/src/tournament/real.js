@@ -2,7 +2,7 @@
 // Blender (tools/bake), a wet-black stage deck that mirrors what stands on it, and lights that
 // throw shadows. Everything here is live 3D; nothing is a picture of a scene.
 import * as THREE from 'three';
-import lightUrl from './baked/station-light.bin?url';
+import lightText from './baked/station-light.b64.txt?raw'; // carried inside the script: no extra download to wait for
 import lightMap from './baked/station-light.json';
 
 // ---------- worn surfaces ----------
@@ -120,7 +120,7 @@ export function worn(mat, { scale = 1.6, smudge = 0.35, scratch = 0.3, dust = 0.
 // ---------- the light Blender calculated ----------
 let lightData = null;
 export async function loadStationLight() {
-  lightData = new Uint8Array(await (await fetch(lightUrl)).arrayBuffer());
+  lightData = Uint8Array.from(atob(lightText), (c) => c.charCodeAt(0));
 }
 // attach it to a piece's geometries ({ leather, metal, ... }); without the file everything counts as open
 export function applyLight(piece, detail, geos) {
