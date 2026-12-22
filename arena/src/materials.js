@@ -274,11 +274,11 @@ export function floorMaterial() {
           vec2 wuv = vRefl.xy / vRefl.w;
           wuv += (vec2(vnoise2(p * 3.1), vnoise2(p * 3.1 + 9.7)) - 0.5) * vec2(0.008, 0.03);
           vec3 acc = vec3(0.0); float ws = 0.0;
-          float jit = hash12(gl_FragCoord.xy) - 0.5;
-          for (int i = 0; i < 7; i++) {
-            float k = (float(i) + jit) / 6.0 * 2.0 - 1.0;
+          float jit = (hash12(gl_FragCoord.xy) - 0.5) * 0.4;
+          for (int i = 0; i < 9; i++) {
+            float k = (float(i) + jit) / 8.0 * 2.0 - 1.0;
             float w = exp(-k * k * 2.0);
-            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * 0.075)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * 0.075)).rgb, 0.6) * w;
+            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * 0.075)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * 0.075)).rgb, 0.88) * w;
             ws += w;
           }
           refl = acc / ws * (0.75 + 0.5 * n2);

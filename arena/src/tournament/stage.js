@@ -3,7 +3,7 @@
 // v4: no two stations are alike. Chairs are left where somebody pushed them, desks sit a degree or
 // two off, bottles and cans stand where they were put down, and surfaces are worn.
 import * as THREE from 'three';
-import { DIM, merge, spillMaterial } from '../arena.js';
+import { DIM, merge } from '../arena.js';
 import { leatherGrain, TEAM_KITS, TEAM_KEYCAPS } from '../gear/esports.js';
 import { SEATS, DESK_Y, chairGeos, chairPiping, deskGeos, deskLit, propGeos } from './station-geo.js';
 import { worn, applyLight } from './real.js';
@@ -166,7 +166,7 @@ function canTexture(accent) {
     grd.addColorStop(0, '#c9ccd6'); grd.addColorStop(0.09, '#c9ccd6'); grd.addColorStop(0.1, '#0d0e13'); grd.addColorStop(0.9, '#12101c'); grd.addColorStop(0.91, '#c9ccd6'); grd.addColorStop(1, '#c9ccd6');
     g.fillStyle = grd;
     g.fillRect(0, 0, W, H);
-    for (const x of [40, 296]) drawChevrons(g, x, 60, 110, 130, 3, accent, 1);
+    for (const x of [40, 296]) drawChevrons(g, x, 60, 110, 130, 3, accent, 0.36);
   });
 }
 // a loose glow of the monitor falling on the mat and desk in front of it
@@ -176,6 +176,15 @@ function screenSpill(accent) {
     uniforms: { uColor: { value: new THREE.Color(accent).lerp(new THREE.Color(0x7f8cff), 0.45) }, uPower: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 uColor; uniform float uPower; varying vec2 vUv; void main(){ float x = abs(vUv.x - 0.5) * 2.0; float a = exp(-x * x * 3.4) * exp(-(1.0 - vUv.y) * 2.6) * smoothstep(1.0, 0.75, x) * smoothstep(0.0, 0.25, vUv.y); gl_FragColor = vec4(uColor * a * uPower * 0.16, 1.0); }',
+  });
+}
+// the violet line under the desk front, falling on the deck: widest at the desk, soft on every side
+function deskPool(accent) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color(accent) }, uPower: { value: 0 }, uIntensity: { value: 0.7 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uPower, uIntensity; varying vec2 vUv; void main(){ float d = 1.0 - vUv.y; float x = abs(vUv.x - 0.5) * 2.0; float w = 1.0 - smoothstep(0.45, 1.0, x + (1.0 - d) * 0.3); float a = exp(-(1.0 - d) * 4.2) * w * smoothstep(0.0, 0.25, d); gl_FragColor = vec4(uColor * a * uPower * uIntensity * 0.75, 1.0); }',
   });
 }
 let loader = null;
@@ -197,7 +206,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   const leather = tune(M.chair, { roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45, normalScale: new THREE.Vector2(0.8, 0.8) }, { scale: 2.3, smudge: 0.45, scratch: 0.2, dust: 0.25 });
   const panel = worn(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.42, envMapIntensity: 0.9, normalMap: grain, normalScale: new THREE.Vector2(0.8, 0.8) }), { scale: 2.3, smudge: 0.45, scratch: 0.15, dust: 0.2 });
   const metal = tune(M.chairMetal, { roughness: 0.34 }, { scale: 3.1, smudge: 0.5, scratch: 0.6, dust: 0.2 });
-  const plastic = tune(M.plastic, { roughness: 0.46 }, { scale: 2.7, smudge: 0.5, scratch: 0.35, dust: 0.35 });
+  const plastic = tune(M.plastic, { roughness: 0.46, color: new THREE.Color(0x1d2028) }, { scale: 2.7, smudge: 0.5, scratch: 0.35, dust: 0.35 });
   const keycap = worn(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.7 }), { scale: 6, smudge: 0.5, scratch: 0.05 });
   const mat = tune(M.matte, { roughness: 0.94, color: new THREE.Color(0x0b0c10) }, { scale: 5, smudge: 0.1, scratch: 0, dust: 0.15 });
   const body = worn(new THREE.MeshPhysicalMaterial({ color: 0x0d0e12, roughness: 0.42, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.8 }), { scale: 1.3, smudge: 0.75, scratch: 0.7, dust: 0.5, tint: 0.5 });
@@ -228,6 +237,15 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   const panelIM = put(chair.panels, panel, chairs);
   put(chair.metal, metal, chairs);
   put(chair.plastic, plastic, chairs);
+  {
+    // the mark sewn on the back of every chair
+    const badge = canvasTexture(128, 160, (g) => { g.clearRect(0, 0, 128, 160); drawChevrons(g, 14, 12, 100, 120, 3, '#ffffff', 0.34); });
+    const bg = new THREE.PlaneGeometry(0.15, 0.19);
+    bg.rotateY(Math.PI); bg.translate(0, 0.42, -0.0672); bg.rotateX(-0.17); bg.translate(0, 0.52, -0.215); bg.rotateY(Math.PI);
+    const bim = put(bg, new THREE.MeshStandardMaterial({ map: badge, transparent: true, roughness: 0.7, emissive: 0xffffff, emissiveMap: badge, emissiveIntensity: 0.05, polygonOffset: true, polygonOffsetFactor: -2 }), chairs, { cast: false });
+    const bc = new THREE.Color();
+    chairs.forEach((_, i) => bim.setColorAt(i, bc.set(TEAM_KITS[(i >> 1) % TEAM_KITS.length]).lerp(new THREE.Color(0xffffff), 0.35)));
+  }
   put(desk.leather, leather, deskM, { cast: false });
   put(desk.metal, metal, deskM);
   put(desk.plastic, plastic, deskM);
@@ -282,7 +300,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   plateGeo.translate(0, 0.42, -0.3305);
   const slotGeo = flat(2.35, 2.55);
   slotGeo.translate(0, 0.006, 0.42);
-  const poolGeo = flat(1.9, 0.95);
+  const poolGeo = flat(2.5, 0.95);
   poolGeo.translate(0, 0.005, -0.38 - 0.475);
   const spillGeo = merge(SEATS.map((x) => { const g = flat(0.9, 0.5); g.translate(x, DESK_Y + 0.0045, 0.13); return g; }));
 
@@ -311,7 +329,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     add(edgeGeo, edgeMat);
     add(plateGeo, plateMat);
     add(spillGeo, spill, 2);
-    const pool = spillMaterial(new THREE.Color(accent), 0.8);
+    const pool = deskPool(accent);
     add(poolGeo, pool, 2);
     add(slotGeo, slot, 1);
     group.updateMatrixWorld(true);

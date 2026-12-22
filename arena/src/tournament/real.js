@@ -188,6 +188,7 @@ export function deckMaterial({ taps = 9 } = {}) {
           float len = mix(0.012, 0.11, deckWorn);
           vec3 acc = vec3(0.0); float wsum = 0.0;
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+          jit *= 0.45;
           for (int i = 0; i < ${taps}; i++) {
             float k = (float(i) + jit) / float(${taps - 1}) * 2.0 - 1.0;
             float w = exp(-k * k * 2.2);

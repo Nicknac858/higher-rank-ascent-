@@ -247,7 +247,7 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  const deckMat = deckMaterial({ taps: strong ? 13 : 6 });
+  const deckMat = deckMaterial({ taps: strong ? 15 : 9 });
   arena.stageTop.material = deckMat;
   arena.stageTop.receiveShadow = true;
   const show = showLights(scene, { strong, mobile: q.mobile });
@@ -260,7 +260,9 @@ async function boot() {
   core.position.set(0, 3.6, 0);
   const back = new THREE.DirectionalLight(0x7f9bff, 0);
   back.position.set(-9, 8, -12);
-  scene.add(key, core, back);
+  // light bounced round the hall: just enough that nothing facing the stands is pure black
+  const bounce = new THREE.HemisphereLight(0x5a6cb8, 0x2a1840, 0);
+  scene.add(key, core, back, bounce);
   trophy.root.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.castShadow = true; } });
   // the arena's three roaming beams used to flood the deck grey: they pass over it now
   const roam = arena.anim.spots.map((x) => x.light);
@@ -449,9 +451,16 @@ async function boot() {
     });
     stage.update({ time, motion });
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
-    key.intensity = 0.1 * lit;
+    // front-of-house wash: a low light from the stands, always over the viewer's shoulder, so the side
+    // of a chair or desk that faces the camera has shape instead of going black
+    {
+      const az = Math.atan2(camera.position.x, camera.position.z) + 0.75;
+      key.position.set(Math.sin(az) * 16, 7.5, Math.cos(az) * 16);
+    }
+    key.intensity = 1.1 * lit;
     back.intensity = 0.22 * lit;
     core.intensity = (22 - 17 * rise) * lit;
+    bounce.intensity = 1.5 * lit;
     show.key.intensity = 1500 * lit;
     show.back.intensity = 1300 * lit;
 
