@@ -1,75 +1,118 @@
 // Camera shots for the tournament page. A shot is held in cylindrical coordinates around the
 // stage so that moving between shots always orbits the centre and never cuts through the trophy.
 import * as THREE from 'three';
-import { DESK_R } from './stage.js';
 
-const shot = (th, r, y, look, fov, lift = 0) => ({ th, r, y, lx: look[0], ly: look[1], lz: look[2], fov, lift });
+// fd / fr / bk: what the lens is focused on (m), how deep the sharp zone is (m), how large the blur gets.
+// sway: how much the camera breathes and follows the pointer.
+const shot = (th, r, y, look, fov, lift = 0, lens = {}) => ({ th, r, y, lx: look[0], ly: look[1], lz: look[2], fov, lift, fd: 16, fr: 38, bk: 2.4, sway: 1, ...lens });
+
+// a place given the way a desk sees it: x along the desk, r out from the centre of the stage
+const at = (a, x, r) => [r * Math.sin(a) + x * Math.cos(a), r * Math.cos(a) - x * Math.sin(a)];
+function deskShot(a, [x, r, y], [lx, lr, ly], fov, lift, lens) {
+  const [px, pz] = at(a, x, r), [tx, tz] = at(a, lx, lr);
+  return shot(Math.atan2(px, pz), Math.hypot(px, pz), y, [tx, ly, tz], fov, lift, lens);
+}
 
 export function shots(aspect) {
   const tall = aspect < 0.9;
   // narrow landscape windows widen the lens so the side stations stay in frame
   const wideFov = Math.max(40, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(33)) / Math.max(aspect, 0.9))));
+  const f = (v) => Math.max(v, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(v / 2)) * 1.6 / Math.max(aspect, 0.9))));
   return {
     tall,
     gate: tall ? shot(0, 42, 10, [0, 5.2, 0], 58, 0.1) : shot(0, 28.5, 9.4, [0, 4.2, 0], 40, 0.12),
     stage: tall ? shot(0, 23, 18.5, [0, 1.2, 0], 56, 0.11) : shot(0, 15.9, 8.7, [0, 1.8, 0], wideFov, 0.012),
-    // behind a duo's chairs, looking across their screens at the trophy
-    team: (angle) => shot(angle, tall ? DESK_R + 8.4 : DESK_R + 5.9, tall ? 6.6 : 5.3, [Math.sin(angle) * 1.8, 2.1, Math.cos(angle) * 1.8], tall ? 56 : 42, tall ? 0.08 : 0.035),
+    // down at desk height beside the second seat: keys and headsets close, both screens, the trophy beyond
+    team: (a) => (tall
+      ? deskShot(a, [1.0, 7.0, 2.75], [0.02, 4.7, 1.72], 58, 0.1, { fd: 2.6, fr: 10, bk: 2.4, sway: 0.4 })
+      : deskShot(a, [1.22, 6.12, 2.2], [0.1, 4.55, 1.9], f(42), 0.03, { fd: 1.7, fr: 9, bk: 3.4, sway: 0.4 })),
+    // leaning in over the keyboard
+    lean: (a) => (tall
+      ? deskShot(a, [0.62, 5.98, 2.12], [0.32, 5.05, 1.84], 56, 0.08, { fd: 1.0, fr: 2.6, bk: 3.6, sway: 0.16 })
+      : deskShot(a, [0.66, 5.8, 1.95], [0.25, 5.02, 1.755], f(41), 0.0, { fd: 0.95, fr: 2.2, bk: 4.6, sway: 0.14 })),
+    // each team's picture on the grid: from behind their chairs, the team's colour in front of lit screens
+    portrait: (a) => deskShot(a, [1.5, 8.35, 2.72], [-0.02, 5.2, 1.72], 31, 0, { fd: 3.4, fr: 9, bk: 3, sway: 0 }),
     trophy: tall ? shot(0.5, 12.5, 4.0, [0, 3.0, 0], 52, 0.06) : shot(0.5, 10.2, 3.8, [0, 3.0, 0], 40, 0.065),
   };
 }
 
-const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-const lerp = THREE.MathUtils.lerp;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const KEYS = ['th', 'r', 'y', 'lx', 'ly', 'lz', 'fov', 'lift', 'fd', 'fr', 'bk', 'sway'];
 
+// Every move starts from wherever the camera is AND however fast it is going, and settles without a
+// jolt, so a second click, flick or swipe in the middle of a move bends the path instead of restarting it.
 export function createRig() {
-  let from = null;
-  let to = null;
-  let t0 = 0;
-  let dur = 0;
-  let dip = 0;
-  let swing = 0;
   const current = shot(0, 31, 8.4, [0, 4.7, 0], 40);
+  const vel = Object.fromEntries(KEYS.map((k) => [k, 0]));
+  let from = null, v0 = null, to = null, t0 = 0, dur = 0, bend = {}, lastT = 0;
+  const lean = { th: 0, y: 0, lx: 0, lz: 0, tth: 0, tx: 0, tz: 0 };
   const look = new THREE.Vector3();
 
-  function evaluate(now) {
-    if (!to) return current;
-    if (!from || dur <= 0) return Object.assign(current, to);
-    const k = ease(THREE.MathUtils.clamp((now - t0) / dur, 0, 1));
-    const arc = Math.sin(Math.PI * k);
-    current.th = from.th + wrap(to.th - from.th) * k + swing * arc;
-    current.y = lerp(from.y, to.y, k) - dip * arc;
-    for (const key of ['r', 'lx', 'ly', 'lz', 'fov', 'lift']) current[key] = lerp(from[key], to[key], k);
-    return current;
+  function evaluate(now, into) {
+    if (!to) return into;
+    const u = from && dur > 0 ? THREE.MathUtils.clamp((now - t0) / dur, 0, 1) : 1;
+    if (u >= 1) return Object.assign(into, to);
+    const u3 = u * u * u, u4 = u3 * u, u5 = u4 * u;
+    const pos = 10 * u3 - 15 * u4 + 6 * u5, mom = u - 6 * u3 + 8 * u4 - 3 * u5;
+    // a bump that starts and ends flat, for lifting over desks and swinging round
+    const s = Math.sin(Math.PI * u), hump = s * s;
+    for (const k of KEYS) into[k] = from[k] + (k === 'th' ? wrap(to.th - from.th) : to[k] - from[k]) * pos + v0[k] * dur * mom;
+    into.th += (bend.swing || 0) * hump;
+    into.y += (bend.rise || 0) * hump;
+    into.r = Math.max(2.4, into.r + (bend.out || 0) * hump);
+    into.fov = Math.min(100, Math.max(12, into.fov));
+    into.fd = Math.max(0.3, into.fd);
+    into.fr = Math.max(0.8, into.fr);
+    return into;
   }
+  const probe = {};
 
   return {
-    // jump or travel to a shot; dip/swing bend the path (used by the dive into the stage)
-    go(next, now, seconds = 0, bend = {}) {
-      from = seconds > 0 ? { ...evaluate(now) } : null;
-      to = { ...next };
+    // jump or travel to a shot. bend: { rise, out, swing } shapes the path between
+    go(next, now, seconds = 0, b = {}) {
+      if (seconds > 0) {
+        const p = { ...evaluate(now, current) };
+        const e = 1 / 240, moving = from && now < t0 + dur;
+        if (moving) evaluate(now - e, probe);
+        from = p;
+        v0 = Object.fromEntries(KEYS.map((k) => [k, moving ? (k === 'th' ? wrap(p.th - probe.th) : p[k] - probe[k]) / e : 0]));
+      } else from = null;
+      to = { ...shot(0, 1, 1, [0, 0, 0], 40), ...next };
       t0 = now;
       dur = seconds;
-      dip = bend.dip || 0;
-      swing = bend.swing || 0;
+      bend = b;
     },
+    // how far round the stage a shot is from here
+    angleTo(next, now) { return Math.abs(wrap(next.th - evaluate(now, current).th)); },
     // keep the same travel but update the destination (window resize)
-    retarget(next) { to = { ...next }; },
+    retarget(next) { to = { ...shot(0, 1, 1, [0, 0, 0], 40), ...next }; },
     busy(now) { return !!from && now - t0 < dur; },
+    // turn a little toward a place on the stage (the station being pointed at in the grid)
+    leanTo(angle) {
+      lean.tth = angle === null ? 0 : wrap(angle) * 0.055;
+      lean.tx = angle === null ? 0 : Math.sin(angle) * 0.9;
+      lean.tz = angle === null ? 0 : Math.cos(angle) * 0.5;
+    },
     apply(camera, now, { time, pointer, motion }) {
-      const s = evaluate(now);
-      const th = s.th + (motion ? Math.sin(time * 0.1) * 0.028 + pointer.x * 0.05 : 0);
-      const y = s.y + (motion ? Math.sin(time * 0.13) * 0.08 - pointer.y * 0.35 : 0);
-      camera.position.set(s.r * Math.sin(th), y, s.r * Math.cos(th));
-      look.set(s.lx, s.ly, s.lz);
+      const dt = Math.min(0.1, Math.max(0, now - lastT));
+      lastT = now;
+      const s = evaluate(now, current);
+      const e = motion ? 1 - Math.exp(-3.2 * dt) : 0;
+      lean.th += (lean.tth - lean.th) * e; lean.lx += (lean.tx - lean.lx) * e; lean.lz += (lean.tz - lean.lz) * e;
+      // close to a desk the camera keeps creeping, the way a hand-held one does
+      const w = s.sway;
+      const th = s.th + lean.th + (motion ? (Math.sin(time * 0.1) * 0.028 + pointer.x * 0.05) * w : 0);
+      const y = s.y + (motion ? (Math.sin(time * 0.13) * 0.08 - pointer.y * 0.35) * w : 0);
+      const r = s.r + (motion ? Math.sin(time * 0.17) * 0.12 * w : 0);
+      camera.position.set(r * Math.sin(th), y, r * Math.cos(th));
+      look.set(s.lx + lean.lx, s.ly, s.lz + lean.lz);
       camera.lookAt(look);
       camera.fov = s.fov;
       // lift the stage up the frame by tilting, not shifting the lens (the floor mirror needs that)
       camera.rotateX(-s.lift * THREE.MathUtils.degToRad(s.fov));
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      return camera.position.distanceTo(look);
+      return { dist: camera.position.distanceTo(look), fd: s.fd, fr: s.fr, bk: s.bk };
     },
   };
 }

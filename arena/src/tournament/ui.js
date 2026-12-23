@@ -1,10 +1,13 @@
-// The team grid: ten chevron banners in two bowed columns, each pointing at its station
-// and tied to it by a light lead.
+// The team grid: ten desk fronts standing either side of the stage, each showing a real picture of its
+// own station in that duo's colours. Pointing at one opens it up, lights its desk and turns the camera
+// toward it. On phones the same ten become a strip you swipe, and the stage turns with your thumb.
 import * as THREE from 'three';
 import { TEAMS } from './teams.js';
+import { TEAM_KITS } from '../gear/esports.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const openCount = (team) => team.seats.filter((s) => !s).length;
+export const kitCss = (i) => `#${TEAM_KITS[i % TEAM_KITS.length].toString(16).padStart(6, '0')}`;
 
 export function teamSummary(team) {
   if (team.confirmed) return 'Both ZB pros confirmed.';
@@ -15,99 +18,117 @@ export function teamSummary(team) {
   return names;
 }
 
-// onHover(index | -1) and onPick(index) are called from pointer and keyboard
-export function buildGrid({ onHover, onPick }) {
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+// onHover(index | -1) and onPick(index) come from pointer and keyboard, onSwipe(index) from the phone strip
+export function buildGrid({ onHover, onPick, onSwipe }) {
+  const strip = document.querySelector('.lineup');
   const lists = [document.querySelector('.grid-left'), document.querySelector('.grid-right')];
   const svg = document.querySelector('.leads');
   const cards = TEAMS.map((team, i) => {
-    const li = document.createElement('li');
-    const card = document.createElement('button');
+    const li = el('li');
+    li.style.setProperty('--kit', kitCss(i));
+    const card = el('button', team.confirmed ? 'card confirmed' : 'card');
     card.type = 'button';
-    card.className = team.confirmed ? 'card confirmed' : 'card';
-    const title = document.createElement('strong');
-    title.textContent = String(team.id).padStart(2, '0'); // the number on the front of its desk
-    const seats = document.createElement('span');
-    seats.className = 'seats';
-    // depth: the banner's thickness and its shadow behind the face; the tip marks its point,
-    // which is where the lead to the desk starts (the columns are angled in 3D, so the box isn't enough)
-    const cast = document.createElement('span');
-    cast.className = 'cast';
-    const slab = document.createElement('span');
-    slab.className = 'slab';
-    const tip = document.createElement('span');
-    tip.className = 'tip';
-    cast.ariaHidden = slab.ariaHidden = tip.ariaHidden = 'true';
-    card.append(cast, slab, title, seats, tip);
-    if (team.confirmed) {
-      // the glint that runs across a locked-in banner (its own layer, above the raised seat plates)
-      const glint = document.createElement('span');
-      glint.className = 'glint';
-      glint.ariaHidden = 'true';
-      card.insertBefore(glint, tip);
-    }
+    const face = el('span', 'face');
+    const pic = el('canvas', 'pic');
+    pic.width = 640; pic.height = 304;
+    face.append(pic);
+    const num = el('strong', '', String(team.id).padStart(2, '0')); // the number on the front of its desk
+    const seats = el('span', 'seats');
+    team.seats.forEach((name) => seats.append(el('span', name ? 'seat named' : 'seat', name || 'Open seat')));
+    seats.append(el('span', 'state', team.confirmed ? 'Confirmed' : 'Invite only'));
+    const bar = el('span', 'bar');
+    const tip = el('span', 'tip');
+    face.ariaHidden = bar.ariaHidden = tip.ariaHidden = 'true';
+    card.append(face, num, seats, bar, tip);
     card._tip = tip;
-    team.seats.forEach((name) => {
-      const seat = document.createElement('span');
-      seat.className = name ? 'seat named' : 'seat';
-      if (name && team.confirmed) {
-        const who = document.createElement('b');
-        who.textContent = name;
-        const tick = document.createElement('i');
-        tick.textContent = 'Confirmed';
-        seat.append(who, tick);
-      } else {
-        seat.textContent = name || 'Open seat';
-      }
-      seats.appendChild(seat);
-    });
-    card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Show this station.`);
+    card._pic = pic;
+    card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Go to this station.`);
     card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover(i); });
     card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') onHover(-1); });
-    card.addEventListener('focus', () => onHover(i));
+    card.addEventListener('focus', () => { if (card.matches(':focus-visible')) onHover(i); });
     card.addEventListener('blur', () => onHover(-1));
     card.addEventListener('click', () => onPick(i));
-    li.appendChild(card);
-    lists[i < 5 ? 0 : 1].appendChild(li);
+    li.append(card);
+    lists[i < 5 ? 0 : 1].append(li);
     return card;
   });
 
-  const leads = TEAMS.map(() => {
+  const leads = TEAMS.map((_, i) => {
     const path = document.createElementNS(SVG, 'path');
     const dot = document.createElementNS(SVG, 'circle');
     path.setAttribute('pathLength', '1');
     path.setAttribute('stroke-dasharray', '1');
+    path.style.setProperty('--kit', kitCss(i));
+    dot.style.setProperty('--kit', kitCss(i));
     svg.append(path, dot);
     return { path, dot };
   });
 
+  // the phone strip: whichever card is nearest the middle is the one the stage turns to
+  let at = 0, tick = 0;
+  const swiping = () => strip.scrollWidth > strip.clientWidth + 8;
+  strip.addEventListener('scroll', () => {
+    if (tick || !swiping()) return;
+    tick = requestAnimationFrame(() => {
+      tick = 0;
+      const box = strip.getBoundingClientRect();
+      const mid = box.left + box.width / 2;
+      let best = 0, d = 1e9;
+      cards.forEach((c, i) => { const r = c.getBoundingClientRect(); const k = Math.abs(r.left + r.width / 2 - mid); if (k < d) { d = k; best = i; } });
+      if (best !== at) { at = best; onSwipe(best); }
+    });
+  }, { passive: true });
+
   const v = new THREE.Vector3();
+  const shown = TEAMS.map(() => 0);
   return {
+    cards,
+    // put a team's card in the middle of the phone strip (coming back from its desk)
+    centre(i) {
+      if (!swiping()) return;
+      at = i;
+      const c = cards[i].parentElement;
+      strip.scrollTo({ left: c.offsetLeft - (strip.clientWidth - c.offsetWidth) / 2, behavior: 'instant' });
+    },
+    picture(i, source) {
+      const { width, height } = cards[i]._pic;
+      cards[i]._pic.getContext('2d').drawImage(source, 0, 0, width, height);
+      cards[i].classList.add('has-pic');
+    },
     // draw: seconds since the grid started building
     update({ draw, camera, anchors, hot }) {
       const box = svg.getBoundingClientRect();
       cards.forEach((card, i) => {
-        const delay = (i % 5) * 0.13 + (i < 5 ? 0 : 0.06);
+        const row = i < 5 ? i : 9 - i;
+        const delay = row * 0.09 + (i < 5 ? 0 : 0.05);
         card.classList.toggle('in', draw >= delay);
         card.classList.toggle('hot', hot === i);
-        const k = Math.min(1, Math.max(0, (draw - delay - 0.3) / 0.45));
+        card.parentElement.classList.toggle('hot', hot === i);
+        // the lead to the desk draws itself when its card (or its desk) is pointed at
+        shown[i] = Math.min(1, Math.max(0, shown[i] + (hot === i ? 0.09 : -0.14)));
         const { path, dot } = leads[i];
-        path.classList.toggle('hot', hot === i);
-        if (!box.width || svg.parentElement.hidden) return;
-        if (!card.getBoundingClientRect().width) return;
-        const left = i < 5;
+        const k = shown[i];
+        path.style.visibility = dot.style.visibility = k > 0 ? 'visible' : 'hidden';
+        if (k <= 0 || !box.width || svg.parentElement.hidden || !card.getBoundingClientRect().width) return;
         const t = card._tip.getBoundingClientRect();
         const x0 = t.left - box.left;
         const y0 = t.top - box.top;
         v.copy(anchors[i]).project(camera);
         const x1 = (v.x * 0.5 + 0.5) * box.width;
         const y1 = (0.5 - v.y * 0.5) * box.height;
-        const mx = x0 + (left ? 1 : -1) * Math.max(14, Math.abs(x1 - x0) * 0.35);
+        const mx = x0 + (i < 5 ? 1 : -1) * Math.max(14, Math.abs(x1 - x0) * 0.3);
         path.setAttribute('d', `M${x0.toFixed(1)} ${y0.toFixed(1)}H${mx.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}`);
         path.setAttribute('stroke-dashoffset', (1 - k).toFixed(3));
-        path.style.visibility = k > 0 ? 'visible' : 'hidden';
         dot.setAttribute('cx', x1.toFixed(1));
         dot.setAttribute('cy', y1.toFixed(1));
-        dot.setAttribute('r', k >= 1 ? (hot === i ? 4.5 : 2.6) : 0);
+        dot.setAttribute('r', k >= 1 ? 4 : 0);
       });
     },
   };

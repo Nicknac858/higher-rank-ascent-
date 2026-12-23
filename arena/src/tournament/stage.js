@@ -10,7 +10,8 @@ import { worn, applyLight } from './real.js';
 import floorChairUrl from './baked/floor-chair.png';
 import floorDeskUrl from './baked/floor-desk.png';
 import { stripMaterial, fogUniforms } from '../materials.js';
-import { makeKeyboardTexture, drawChevrons, DISPLAY, MONO } from '../textures.js';
+import { makeKeyboardTexture, drawChevrons, DISPLAY } from '../textures.js';
+import { screenMaterial } from './screens.js';
 import { TEAMS, TEAM_ANGLE } from './teams.js';
 
 export const DESK_R = 5.2;
@@ -25,57 +26,6 @@ function canvasTexture(w, h, draw) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-
-function monitorTexture(team, accent) {
-  const named = team.seats.filter(Boolean);
-  return canvasTexture(512, 288, (g, W, H) => {
-    const grad = g.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#2a0852');
-    grad.addColorStop(1, '#05020d');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, W, H);
-    drawChevrons(g, W - 150, 46, 110, 150, 3, accent, 0.3);
-    g.fillStyle = '#f4eeff';
-    g.textBaseline = 'alphabetic';
-    g.font = `800 78px ${DISPLAY}`;
-    g.fillText(`TEAM ${team.id}`, 30, 122);
-    if (team.confirmed) {
-      // locked in: the player tag big, a gold-to-aqua CONFIRMED chip with a tick, and a rainbow bar
-      g.font = `800 40px ${DISPLAY}`;
-      g.fillStyle = '#ffffff';
-      g.fillText((named[0] || 'ZB PRO').toUpperCase(), 32, 182);
-      const cg = g.createLinearGradient(32, 0, 330, 0);
-      cg.addColorStop(0, '#ffb547');
-      cg.addColorStop(1, '#2ff3d2');
-      g.fillStyle = cg;
-      g.beginPath();
-      g.roundRect(30, 200, 300, 46, 23);
-      g.fill();
-      g.strokeStyle = '#120626';
-      g.lineWidth = 7;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.beginPath();
-      g.moveTo(52, 223);
-      g.lineTo(62, 234);
-      g.lineTo(82, 212);
-      g.stroke();
-      g.fillStyle = '#120626';
-      g.font = `800 28px ${DISPLAY}`;
-      g.fillText('CONFIRMED', 96, 234);
-      const bar = g.createLinearGradient(0, 0, W, 0);
-      ['#2f7dff', '#9d00ff', '#ff3d9a', '#ffb547', '#2ff3d2'].forEach((c, k) => bar.addColorStop(k / 4, c));
-      g.fillStyle = bar;
-      g.fillRect(0, H - 22, W, 22);
-      return;
-    }
-    g.font = `500 30px ${MONO}`;
-    g.fillStyle = '#c9a8ff';
-    g.fillText(named.length ? named.join(' + ').toUpperCase() : 'SEAT OPEN', 32, 180);
-    g.fillStyle = accent;
-    g.fillRect(0, H - 22, W, 22);
-  });
 }
 
 function plateTexture(team, accent) {
@@ -173,7 +123,7 @@ function canTexture(accent) {
 function screenSpill(accent) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uColor: { value: new THREE.Color(accent).lerp(new THREE.Color(0x7f8cff), 0.45) }, uPower: { value: 0 } },
+    uniforms: { uColor: { value: new THREE.Color(accent).lerp(new THREE.Color(0x6fa0ff), 0.75) }, uPower: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 uColor; uniform float uPower; varying vec2 vUv; void main(){ float x = abs(vUv.x - 0.5) * 2.0; float a = exp(-x * x * 3.4) * exp(-(1.0 - vUv.y) * 2.6) * smoothstep(1.0, 0.75, x) * smoothstep(0.0, 0.25, vUv.y); gl_FragColor = vec4(uColor * a * uPower * 0.16, 1.0); }',
   });
@@ -195,7 +145,7 @@ const shade = (url) => {
 };
 const flat = (w, d) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); return g; };
 
-export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
+export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, feed }) {
   const root = new THREE.Group();
   const chair = applyLight('chair', detail, chairGeos(detail));
   const desk = applyLight('desk', detail, deskGeos(detail));
@@ -208,6 +158,30 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   const metal = tune(M.chairMetal, { roughness: 0.34 }, { scale: 3.1, smudge: 0.5, scratch: 0.6, dust: 0.2 });
   const plastic = tune(M.plastic, { roughness: 0.46, color: new THREE.Color(0x1d2028) }, { scale: 2.7, smudge: 0.5, scratch: 0.35, dust: 0.35 });
   const keycap = worn(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.7 }), { scale: 6, smudge: 0.5, scratch: 0.05 });
+  // the caps let the light under them through, brightest at the skirt: the team's colour, with a few
+  // keys picked out in magenta (slide 5 of the proposal)
+  const keyU = { uKeys: { value: 0 } };
+  {
+    const wear = keycap.onBeforeCompile;
+    keycap.onBeforeCompile = (sh, r) => {
+      wear.call(keycap, sh, r);
+      sh.uniforms.uKeys = keyU.uKeys;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGlow; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vKeyP = position; vKeyUp = normal.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeys; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            vec2 cell = floor(vec2(vKeyP.x, vKeyP.z) / 0.0191);
+            float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);
+            vec3 g = mix(vGlow, vec3(1.0, 0.06, 0.75), step(0.86, h));
+            float top = smoothstep(0.35, 0.95, vKeyUp);
+            g = pow(g, vec3(1.35));
+            // lit skirts between dark tops; a few tops glow through
+            totalEmissiveRadiance += g * mix(0.85, 0.035 + 0.3 * step(0.8, h) + 0.05 * h, top) * uKeys;
+          }`);
+    };
+    keycap.customProgramCacheKey = () => 'keycap-lit';
+  }
   const mat = tune(M.matte, { roughness: 0.94, color: new THREE.Color(0x0b0c10) }, { scale: 5, smudge: 0.1, scratch: 0, dust: 0.15 });
   const body = worn(new THREE.MeshPhysicalMaterial({ color: 0x0d0e12, roughness: 0.42, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.8 }), { scale: 1.3, smudge: 0.75, scratch: 0.7, dust: 0.5, tint: 0.5 });
   const keyMat = new THREE.MeshBasicMaterial({ map: makeKeyboardTexture(), color: new THREE.Color(0, 0, 0), toneMapped: false });
@@ -253,6 +227,14 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
   put(desk.body, body, deskM);
   const keycapIM = put(desk.keycaps, keycap, deskM, { cast: false });
   const col = new THREE.Color();
+  {
+    const glow = new Float32Array(TEAMS.length * 3);
+    TEAMS.forEach((_, i) => {
+      const k = new THREE.Color(TEAM_KITS[i % TEAM_KITS.length]).lerp(new THREE.Color(0x1e6bff), 0.3);
+      glow.set([k.r, k.g, k.b], i * 3);
+    });
+    desk.keycaps.setAttribute('aGlow', new THREE.InstancedBufferAttribute(glow, 3));
+  }
   TEAMS.forEach((_, i) => {
     // kit colours a shade deeper and dirtier than the lights: dyed leather, not a glowing swatch
     col.set(TEAM_KITS[i % TEAM_KITS.length]);
@@ -310,7 +292,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     deskM[i].decompose(group.position, group.quaternion, group.scale);
     root.add(group);
 
-    const screenMat = new THREE.MeshBasicMaterial({ map: monitorTexture(team, accentCss), color: new THREE.Color(0, 0, 0), toneMapped: false });
+    const screenMat = screenMaterial(team, i, `#${TEAM_KITS[i % TEAM_KITS.length].toString(16).padStart(6, '0')}`, feed, detail ? 1.25 : 0.75);
     const kitCol = new THREE.Color(TEAM_KITS[i % TEAM_KITS.length]);
     const pipingMat = new THREE.MeshStandardMaterial({ color: kitCol, roughness: 0.5, metalness: 0.1, emissive: kitCol, emissiveIntensity: 0 });
     // the stitching on the chairs is thread: it takes the light, it doesn't give any
@@ -357,7 +339,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
     for (const p of pods) {
       const booting = p.power > 0.02 && p.power < 0.98;
       const flick = booting && motion ? (Math.sin(time * 38 + p.i * 7) > 0.1 ? 1 : 0.45) : 1;
-      p.screenMat.color.setScalar((0.04 + 0.95 * p.power + 0.45 * p.hot) * flick);
+      p.screenMat.uniforms.uPower.value = (0.02 + 0.95 * p.power + 0.2 * p.hot) * flick;
       p.spill.uniforms.uPower.value = (p.power + 0.8 * p.hot) * flick;
       p.pipingMat.emissiveIntensity = 0.6 * p.power + 1.4 * p.hot;
       p.threadMat.emissiveIntensity = 0.9 * p.hot;
@@ -376,7 +358,8 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1 }) {
       p.slot.uniforms.uTime.value = time;
       keys += p.power;
     }
-    keyMat.color.setScalar(0.8 * keys / pods.length);
+    keyMat.color.setScalar(1.3 * keys / pods.length);
+    keyU.uKeys.value = keys / pods.length;
   }
 
   return { root, pods, update };

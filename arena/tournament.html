@@ -47,31 +47,38 @@
 
       <!-- on the stage -->
       <section class="arena-ui" aria-label="Tournament stage" hidden>
-        <h2 class="headline"><span class="plate" aria-hidden="true"><span></span></span><span class="hl-text"><span class="w">Zero Build</span><i class="rank" aria-hidden="true"></i><span class="vh">. </span><span class="w">Duos</span><i class="rank r2" aria-hidden="true"></i><span class="vh">. </span><span class="w hi">One trophy</span></span></h2>
+        <h2 class="headline"><span class="hl-text"><span class="w">Zero Build</span><i class="rank" aria-hidden="true"></i><span class="vh">. </span><span class="w">Duos</span><i class="rank r2" aria-hidden="true"></i><span class="vh">. </span><span class="w hi">One trophy</span></span></h2>
         <svg class="leads" aria-hidden="true"></svg>
-        <ol class="grid grid-left" aria-label="Teams 1 to 5"></ol>
-        <ol class="grid grid-right" aria-label="Teams 6 to 10" start="6"></ol>
+        <div class="lineup">
+          <ol class="grid grid-left" aria-label="Teams 1 to 5"></ol>
+          <ol class="grid grid-right" aria-label="Teams 6 to 10" start="6"></ol>
+        </div>
         <div class="deck">
           <p class="invites">20 invitations going out soon.</p>
           <button class="btn primary drop" type="button">Drop in</button>
           <p class="tba">Date, prize and rules to be announced.</p>
         </div>
         <div class="team-view" hidden>
-          <h3></h3>
-          <p></p>
-          <div class="team-nav" role="group" aria-label="Move around the stage">
-            <button class="btn ghost team-prev" type="button"><span aria-hidden="true">&#8249;</span> <span class="team-nav-name"></span></button>
-            <button class="btn ghost team-next" type="button"><span class="team-nav-name"></span> <span aria-hidden="true">&#8250;</span></button>
+          <div class="who">
+            <span class="who-num" aria-hidden="true"></span>
+            <div><h3></h3><p></p></div>
           </div>
-          <button class="btn ghost back-grid" type="button">Back to the grid</button>
-          <p class="team-hint" aria-hidden="true"><span class="fine">Arrow keys or scroll to go round the stage</span><span class="touch">Swipe to go round the stage</span></p>
+          <div class="team-nav" role="group" aria-label="Move around the stage">
+            <button class="step team-prev" type="button" aria-label="Previous team"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg><span class="team-nav-name"></span></button>
+            <div class="rail"></div>
+            <button class="step team-next" type="button" aria-label="Next team"><span class="team-nav-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8" /></svg></button>
+          </div>
+          <div class="acts">
+            <button class="btn ghost lean" type="button">Lean in</button>
+            <button class="btn ghost back-grid" type="button">All teams</button>
+          </div>
         </div>
       </section>
 
       <div class="drop-view" role="status" aria-live="polite" hidden>
         <p class="big"><span class="badge-halo" aria-hidden="true"></span><span class="badge-word">Invite only</span></p>
         <p class="sub"><span class="num">10</span><span class="words">duos take the stage</span></p>
-        <button class="btn ghost back-grid" type="button">Back to the grid</button>
+        <button class="btn ghost back-grid" type="button">All teams</button>
       </div>
     </main>
 

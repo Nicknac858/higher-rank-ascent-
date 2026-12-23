@@ -7,9 +7,10 @@ export const TEAMS = Array.from({ length: 10 }, (_, i) => {
   return CONFIRMED[id] ? { id, seats: ['ZB Pro', 'ZB Pro'], confirmed: true } : { id, seats: [null, null] };
 });
 
-// Stage angle of each team in degrees (0 = toward the camera). Teams 1-5 run down the left side
-// from the back of the stage to the front, 6-10 down the right, matching the two card columns.
-export const TEAM_ANGLE = [-150, -120, -90, -60, -30, 150, 120, 90, 60, 30];
+// Stage angle of each team in degrees (0 = toward the camera). The numbers run round the stage like a
+// clock face: 1 at the back left, 5 and 6 side by side at the front, 10 at the back right. So the next
+// team is always the next desk.
+export const TEAM_ANGLE = [-150, -120, -90, -60, -30, 30, 60, 90, 120, 150];
 
 // Order the stations power up in: front pairs first, sweeping back on both sides.
-export const BOOT_ORDER = [4, 9, 3, 8, 2, 7, 1, 6, 0, 5];
+export const BOOT_ORDER = [4, 5, 3, 6, 2, 7, 1, 8, 0, 9];
