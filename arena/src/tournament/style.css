@@ -280,7 +280,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   .grid li, .grid li.hot { flex: 0 0 68vw; max-width: 340px; height: 138px; scroll-snap-align: center; }
   .card, .grid-right .card { --cut: 24px; --shape: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); text-align: left; flex-direction: row; align-items: flex-end; gap: 12px; padding: 0 14px 14px; }
   .grid-right .bar { left: auto; right: 0; clip-path: polygon(calc(100% - 4px) 0, 100% 0, 4px 100%, 0 100%); }
-  .grid-right .card::after { left: auto; right: -6px; }
+  .card::after, .hot.card::after { display: none; } /* cards sit side by side here: the glow would fill the gap */
   .pic, .grid-right .pic { inset: 0; width: 100%; transform: none; object-position: 50% 30%; }
   .face::after { background: linear-gradient(180deg, rgba(226,234,255,0.5), rgba(226,234,255,0) 1.5px), linear-gradient(to top, rgba(4,5,11,0.94), rgba(4,5,11,0.55) 38%, rgba(4,5,11,0) 72%); }
   .card strong, .hot strong { font-size: 42px; }
