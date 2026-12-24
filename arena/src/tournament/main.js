@@ -21,6 +21,7 @@ import { buildSparks } from './sparks.js';
 import { deckMaterial, loadStationLight, showLights } from './real.js';
 import { buildWorldFeed } from './screens.js';
 import { buildPeople } from './people.js';
+import { buildVenue, floorCrowd } from './venue.js';
 import { N8AOPostPass } from 'n8ao';
 import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
 import { buildGrid, teamSummary, kitCss } from './ui.js';
@@ -322,7 +323,9 @@ async function boot() {
   // the arena's three roaming beams used to flood the deck grey: they pass over it now
   const roam = arena.anim.spots.map((x) => x.light);
 
-  const people = buildPeople(arena.anim.crowd);
+  const venue = buildVenue({ M: arena.M, strong });
+  scene.add(venue.root);
+  const people = buildPeople(arena.anim.crowd, floorCrowd(!weak));
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
   scene.add(people);
 
@@ -616,9 +619,10 @@ async function boot() {
     reflFrame++;
     // shadows follow the turning trophy; on lighter devices the slow turn doesn't need every frame
     if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
-    if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, reflHide);
     if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
     composer.render(dt);
+    venue.update({ time, power: lit, motion: MOTION });
     if (!uiEl.hidden && !posing) grid.update({ draw: seq - 2.5, camera, anchors, hot: state.hover });
   }
   let reflFrame = 0;

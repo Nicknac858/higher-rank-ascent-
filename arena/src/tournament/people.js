@@ -1,11 +1,12 @@
 // The stands, filled with people instead of points of light: every seat that had a dot now has a
 // figure with a head, shoulders and clothes, lit by the stage in front of them and by any beam that
 // crosses them. Some stand with their arms up, some hold a phone. One draw call; each one moves on
-// their own clock.
+// their own clock. A second crowd stands on the floor behind the barricades (venue.js).
 import * as THREE from 'three';
 import { CROWD_BEAMS, fogUniforms } from '../materials.js';
 
-export function buildPeople(crowd) {
+// standing: extra people on the floor, [x, y, z] of their feet
+export function buildPeople(crowd, standing = []) {
   const src = crowd.geometry.attributes;
   const n = src.position.count;
   const base = [], data = [];
@@ -13,6 +14,12 @@ export function buildPeople(crowd) {
     if (src.aData.getY(i) > 1.5) continue; // the aisle step lights
     base.push(src.position.getX(i), src.position.getY(i), src.position.getZ(i));
     data.push(src.aData.getX(i), src.aData.getY(i), src.aData.getZ(i), src.aData.getW(i));
+  }
+  let seed = 4711;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const [x, y, z] of standing) {
+    base.push(x, y + 1.38, z);
+    data.push(rnd(), 3, 1, 0); // y = 3: on their feet, drawn with legs
   }
   const g = new THREE.InstancedBufferGeometry();
   const q = new THREE.PlaneGeometry(1, 1);
@@ -30,25 +37,31 @@ export function buildPeople(crowd) {
       uniform float uTime, uPower, uMotion, uWave, uWaveOn, uWaveWidth, uFogDensity;
       uniform vec3 uWaveColor;
       uniform vec4 uBeams[${CROWD_BEAMS}]; uniform vec3 uBeamCols[${CROWD_BEAMS}];
-      varying vec2 vP; varying vec4 vWho; varying vec3 vLit; varying vec3 vSide; varying float vFade; varying float vUp;
+      varying vec2 vP; varying vec4 vWho; varying vec3 vLit; varying vec3 vSide; varying float vFade; varying float vUp; varying float vSun;
       float h1(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
       void main(){
         float a = h1(aBase * 3.1), b = h1(aBase * 7.7 + 4.0), t = uTime * uMotion;
         vWho = vec4(aWho.x, aWho.y, a, b);
-        float tall = 0.9 + 0.2 * b;
+        float stand = step(2.5, aWho.y);
+        float tall = 0.88 + 0.22 * b;
         // about one in seven is on their feet with their arms up; who that is changes slowly
         float wave = 0.5 + 0.5 * sin(t * 0.17 + a * 40.0 + sin(t * 0.07 + b * 20.0) * 2.0);
-        vUp = smoothstep(0.86, 0.95, wave);
-        vec2 size = vec2(1.15, 1.5) * tall;
+        vUp = smoothstep(mix(0.84, 0.6, stand), mix(0.95, 0.75, stand), wave);
+        float low = 0.62 * stand; // legs
+        vec2 size = vec2(1.15, 1.5 + low) * tall;
         vec3 toEye = cameraPosition - aBase; toEye.y = 0.0; toEye = normalize(toEye);
         vec3 right = vec3(toEye.z, 0.0, -toEye.x);
-        vP = (uv - vec2(0.5, 0.0)) * vec2(1.15, 1.5);
+        vP = (uv - vec2(0.5, 0.0)) * vec2(1.15, 1.5 + low) - vec2(0.0, low);
+        if (fract(a * 37.0) > 0.5) vP.x = -vP.x;
         float sway = sin(t * (1.1 + a * 1.5) + b * 6.28) * (0.02 + 0.05 * vUp) * uv.y;
         float bob = abs(sin(t * (1.6 + a) + a * 6.28)) * 0.07 * vUp;
-        vec3 p = aBase + vec3(0.0, -0.78 + 0.16 * vUp + bob, 0.0) + right * (position.x * size.x + sway) + vec3(0.0, uv.y * size.y, 0.0);
+        vec3 p = aBase + vec3(0.0, -0.78 - low * tall + (stand > 0.5 ? 0.0 : 0.16 * vUp + 0.14 * (a - 0.5)) + bob, 0.0) + right * (b - 0.5) * 0.22 + right * (position.x * size.x + sway) + vec3(0.0, uv.y * size.y, 0.0);
         // the stage lights the front rows; it falls off up the stands
         float rad = length(aBase.xz);
-        vLit = mix(vec3(0.16, 0.24, 0.62), vec3(0.42, 0.2, 0.62), smoothstep(-0.5, 0.5, sin(atan(aBase.x, aBase.z) * 2.0 + 0.6))) * (0.05 + 0.5 * exp(-(rad - 27.0) * 0.055)) * uPower;
+        vLit = mix(vec3(0.16, 0.24, 0.62), vec3(0.42, 0.2, 0.62), smoothstep(-0.5, 0.5, sin(atan(aBase.x, aBase.z) * 2.0 + 0.6))) * (0.05 + 0.5 * exp(-max(rad - 25.0, 0.0) * 0.055)) * uPower;
+        // which side the hall's light catches them from
+        vSun = sin(atan(aBase.x, aBase.z) * 3.0 + 1.1) > 0.0 ? 1.0 : -1.0;
+        if (fract(a * 37.0) > 0.5) vSun = -vSun;
         vSide = vec3(0.0);
         for (int i = 0; i < ${CROWD_BEAMS}; i++) {
           vec3 d = aBase - uBeams[i].xyz;
@@ -62,39 +75,64 @@ export function buildPeople(crowd) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vP; varying vec4 vWho; varying vec3 vLit; varying vec3 vSide; varying float vFade; varying float vUp;
+      varying vec2 vP; varying vec4 vWho; varying vec3 vLit; varying vec3 vSide; varying float vFade; varying float vUp; varying float vSun;
       uniform vec3 uFogColor;
       float cap(vec2 p, vec2 a, vec2 b, float r){ vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)) - r; }
       void main(){
         vec2 p = vP;
-        float lean = (vWho.z - 0.5) * 0.12; p.x -= lean * p.y;
-        vec2 hc = vec2(0.0, 0.98);
-        float head = length((p - hc) / vec2(0.088, 0.115)) - 1.0; head *= 0.095;
-        float hair = length((p - hc - vec2((vWho.w - 0.5) * 0.03, 0.03)) / vec2(0.105 + 0.02 * vWho.w, 0.12)) - 1.0; hair *= 0.105;
-        float body = min(cap(p, vec2(-0.13, 0.72), vec2(0.13, 0.72), 0.095), cap(p, vec2(0.0, 0.66), vec2(0.0, 0.1), 0.2));
-        body = min(body, cap(p, vec2(0.0, 0.86), vec2(0.0, 0.78), 0.05));
-        // arms: hanging by the sides, or thrown up; one in eight holds a phone out in front
-        vec2 q = vec2(abs(p.x), p.y);
-        vec2 el = mix(vec2(0.27, 0.45), vec2(0.34, 0.98), vUp), hd = mix(vec2(0.2, 0.25), vec2(0.3 + 0.1 * vWho.z, 1.28), vUp);
-        float arms = min(cap(q, vec2(0.19, 0.72), el, 0.052), cap(q, el, hd, 0.042));
-        float d = min(min(head, hair), min(body, arms));
+        float lean = (vWho.z - 0.5) * 0.2; p.x -= lean * max(p.y, 0.0);
+        float a = vWho.z, b = vWho.w, wide = 0.86 + 0.3 * fract(a * 13.0);
+        // heads tip and turn; hair is short, long, tied up, or under a cap or hood
+        vec2 hc = vec2((fract(b * 17.0) - 0.5) * 0.05, 0.97 + 0.03 * fract(a * 29.0));
+        vec2 hp = p - hc; float tip = (fract(b * 7.0) - 0.5) * 0.5; hp = vec2(hp.x + hp.y * tip, hp.y);
+        float head = (length(hp / vec2(0.08, 0.108)) - 1.0) * 0.085;
+        float style = fract(b * 5.0);
+        float hair = (length((hp - vec2(0.012, 0.028)) / vec2(0.093, 0.105)) - 1.0) * 0.095;
+        if (style > 0.72) hair = min(hair, cap(hp, vec2(-0.05, 0.02), vec2(-0.07, -0.2), 0.045));       // long hair
+        else if (style > 0.6) hair = min(hair, length(hp - vec2(-0.03, 0.14)) - 0.042);                    // tied up
+        else if (style > 0.44) hair = min(hair, cap(hp, vec2(0.02, 0.045), vec2(0.12, 0.035), 0.016));     // cap
+        else if (style > 0.32) hair = (length((hp + vec2(0.0, 0.005)) / vec2(0.118, 0.135)) - 1.0) * 0.12; // hood
+        float body = min(cap(p, vec2(-0.12 * wide, 0.71), vec2(0.12 * wide, 0.71), 0.088), cap(p, vec2(0.0, 0.62), vec2(0.0, 0.08), 0.175 * wide));
+        body = min(body, cap(p, vec2(0.0, 0.86), vec2(0.0, 0.78), 0.045));
+        float legs = min(cap(p, vec2(-0.09, 0.05), vec2(-0.1, -0.6), 0.07), cap(p, vec2(0.09, 0.05), vec2(0.11, -0.6), 0.07));
+        body = min(body, legs);
+        // what the hands are doing: both up, one up, clapping, holding a phone, a fist
+        float side = p.x < 0.0 ? -1.0 : 1.0; vec2 q = vec2(abs(p.x), p.y);
+        float pose = floor(fract(b * 3.0 + a) * 5.0);
+        vec2 e1 = vec2(0.33, 0.96), h1 = vec2(0.28 + 0.12 * a, 1.27);
+        float on = 1.0;
+        if (pose == 1.0) on = step(0.0, side);
+        else if (pose == 2.0) { e1 = vec2(0.27, 0.52); h1 = vec2(0.045, 0.72); }
+        else if (pose == 3.0) { e1 = vec2(0.27, 0.8); h1 = vec2(0.07, 1.17); }
+        else if (pose == 4.0) { e1 = vec2(0.34, 0.8); h1 = vec2(0.3, 1.1); on = step(side, 0.0); }
+        float up = vUp * on;
+        vec2 el = mix(vec2(0.25 * wide, 0.44), e1, up), hd = mix(vec2(0.17, 0.24), h1, up);
+        float arms = min(cap(q, vec2(0.175 * wide, 0.71), el, 0.05), cap(q, el, hd, 0.038));
+        vec2 ph = abs(p - vec2(0.0, 1.2)) - vec2(0.04, 0.075);
+        float phone = pose == 3.0 && vUp > 0.6 ? max(ph.x, ph.y) : 1.0;
+        float d = min(min(min(head, hair), min(body, arms)), phone);
         float px = fwidth(vP.y) * 0.5;
         if (d > px * 0.35) discard;
-        // clothes: mostly dark, some mid tones, a few bright shirts; skin from pale to deep
+        // clothes: nearly all dark, as crowds are; some denim and grey, a few bright shirts and team colours
         float c = vWho.x;
-        vec3 cloth = c < 0.6 ? vec3(0.05, 0.05, 0.065) * (0.6 + c) : c < 0.86 ? mix(vec3(0.16, 0.17, 0.22), vec3(0.2, 0.12, 0.13), vWho.w) : mix(vec3(0.34), vec3(0.26, 0.1, 0.4), step(0.93, c));
-        vec3 skin = mix(vec3(0.42, 0.29, 0.235), vec3(0.1, 0.058, 0.04), vWho.w);
-        vec3 hairC = mix(vec3(0.02, 0.017, 0.015), vec3(0.16, 0.1, 0.05), step(0.8, vWho.z) * 0.8);
-        float isHead = step(head, min(body, arms));
-        float face = step(length((p - hc - vec2(lean * 0.4, -0.03)) / vec2(0.074, 0.088)), 1.0);
-        vec3 col = min(head, hair) < min(body, arms) ? (face > 0.5 ? skin : hairC) : (arms < body && length(q - hd) < 0.07 ? skin : cloth);
-        // round them off: brighter toward the light above and in front, dark into the edges and the lap
-        float edge = clamp(-d / 0.09, 0.0, 1.0);
-        float top = smoothstep(0.1, 1.05, p.y);
-        float sh = (0.25 + 0.75 * edge) * (0.12 + 0.88 * top);
-        float rim = (1.0 - edge) * smoothstep(0.55, 1.0, p.y);
-        vec3 light = vLit * 1.55 + vSide * 0.8;
-        vec3 o = col * light * sh * 1.5 + light * rim * 0.13;
+        vec3 cloth = c < 0.66 ? vec3(0.028, 0.029, 0.038) * (0.5 + 1.4 * fract(c * 9.0)) : c < 0.9 ? mix(vec3(0.07, 0.09, 0.15), vec3(0.13, 0.1, 0.1), b) : c < 0.96 ? vec3(0.34, 0.35, 0.38) : mix(vec3(0.26, 0.05, 0.36), vec3(0.04, 0.13, 0.4), step(0.5, b));
+        if (p.y < 0.06) cloth = vec3(0.02, 0.022, 0.032);
+        vec3 skin = mix(vec3(0.36, 0.235, 0.18), vec3(0.075, 0.042, 0.028), fract(b * 11.0));
+        vec3 hairC = style > 0.32 && style < 0.6 ? cloth * 0.8 : mix(vec3(0.012, 0.01, 0.009), vec3(0.13, 0.08, 0.035), step(0.82, a) * 0.8);
+        float face = step(length((hp - vec2(0.012, -0.026)) / vec2(0.062, 0.08)), 1.0);
+        float hh = min(head, hair), ba = min(body, arms);
+        vec3 col = hh < ba ? (face > 0.5 ? skin : hairC) : (arms < body && length(q - hd) < 0.055 ? skin : cloth);
+        // light: a soft wash from the stage, and a hard edge from the hall lights on one side and on top
+        float in1 = clamp(-d / 0.075, 0.0, 1.0);
+        vec2 n = vec2(clamp((hh < ba ? hp.x / 0.09 : p.x / 0.24), -1.0, 1.0) * (1.0 - in1 * 0.6), 0.0);
+        float lateral = 0.5 + 0.5 * n.x * vSun;
+        float top = smoothstep(0.0, 1.05, p.y);
+        float neck = hh < ba ? 1.0 : 0.45 + 0.55 * smoothstep(0.0, 0.09, hh); // the head shades the shoulders
+        float wash = (0.18 + 0.82 * lateral * lateral) * (0.08 + 0.92 * top * top) * neck;
+        float edge = (1.0 - in1) * smoothstep(0.45, 1.0, lateral) * smoothstep(0.35, 0.95, p.y);
+        vec3 light = vLit * 1.5 + vSide * 0.85;
+        vec3 o = col * light * wash * 1.9 + light * edge * (0.1 + 0.5 * col);
+        if (phone < 0.0) o = max(ph.x + 0.007, ph.y + 0.007) < 0.0 ? vec3(0.32, 0.42, 0.7) * 0.8 : vec3(0.004);
         gl_FragColor = vec4(mix(uFogColor, o, vFade), 1.0);
       }`,
   });

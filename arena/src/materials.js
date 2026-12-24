@@ -272,16 +272,19 @@ export function floorMaterial() {
         vec3 refl = mix(sharp, blurred, clamp(0.55 + 0.42 * rough, 0.0, 1.0));
         if (uWet > 0.5) {
           vec2 wuv = vRefl.xy / vRefl.w;
-          wuv += (vec2(vnoise2(p * 3.1), vnoise2(p * 3.1 + 9.7)) - 0.5) * vec2(0.008, 0.03);
+          wuv += (vec2(vnoise2(p * 2.1), vnoise2(p * 2.1 + 9.7)) - 0.5) * vec2(0.006, 0.022);
+          // black vinyl laid over the hall floor: shiny where it is clean, dull where it has been walked on
+          float walk = smoothstep(0.28, 0.72, 0.6 * vnoise2(p * 0.42 + 3.0) + 0.4 * vnoise2(p * 1.9));
+          float len = mix(0.02, 0.085, walk);
           vec3 acc = vec3(0.0); float ws = 0.0;
           float jit = (hash12(gl_FragCoord.xy) - 0.5) * 0.4;
           for (int i = 0; i < 9; i++) {
             float k = (float(i) + jit) / 8.0 * 2.0 - 1.0;
             float w = exp(-k * k * 2.0);
-            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * 0.075)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * 0.075)).rgb, 0.88) * w;
+            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * len)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * len)).rgb, 0.3 + 0.6 * walk) * w;
             ws += w;
           }
-          refl = acc / ws * (0.75 + 0.5 * n2);
+          refl = acc / ws * mix(1.25, 0.4, walk);
         }
         vec3 V = normalize(uCamPos - vWorld);
         float ndv = clamp(V.y, 0.0, 1.0);
@@ -292,6 +295,7 @@ export function floorMaterial() {
         base *= 1.0 - seam * 0.5;
         // the polished deck is strongest around the stage; out by the barrier it turns satin
         float deck = mix(0.28, 1.0, smoothstep(22.0, 13.0, r));
+        if (uWet > 0.5) deck = mix(1.0, 0.16, smoothstep(16.4, 17.6, r)); // people stand from the barricade out
         refl = min(refl, vec3(1.6));
         vec3 col = base + refl * mix(0.32, 1.0, fres) * uReflPower * deck * (1.0 - seam * 0.35);
         for (int i = 0; i < ${MAX_POOLS}; i++){
@@ -303,9 +307,9 @@ export function floorMaterial() {
         float ang = atan(p.y, p.x) / 6.28318 + 0.5;
         float chase = smoothstep(0.0, 0.01, uRings * 1.02 - ang);
         float ring1 = 1.0 - smoothstep(0.025, 0.07, abs(r - 9.4));
-        float ring2 = (1.0 - smoothstep(0.015, 0.05, abs(r - 12.4))) * step(0.45, fract(ang * 96.0));
+        float ring2 = (1.0 - smoothstep(0.015, 0.05, abs(r - 12.4))) * step(0.45, fract(ang * 96.0)) * (1.0 - uWet);
         float ring3 = 1.0 - smoothstep(0.02, 0.06, abs(r - 25.9));
-        col += (uRingColor * (ring1 * 3.2 + ring3 * 1.6) + uAccentColor * ring2 * 1.6) * chase;
+        col += (uRingColor * (ring1 * mix(3.2, 1.5, uWet) + ring3 * 1.6) + uAccentColor * ring2 * 1.6) * chase;
         col += uRingColor * exp(-abs(r - 9.4) * 1.6) * 0.035 * uRings;
         gl_FragColor = vec4(applyFog(col, vDist), 1.0);
       }
