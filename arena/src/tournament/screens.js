@@ -161,13 +161,15 @@ export function screenMaterial(team, i, kit, feed, scale) {
       uniform sampler2D tWorld, tHud0, tHud1; uniform float uPower, uI;
       void main(){
         float cam = mod(uI + vSeat * 2.0, 4.0);
-        vec2 w = vUv; if (mod(floor((uI + vSeat) / 4.0), 2.0) > 0.5) w.x = 1.0 - w.x;
+        // clamped: a panel seen edge-on is sampled a hair outside itself, and the dimming below would go negative
+        vec2 vuv = clamp(vUv, 0.0, 1.0);
+        vec2 w = vuv; if (mod(floor((uI + vSeat) / 4.0), 2.0) > 0.5) w.x = 1.0 - w.x;
         w = mix(vec2(0.012), vec2(0.988), w);
         vec3 c = texture2D(tWorld, (w + vec2(mod(cam, 2.0), floor(cam / 2.0))) * 0.5).rgb;
-        vec4 h = vSeat > 0.5 ? texture2D(tHud1, vUv) : texture2D(tHud0, vUv);
+        vec4 h = vSeat > 0.5 ? texture2D(tHud1, vuv) : texture2D(tHud0, vuv);
         c = mix(c, h.rgb, h.a);
         // a real panel: a shade darker toward its edges and when seen from the side
-        vec2 e = abs(vUv - 0.5) * 2.0;
+        vec2 e = abs(vuv - 0.5) * 2.0;
         c *= (1.0 - 0.16 * pow(max(e.x, e.y), 6.0)) * (0.5 + 0.5 * smoothstep(0.0, 0.7, abs(dot(vN, vV))));
         gl_FragColor = vec4(c * uPower + vec3(0.002, 0.0025, 0.005), 1.0);
       }`,

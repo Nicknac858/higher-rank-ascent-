@@ -30,8 +30,10 @@ export function shots(aspect) {
     lean: (a) => (tall
       ? deskShot(a, [0.62, 5.98, 2.12], [0.32, 5.05, 1.84], 56, 0.08, { fd: 1.0, fr: 2.6, bk: 3.6, sway: 0.16 })
       : deskShot(a, [0.66, 5.8, 1.95], [0.25, 5.02, 1.755], f(41), 0.0, { fd: 0.95, fr: 2.2, bk: 4.6, sway: 0.14 })),
-    // each team's picture on the grid: from behind their chairs, the team's colour in front of lit screens
-    portrait: (a) => deskShot(a, [1.5, 8.35, 2.72], [-0.02, 5.2, 1.72], 31, 0, { fd: 3.4, fr: 9, bk: 3, sway: 0 }),
+    // the grid: low on the house side, all ten banners either side of the trophy
+    grid: shot(0, 15.6, 4.3, [0, 4.6, -4], f(42), 0, { fr: 60, sway: 0.6 }),
+    // each team's picture for its banner: their screens, headset and lit keys from beside the seat
+    portrait: (a) => deskShot(a, [0.98, 6.5, 2.5], [0.2, 4.95, 1.74], 48, 0, { fd: 2.0, fr: 9, bk: 3, sway: 0 }),
     trophy: tall ? shot(0.5, 12.5, 4.0, [0, 3.0, 0], 52, 0.06) : shot(0.5, 10.2, 3.8, [0, 3.0, 0], 40, 0.065),
   };
 }

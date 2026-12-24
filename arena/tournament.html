@@ -48,15 +48,19 @@
       <!-- on the stage -->
       <section class="arena-ui" aria-label="Tournament stage" hidden>
         <h2 class="headline"><span class="hl-text"><span class="w">Zero Build</span><i class="rank" aria-hidden="true"></i><span class="vh">. </span><span class="w">Duos</span><i class="rank r2" aria-hidden="true"></i><span class="vh">. </span><span class="w hi">One trophy</span></span></h2>
-        <svg class="leads" aria-hidden="true"></svg>
-        <div class="lineup">
-          <ol class="grid grid-left" aria-label="Teams 1 to 5"></ol>
-          <ol class="grid grid-right" aria-label="Teams 6 to 10" start="6"></ol>
-        </div>
         <div class="deck">
           <p class="invites">20 invitations going out soon.</p>
-          <button class="btn primary drop" type="button">Drop in</button>
+          <div class="pair">
+            <button class="btn primary open-grid" type="button">The grid</button>
+            <button class="btn primary drop" type="button">Drop in</button>
+          </div>
           <p class="tba">Date, prize and rules to be announced.</p>
+        </div>
+        <!-- the grid: ten banners in the arena; these buttons lie over them -->
+        <div class="lineup"><ol class="grid" aria-label="The ten teams"></ol></div>
+        <div class="grid-bar">
+          <p class="grid-line"></p>
+          <button class="btn ghost to-stage" type="button">Back to the stage</button>
         </div>
         <div class="team-view" hidden>
           <div class="who">
@@ -70,7 +74,7 @@
           </div>
           <div class="acts">
             <button class="btn ghost lean" type="button">Lean in</button>
-            <button class="btn ghost back-grid" type="button">All teams</button>
+            <button class="btn ghost back-grid" type="button">The grid</button>
           </div>
         </div>
       </section>
@@ -78,7 +82,7 @@
       <div class="drop-view" role="status" aria-live="polite" hidden>
         <p class="big"><span class="badge-halo" aria-hidden="true"></span><span class="badge-word">Invite only</span></p>
         <p class="sub"><span class="num">10</span><span class="words">duos take the stage</span></p>
-        <button class="btn ghost back-grid" type="button">All teams</button>
+        <button class="btn ghost to-stage" type="button">Back to the stage</button>
       </div>
     </main>
 

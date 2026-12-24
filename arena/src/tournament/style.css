@@ -86,91 +86,30 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .invites { margin: 0; font-weight: 650; font-size: clamp(15px, 1.2vw, 19px); text-shadow: 0 2px 14px #000; }
-.deck .drop { min-width: 190px; font-size: 17px; text-transform: uppercase; font-stretch: 125%; font-weight: 800; letter-spacing: 0.04em; }
 .tba { margin: 0; font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; color: var(--mute); text-align: center; }
 .arena-ui:not(.show-head) .headline, .arena-ui:not(.show-head) .deck { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
 .arena-ui:not(.show-head) .deck button { pointer-events: none; }
 
-/* The team grid: ten desk fronts, five either side of the stage. Each has the slanted end and light bar
-   of the desks in the arena, a picture of that duo's own station inside, and that duo's colour. The one
-   being pointed at opens up while its neighbours make room. */
-.lineup { display: contents; }
-.grid {
-  position: absolute; top: clamp(96px, 14.5vh, 150px); bottom: clamp(96px, 14.5vh, 150px); margin: 0; padding: 0; list-style: none;
-  display: flex; flex-direction: column; gap: clamp(7px, 1.05vh, 11px); width: clamp(216px, 20.5vw, 400px);
-}
-.grid-left { left: var(--pad); --dir: 1; }
-.grid-right { right: var(--pad); --dir: -1; flex-direction: column-reverse; }
-.grid li { flex: 1 1 0; min-height: 0; transition: flex-grow 0.55s cubic-bezier(0.22, 0.9, 0.24, 1); }
-.grid li.hot { flex-grow: 2.15; }
+.pair { display: flex; gap: 14px; }
+.deck .btn { min-width: 176px; font-size: 17px; text-transform: uppercase; font-stretch: 125%; font-weight: 800; letter-spacing: 0.04em; }
 
-.card {
-  --cut: clamp(16px, 1.7vw, 30px); /* how far the slanted end leans */
-  --shape: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
-  position: relative; display: flex; align-items: center; gap: clamp(10px, 0.9vw, 18px); width: 100%; height: 100%; padding: 0 clamp(12px, 1.1vw, 20px); border: 0; background: none; cursor: pointer;
-  color: var(--ink); font-family: var(--sans); text-align: left;
-  opacity: 0; transform: translateX(calc(var(--dir) * -42px));
-  transition: opacity 0.4s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+/* The grid is ten banners in the arena. These are the buttons lying over them: nothing to see but the
+   keyboard focus ring. */
+.lineup { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.gridding .lineup { visibility: visible; }
+.grid { margin: 0; padding: 0; list-style: none; }
+.grid li { position: absolute; }
+.card { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: #fff; font-family: var(--sans); cursor: pointer; pointer-events: auto; }
+.arena-ui:not(.gridding) .card { pointer-events: none; }
+.card:focus-visible { outline: 3px solid #fff; outline-offset: 5px; border-radius: 4px; }
+html:not(.no-gl) .words { display: none; }
+.grid-bar {
+  position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px var(--pad) clamp(18px, 3.4vh, 36px); pointer-events: none;
+  background: linear-gradient(to top, rgba(2,3,8,0.82), rgba(2,3,8,0)); opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s;
 }
-.card.in { opacity: 1; transform: none; }
-.card:focus-visible { outline: none; }
-.face { position: absolute; inset: 0; overflow: hidden; clip-path: var(--shape); background: linear-gradient(calc(90deg * var(--dir)), #06070d 30%, color-mix(in oklab, var(--kit) 34%, #06070d)); }
-.pic {
-  position: absolute; inset: 0 0 0 auto; width: 72%; height: 100%; object-fit: cover; object-position: 50% 42%; opacity: 0;
-  transform: scale(1.1); filter: brightness(1.35) contrast(1.04);
-  transition: opacity 0.6s ease, transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.4s ease;
-}
-.has-pic .pic { opacity: 1; }
-/* dark on the outside where the words are, clear toward the stage; a hairline of light along the top edge */
-.face::after {
-  content: ''; position: absolute; inset: 0;
-  background:
-    linear-gradient(180deg, rgba(226,234,255,0.5), rgba(226,234,255,0) 1.5px),
-    linear-gradient(calc(90deg * var(--dir)), #06070d 30%, rgba(6,7,13,0.78) 46%, rgba(6,7,13,0) 72%);
-}
-/* the light bar on the slanted end: white, with the team's colour spilling off it */
-.bar {
-  position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--cut) + 4px); pointer-events: none;
-  background: linear-gradient(180deg, #fff, color-mix(in oklab, var(--kit) 30%, #fff));
-  clip-path: polygon(calc(100% - 4px) 0, 100% 0, 4px 100%, 0 100%);
-  opacity: 0.8; transition: opacity 0.3s;
-}
-.card::after {
-  content: ''; position: absolute; z-index: -1; top: 8%; bottom: 8%; right: -6px; width: 34px; background: var(--kit); filter: blur(16px); opacity: 0.3;
-  transform: skewX(calc(var(--dir) * -9deg)); transition: opacity 0.35s;
-}
-.tip { position: absolute; top: 50%; right: calc(var(--cut) / 2); width: 0; height: 0; }
-.card strong {
-  position: relative; flex: none;
-  font-weight: 800; font-stretch: 125%; font-size: clamp(26px, min(2.7vw, 5.2vh), 54px); line-height: 0.8; letter-spacing: -0.045em; color: #fff;
-  transition: font-size 0.55s cubic-bezier(0.22, 0.9, 0.24, 1);
-}
-.seats {
-  position: relative; display: grid; gap: 1px;
-  font-weight: 650; font-size: clamp(12.5px, min(0.98vw, 1.9vh), 17px); line-height: 1.24; text-shadow: 0 1px 6px #000; white-space: nowrap;
-}
-.seat { color: #aeb9d2; }
-.seat.named { color: #fff; }
-/* status: only spoken when the card opens, so the closed column stays quiet */
-.state {
-  display: block; max-height: 0; overflow: hidden; opacity: 0; font-weight: 600; font-size: 0.86em; color: color-mix(in oklab, var(--kit) 55%, #fff);
-  transition: max-height 0.45s ease, opacity 0.35s ease;
-}
-.hot .state { max-height: 2em; opacity: 1; }
-.hot .pic { transform: scale(1); filter: brightness(1.7) contrast(1.04) saturate(1.08); }
-.hot .bar, .card:focus-visible .bar { opacity: 1; }
-.hot.card::after { opacity: 0.85; }
-.hot strong { font-size: clamp(32px, min(3.5vw, 7vh), 72px); }
-.card:focus-visible .face { box-shadow: inset 0 0 0 3px #fff; }
-.grid-right .card { --shape: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%); text-align: right; flex-direction: row-reverse; }
-.grid-right .pic { inset: 0 auto 0 0; }
-.grid-right .bar { right: auto; left: 0; clip-path: polygon(0 0, 4px 0, 100% 100%, calc(100% - 4px) 100%); }
-.grid-right .card::after { right: auto; left: -6px; }
-.grid-right .tip { right: auto; left: calc(var(--cut) / 2); }
-
-.leads { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.leads path { fill: none; stroke: color-mix(in oklab, var(--kit) 45%, #fff); stroke-width: 1.5; }
-.leads circle { fill: #fff; }
+.gridding .grid-bar { opacity: 1; visibility: visible; transition-delay: 0.5s; }
+.gridding .grid-bar .btn { pointer-events: auto; }
+.grid-line { margin: 0; min-height: 1.3em; font-weight: 800; font-stretch: 125%; font-size: clamp(18px, 1.7vw, 32px); line-height: 1.2; text-align: center; text-shadow: 0 2px 16px #000; }
 
 /* at a desk: one bar along the bottom, so the picture stays clear. Who, the way round, how close. */
 .team-view {
@@ -255,14 +194,11 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   color: #f4ecff; max-width: 9.5em; text-align: left; filter: drop-shadow(0 2px 10px #000);
 }
 @keyframes badge-pop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: none; } }
-.grid, .lineup { transition: opacity 0.45s ease, visibility 0.45s, transform 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
-.arena-ui.focus .headline, .arena-ui.focus .deck, .arena-ui.focus .grid, .arena-ui.focus .leads { opacity: 0; visibility: hidden; }
-/* going in: the two columns part like doors */
-.arena-ui.focus .grid { transform: translateX(calc(var(--dir) * -90px)); }
+.arena-ui.focus .headline, .arena-ui.focus .deck, .arena-ui.gridding .headline, .arena-ui.gridding .deck { opacity: 0; visibility: hidden; }
 .arena-ui.dropping { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 
-/* phones and tall windows: the stage on top, the ten teams a strip under it. Swipe the strip and the
-   stage turns to whoever is in the middle. */
+/* phones and tall windows: the grid's banners hang over their own desks, and a swipe walks
+   round them. */
 @media (max-aspect-ratio: 9/10) {
   .headline { top: 62px; width: calc(100% - 20px); font-size: clamp(19px, 6vw, 40px); }
   .headline .r2 { display: none; }
@@ -270,23 +206,14 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   .gate h1 .rank { display: none; }
   .gate h1 { font-size: clamp(30px, 8.4vw, 64px); line-height: 1; }
   .gate h1 br { display: inline; }
-  .lineup {
-    position: absolute; left: 0; right: 0; bottom: 148px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-    padding: 0 16vw; pointer-events: auto; overscroll-behavior-x: contain;
-  }
+  /* the strip the thumb moves: it covers the banners, and where it is scrolled to is where the camera is */
+  .lineup { inset: 60px 0 130px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
   .lineup::-webkit-scrollbar { display: none; }
-  .arena-ui.focus .lineup { opacity: 0; visibility: hidden; }
-  .grid { display: contents; --dir: 1; }
-  .grid li, .grid li.hot { flex: 0 0 68vw; max-width: 340px; height: 138px; scroll-snap-align: center; }
-  .card, .grid-right .card { --cut: 24px; --shape: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); text-align: left; flex-direction: row; align-items: flex-end; gap: 12px; padding: 0 14px 14px; }
-  .grid-right .bar { left: auto; right: 0; clip-path: polygon(calc(100% - 4px) 0, 100% 0, 4px 100%, 0 100%); }
-  .card::after, .hot.card::after { display: none; } /* cards sit side by side here: the glow would fill the gap */
-  .pic, .grid-right .pic { inset: 0; width: 100%; transform: none; object-position: 50% 30%; }
-  .face::after { background: linear-gradient(180deg, rgba(226,234,255,0.5), rgba(226,234,255,0) 1.5px), linear-gradient(to top, rgba(4,5,11,0.94), rgba(4,5,11,0.55) 38%, rgba(4,5,11,0) 72%); }
-  .card strong, .hot strong { font-size: 42px; }
-  .seats { font-size: 14px; }
-  .state { display: none; }
-  .leads { display: none; }
+  .gridding .lineup { pointer-events: auto; }
+  .grid { display: flex; height: 100%; width: max-content; padding: 0 20vw; }
+  .grid li { position: relative; flex: 0 0 60vw; height: 100%; scroll-snap-align: center; }
+  .pair { gap: 10px; }
+  .deck .btn { min-width: 0; padding-inline: 26px; font-size: 16px; }
   .deck { bottom: 14px; gap: 7px; }
   .invites { font-size: 14px; }
   .deck .btn { min-height: 46px; }
@@ -304,23 +231,23 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 /* short landscape windows */
 @media (max-height: 560px) and (min-aspect-ratio: 9/10) {
   .headline { top: 20px; font-size: 18px; }
-  .grid { top: 62px; bottom: 14px; gap: 4px; width: 190px; }
-  .card strong, .hot strong { font-size: 22px; }
-  .seats { font-size: 12px; }
-  .grid:not(:hover) .seat + .seat { display: none; }
   .tba, .invites { display: none; }
   .team-view { padding-top: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .drop-view .big, .badge-halo, .drop-view .sub { animation: none; }
-  .gate, .headline, .deck, .card, .arena-ui.dropping { transition: none; }
-  .grid li, .pic, .card strong, .state, .grid, .lineup { transition: none; }
+  .gate, .headline, .deck, .grid-bar, .arena-ui.dropping { transition: none; }
 }
 
 /* without WebGL: the grid and copy over the still image */
 html.no-gl .gate { display: none; }
 
-/* light profile (work laptops): no blurred glow beside the cards */
-html.lite .card::after { display: none; }
-html.no-gl .leads { display: none; }
+/* no 3D: the same ten buttons as a plain list */
+html.no-gl .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; width: min(100%, 1100px); height: auto; margin: 0 auto; padding: 96px var(--pad) 150px; }
+html.no-gl .lineup { overflow: auto; inset: 0; }
+html.no-gl .gridding .lineup { pointer-events: auto; }
+html.no-gl .grid li { position: static; height: 76px; }
+html.no-gl .card { background: rgba(6,7,13,0.88); border-right: 4px solid var(--kit); }
+html.no-gl .words { display: flex; align-items: center; gap: 16px; padding: 0 18px; font-size: 16px; }
+html.no-gl .words strong { font-weight: 800; font-stretch: 125%; font-size: 34px; }

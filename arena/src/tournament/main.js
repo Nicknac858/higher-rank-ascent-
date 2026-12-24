@@ -24,7 +24,8 @@ import { buildPeople } from './people.js';
 import { buildVenue, floorCrowd } from './venue.js';
 import { N8AOPostPass } from 'n8ao';
 import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
-import { buildGrid, teamSummary, kitCss } from './ui.js';
+import { buildGrid, gridLine, teamSummary, kitCss } from './ui.js';
+import { buildBanners, ringShot, BANNER } from './banners.js';
 import { DIM } from '../dims.js';
 import { shots, createRig } from './camera.js';
 import { seam, seamAll } from '../seam.js';
@@ -70,7 +71,7 @@ const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
 // ---------- page state (works with or without WebGL) ----------
 const state = {
-  mode: 'gate', // gate | dive | stage | team | drop
+  mode: 'gate', // gate | dive | stage | grid | team | drop
   enteredAt: null,
   seq: 0, // seconds since the visitor entered
   hover: -1,
@@ -82,7 +83,9 @@ const state = {
 const teamEl = $('.team-view');
 const dropViewEl = $('.drop-view');
 // the 3D scene plugs its camera moves in here once it is running
-const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, turnTo() {} };
+const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {} };
+const gridLineEl = $('.grid-line');
+gridLineEl.textContent = gridLine();
 
 // v2.1: the teams in the order they sit round the stage (by angle), so "next" is the neighbouring desk
 const RING = TEAMS.map((_, i) => i).sort((a, b) => TEAM_ANGLE[a] - TEAM_ANGLE[b]);
@@ -107,6 +110,7 @@ function openTeam(i, { focus = true } = {}) {
   state.mode = 'team';
   state.team = state.last = i;
   state.hover = -1;
+  uiEl.classList.remove('gridding');
   uiEl.classList.add('focus');
   teamEl.style.setProperty('--kit', kitCss(i));
   teamEl.querySelector('.who-num').textContent = String(TEAMS[i].id).padStart(2, '0');
@@ -150,10 +154,31 @@ function stepTeam(dir) {
   return true;
 }
 const grid = buildGrid({
-  onHover: (i) => { if (state.mode === 'stage') { state.hover = i; scene3d.turnTo(i); } },
+  onHover: (i) => {
+    if (state.mode !== 'grid') return;
+    state.hover = i;
+    gridLineEl.textContent = i < 0 ? gridLine() : `Team ${TEAMS[i].id}. ${teamSummary(TEAMS[i])}`;
+    scene3d.turnTo(i);
+  },
   onPick: (i) => openTeam(i),
-  onSwipe: (i) => { if (state.mode === 'stage') { state.hover = i; state.last = i; scene3d.turnTo(i, true); } },
+  onSwipe: (i) => { if (state.mode === 'grid') { state.hover = i; state.last = i; gridLineEl.textContent = `Team ${TEAMS[i].id}. ${teamSummary(TEAMS[i])}`; } },
 });
+// the grid is its own place, above the stage: opened by its button, by scrolling on, or on the way back from a desk
+function openGrid(from = -1) {
+  if (state.mode !== 'stage' && state.mode !== 'team') return;
+  state.mode = 'grid';
+  state.team = -1;
+  state.lean = false;
+  state.hover = -1;
+  teamEl.hidden = true;
+  uiEl.classList.remove('focus');
+  uiEl.classList.add('gridding');
+  gridLineEl.textContent = gridLine();
+  grid.centre(from >= 0 ? from : state.last);
+  scene3d.toGrid();
+  (from >= 0 ? grid.cards[from] : $('.grid-bar .to-stage')).focus({ preventScroll: true });
+}
+$('.open-grid').addEventListener('click', () => openGrid());
 teamEl.querySelector('.team-prev').addEventListener('click', () => stepTeam(-1));
 teamEl.querySelector('.team-next').addEventListener('click', () => stepTeam(1));
 addEventListener('keydown', (e) => {
@@ -175,10 +200,11 @@ addEventListener('keydown', (e) => {
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     sum += e.deltaMode === 1 ? d * 32 : d;
     if (Math.abs(sum) < 40) return;
-    // one path all the way: the entrance, the whole stage, then desk after desk round it
+    // one path all the way: the entrance, the stage, the grid, then desk after desk round it
     const dir = Math.sign(sum);
     if (state.mode === 'gate') { if (dir > 0) gateEl.click(); }
-    else if (state.mode === 'stage') { if (dir > 0 && !uiEl.hidden) openTeam(state.hover >= 0 ? state.hover : state.last, { focus: false }); }
+    else if (state.mode === 'stage') { if (dir > 0 && !uiEl.hidden) openGrid(); }
+    else if (state.mode === 'grid') { if (dir > 0) openTeam(state.hover >= 0 ? state.hover : state.last, { focus: false }); else backToStage(); }
     else stepTeam(dir);
     stepped = true;
     sum = 0;
@@ -207,27 +233,28 @@ function drop() {
   scene3d.toTrophy();
 }
 
-function backToGrid() {
-  if (state.mode !== 'team' && state.mode !== 'drop') return;
+function backToStage() {
+  if (state.mode !== 'grid' && state.mode !== 'drop') return;
   const from = state.mode;
-  const team = state.team;
   state.mode = 'stage';
-  state.team = -1;
-  state.lean = false;
+  state.hover = -1;
   state.dropAt = null;
-  uiEl.classList.remove('focus', 'dropping');
-  teamEl.hidden = true;
+  uiEl.classList.remove('focus', 'dropping', 'gridding');
   dropViewEl.hidden = true;
   scene3d.toStage();
-  if (from === 'team') grid.centre(team);
   // hand keyboard focus back to where the visitor came from
-  const el = from === 'drop' ? $('.drop') : document.querySelectorAll('.card')[team];
-  el?.focus({ preventScroll: true });
-  state.hover = -1;
+  $(from === 'drop' ? '.drop' : '.open-grid').focus({ preventScroll: true });
+}
+// one level at a time: keyboard close-up, desk, grid, stage
+function goBack() {
+  if (state.lean) setLean(false);
+  else if (state.mode === 'team') openGrid(state.team);
+  else backToStage();
 }
 
 $('.drop').addEventListener('click', drop);
-document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', backToGrid));
+document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', () => openGrid(state.team)));
+document.querySelectorAll('.to-stage').forEach((b) => b.addEventListener('click', backToStage));
 
 function showStageUI() {
   uiEl.hidden = false;
@@ -239,7 +266,6 @@ function fallback(reason) {
   state.mode = 'stage';
   showStageUI();
   uiEl.classList.add('show-head');
-  grid.update({ draw: 99, camera: new THREE.PerspectiveCamera(), anchors: TEAMS.map(() => new THREE.Vector3()), hot: -1 });
 }
 
 async function boot() {
@@ -323,6 +349,8 @@ async function boot() {
   // the arena's three roaming beams used to flood the deck grey: they pass over it now
   const roam = arena.anim.spots.map((x) => x.light);
 
+  const banners = buildBanners({ M: arena.M, weak });
+  scene.add(banners.root);
   const venue = buildVenue({ M: arena.M, strong });
   scene.add(venue.root);
   const people = buildPeople(arena.anim.crowd, floorCrowd(!weak));
@@ -374,8 +402,6 @@ async function boot() {
   finish.dithering = true;
   composer.addPass(finish);
 
-  const anchors = stage.pods.map((p) => p.anchor);
-
   // arcs off the trophy itself: from a ring into the core, or from a ring out to a desk
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
@@ -399,7 +425,8 @@ async function boot() {
   const shotFor = () => {
     if (state.mode === 'gate') return set.gate;
     if (state.mode === 'team') return (state.lean ? set.lean : set.team)(stage.pods[state.team].angle);
-    return state.mode === 'drop' ? set.trophy : { ...set.stage, th: turned };
+    if (state.mode === 'grid') return set.tall ? ringShot(grid.place()) : set.grid;
+    return state.mode === 'drop' ? set.trophy : set.stage;
   };
   scene3d.toTeam = (i, hop = false, lean = false) => {
     const next = (state.lean ? set.lean : set.team)(stage.pods[i].angle);
@@ -411,12 +438,16 @@ async function boot() {
     const far = rig.angleTo(next, clock);
     return rig.go(next, clock, 1.1 + 0.42 * far, { rise: 0.45 + 1.0 * far, out: 0.6 + 2.0 * far });
   };
-  scene3d.toStage = () => { turned = 0; rig.go(set.stage, clock, MOTION ? 1.6 : 0); };
-  // the grid's card (or its desk) is being pointed at: glance that way. The phone strip turns the whole stage.
-  let turned = 0;
-  scene3d.turnTo = (i, orbit = false) => {
-    if (orbit) { turned = stage.pods[i].angle; rig.go({ ...set.stage, th: turned }, clock, MOTION ? 0.95 : 0); } else if (MOTION) rig.leanTo(i < 0 ? null : stage.pods[i].angle);
+  scene3d.toStage = () => { rig.leanTo(null); rig.go(set.stage, clock, MOTION ? 1.7 : 0); };
+  let follow = 0; // on a phone the camera follows the thumb once it has arrived
+  scene3d.toGrid = () => {
+    rig.leanTo(null);
+    const next = shotFor();
+    follow = clock + (MOTION ? 1.9 : 0);
+    rig.go(next, clock, MOTION ? 1.9 : 0, set.tall ? { out: 2 } : {});
   };
+  // a banner is being pointed at: glance that way
+  scene3d.turnTo = (i) => { if (MOTION && !set.tall) rig.leanTo(i < 0 ? null : (i - 4.5) * 0.16); };
   scene3d.toTrophy = () => {
     state.dropAt = clock;
     secondPulse = false;
@@ -443,6 +474,7 @@ async function boot() {
     deckU.tReflBlur.value = deckMirror.blurred;
     viewH = h * dpr;
     set = shots(w / h);
+    banners.layout(set.tall);
     rig.retarget(shotFor());
   }
   resize(true);
@@ -495,6 +527,7 @@ async function boot() {
     }, { passive: true });
   }
 
+  let shotCount = 0;
   let posing = false; // taking the teams' pictures
 
   // ---------- entering ----------
@@ -518,7 +551,7 @@ async function boot() {
   }
   gateEl.addEventListener('click', enter);
   skipEl.addEventListener('click', skip);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { skip(); if (state.lean) setLean(false); else backToGrid(); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { skip(); goBack(); } });
 
   // ---------- frame ----------
   function renderFrame({ time, elapsed, dt }) {
@@ -536,6 +569,7 @@ async function boot() {
     if (seq >= 2.2 && uiEl.hidden && !posing) showStageUI();
     if (seq >= 3.4 && !posing) uiEl.classList.add('show-head');
 
+    if (state.mode === 'grid' && set.tall && elapsed >= follow) rig.go(ringShot(grid.place()), elapsed, 0);
     const lens = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
     const focusDist = lens.dist;
     if (MOTION) feed.update(time);
@@ -563,6 +597,8 @@ async function boot() {
       p.hot = Math.max(damp(p.hot, lit ? 1 : 0, 9, dt), wave);
     });
     stage.update({ time, motion });
+    banners.open(state.mode === 'grid', elapsed);
+    banners.update({ now: elapsed, dt, time, hot: state.mode === 'grid' ? state.hover : -1, motion: MOTION });
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
     // front-of-house wash: a low light from the stands, always over the viewer's shoulder, so the side
     // of a chair or desk that faces the camera has shape instead of going black
@@ -601,6 +637,12 @@ async function boot() {
     arena.anim.haloLight.intensity *= 0.3; // it washed the whole deck blue
     roam.forEach((l) => { l.intensity *= 0.16; });
     floorU.uPoolCols.value.forEach((c) => c.multiplyScalar(0.12));
+    // the banners get the room to themselves: the beams in front of them sink while they hang
+    veil = damp(veil, state.mode === 'grid' ? 0.12 : 1, MOTION ? 2.6 : 99, dt);
+    if (veil < 0.99) {
+      arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= veil; });
+      arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uIntensity.value *= veil; });
+    }
     // on a tall screen the hanging screens would cover the headline: they rise out on the way in
     const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
     arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
@@ -623,9 +665,10 @@ async function boot() {
     if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
     composer.render(dt);
     venue.update({ time, power: lit, motion: MOTION });
-    if (!uiEl.hidden && !posing) grid.update({ draw: seq - 2.5, camera, anchors, hot: state.hover });
+    if (state.mode === 'grid' && !set.tall && !rig.busy(elapsed)) for (let i = 0; i < 10; i++) grid.fit(i, banners.rect(i, camera, innerWidth, innerHeight));
   }
   let reflFrame = 0;
+  let veil = 1;
 
   // #stats shows frame rate and render resolution for tuning
   let statsEl = null;
@@ -703,7 +746,7 @@ async function boot() {
   // the ten pictures on the grid are taken here, by this page, of this stage: every light on, one small
   // frame each, behind the still that shows while the page loads
   if (!params.has('nopics')) {
-    const PW = 640, PH = 304;
+    const PW = BANNER.picW, PH = BANNER.picH;
     posing = true;
     renderer.setPixelRatio(1);
     composer.setSize(PW, PH, false);
@@ -722,7 +765,8 @@ async function boot() {
         rig.go(poses.portrait(p.angle), 60, 0);
         reflFrame = 0;
         renderFrame({ time: 40 + p.i * 3, elapsed: 60, dt: 0.001 });
-        grid.picture(p.i, canvas);
+        banners.picture(p.i, canvas);
+        shotCount++;
         await new Promise((r) => setTimeout(r));
       }
     } catch (e) { console.warn('team pictures', e); }
@@ -753,7 +797,7 @@ async function boot() {
         return { tris: Math.round(tris) };
       },
       drop() { $('.drop').click(); },
-      open(i) { openTeam(i, { focus: false }); }, lean(on) { setLean(on); }, under,
+      open(i) { openTeam(i, { focus: false }); }, lean(on) { setLean(on); }, under, openGrid, pictures: () => shotCount, settle(on) { banners.settle(on); veil = on ? 0.12 : 1; },
       place: () => camera.position.toArray(),
       strike(i) { sparks.strikePod(stage.pods[i % stage.pods.length]); },
       stepSparks(seconds) { for (let t = 0; t < seconds; t += 1 / 60) sparks.update({ dt: 1 / 60, camera, rate: 0, motion: MOTION }); },

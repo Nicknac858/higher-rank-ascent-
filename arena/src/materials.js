@@ -431,7 +431,7 @@ export function crowdMaterial() {
         a = max(a, wave);
         a *= step(aData.w, uPower);
         if (uPeople > 0.5 && kind < 1.5) {
-          if (kind < 0.16) { col *= 0.8; }
+          if (kind < 0.16) { a *= step(0.75, fract(aData.w * 57.0)) * 0.7; }
           else if (kind < 0.62) { a *= kind < 0.52 ? 0.12 : step(1.5, col.r); }
           else a = 0.0;
         }

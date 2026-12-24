@@ -75,14 +75,14 @@ export function buildVenue({ M, strong }) {
   const g = c.getContext('2d');
   g.fillStyle = '#07080c';
   g.fillRect(0, 0, 1024, 768);
-  drawChevrons(g, 392, 170, 240, 250, 3, '#8a4dff', 0.34);
-  g.fillStyle = '#c9cfdd'; g.font = `800 92px ${DISPLAY}`; g.textAlign = 'center';
+  drawChevrons(g, 392, 170, 240, 250, 3, '#4a3a78', 0.34);
+  g.fillStyle = '#6d7386'; g.font = `800 92px ${DISPLAY}`; g.textAlign = 'center';
   g.fillText('HIGHER RANK', 512, 570, 860);
   const print = new THREE.CanvasTexture(c);
   print.colorSpace = THREE.SRGBColorSpace;
   print.anisotropy = 8;
   const panel = at(new THREE.PlaneGeometry(1.1, 0.86), 0, 0.58, -0.03, 0, Math.PI, 0);
-  put(panel, worn(new THREE.MeshStandardMaterial({ map: print, roughness: 0.6, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: print, emissiveIntensity: 0.16 }), { scale: 1.5, scratch: 0.4, light: false }), places);
+  put(panel, worn(new THREE.MeshStandardMaterial({ map: print, roughness: 0.6, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: print, emissiveIntensity: 0.07 }), { scale: 1.5, scratch: 0.4, light: false }), places);
 
   // ---------- broadcast cameras on pedestals, each at its mark, lens toward the trophy ----------
   const cams = [[-172, 13.6, 0.05], [-104, 12.9, -0.12], [-44, 13.4, 0.1], [45, 13.0, -0.08], [98, 13.7, 0.14], [158, 12.8, -0.04]];
