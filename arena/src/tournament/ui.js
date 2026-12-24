@@ -30,7 +30,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-export function buildGrid({ onHover, onPick, onSwipe }) {
+export function buildGrid({ onHover, onPick, onSwipe, onScroll = () => {} }) {
   const strip = document.querySelector('.lineup');
   const list = strip.querySelector('.grid');
   const cards = TEAMS.map((team, i) => {
@@ -59,6 +59,7 @@ export function buildGrid({ onHover, onPick, onSwipe }) {
   let at = -1;
   strip.addEventListener('scroll', () => {
     if (!swiping()) return;
+    onScroll(Math.min(9, Math.max(0, strip.scrollLeft / pitch())));
     const k = Math.min(9, Math.max(0, Math.round(strip.scrollLeft / pitch())));
     if (k !== at) { at = k; onSwipe(k); }
   }, { passive: true });
@@ -66,6 +67,9 @@ export function buildGrid({ onHover, onPick, onSwipe }) {
   return {
     cards,
     swiping,
+    // the slider moves the strip: its snapping waits until the slider is at rest
+    scrub(f) { if (swiping()) { strip.style.scrollSnapType = 'none'; strip.scrollLeft = f * pitch(); } },
+    settle() { strip.style.scrollSnapType = ''; },
     centre,
     // how far along the strip the thumb is: 0 = team 1, 9 = team 10
     place: () => Math.min(9, Math.max(0, strip.scrollLeft / pitch())),

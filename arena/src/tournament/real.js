@@ -219,8 +219,9 @@ export function showLights(scene, { strong, mobile }) {
       l.shadow.mapSize.set(size, size);
       l.shadow.camera.near = 6;
       l.shadow.camera.far = 30;
+      // a coarser shadow map needs a bigger step off the surface, or curved leather speckles (seen on a phone)
       l.shadow.bias = -0.0004;
-      l.shadow.normalBias = 0.012;
+      l.shadow.normalBias = 0.012 * Math.max(1, 4096 / size);
       l.shadow.radius = 3;
     }
     scene.add(l, l.target);

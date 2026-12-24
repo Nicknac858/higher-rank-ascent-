@@ -35,7 +35,7 @@ function home(i, tall) {
 export function ringShot(f) {
   const k = Math.min(8, Math.floor(f)), u = f - k;
   const a = rad(TEAM_ANGLE[k] + (TEAM_ANGLE[k + 1] - TEAM_ANGLE[k]) * u);
-  return { th: a, r: 14.5, y: 4.9, lx: RING_R * Math.sin(a), ly: 4.82, lz: RING_R * Math.cos(a), fov: 52, lift: 0, fd: 9, fr: 60, bk: 2, sway: 0.25 };
+  return { th: a, r: 15.0, y: 4.9, lx: RING_R * Math.sin(a), ly: 4.6, lz: RING_R * Math.cos(a), fov: 52, lift: 0, fd: 9, fr: 60, bk: 2, sway: 0.25 };
 }
 
 // the lit strip at the foot that says what a tap does (canvas pixels from the bottom, and its height)

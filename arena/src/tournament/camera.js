@@ -26,6 +26,10 @@ export function shots(aspect) {
     team: (a) => (tall
       ? deskShot(a, [1.36, 8.25, 3.08], [-0.1, 5.25, 1.62], 64, 0.09, { fd: 3.2, fr: 12, bk: 2.4, sway: 0.45 })
       : deskShot(a, [1.72, 7.3, 2.48], [-0.16, 5.1, 1.72], f(44), 0.035, { fd: 2.5, fr: 11, bk: 3.2, sway: 0.45 })),
+    // riding round the ring while the slider is in hand: higher and further out, two or three desks in view
+    ride: (a) => (tall
+      ? deskShot(a, [0.7, 11.6, 5.3], [0, 4.6, 1.2], 60, 0.09, { fd: 7, fr: 40, bk: 2, sway: 0.2 })
+      : deskShot(a, [1.2, 10.2, 4.1], [0, 4.4, 1.4], f(46), 0.04, { fd: 6, fr: 40, bk: 2, sway: 0.2 })),
     // leaning in over the keyboard
     lean: (a) => (tall
       ? deskShot(a, [0.62, 5.98, 2.12], [0.32, 5.05, 1.84], 56, 0.08, { fd: 1.0, fr: 2.6, bk: 3.6, sway: 0.16 })
@@ -68,17 +72,21 @@ export function createRig() {
     return into;
   }
   const probe = {};
+  // steered by hand (the slider): the speed is read off the picture itself, so letting go at any moment keeps it
+  let steering = false, seen = null, speed = null;
 
   return {
     // jump or travel to a shot. bend: { rise, out, swing } shapes the path between
     go(next, now, seconds = 0, b = {}) {
       if (seconds > 0) {
+        const thrown = steering && speed && now - seen.t < 0.12 ? speed : null;
         const p = { ...evaluate(now, current) };
         const e = 1 / 240, moving = from && now < t0 + dur;
         if (moving) evaluate(now - e, probe);
         from = p;
-        v0 = Object.fromEntries(KEYS.map((k) => [k, moving ? (k === 'th' ? wrap(p.th - probe.th) : p[k] - probe[k]) / e : 0]));
+        v0 = Object.fromEntries(KEYS.map((k) => [k, thrown ? thrown[k] : moving ? (k === 'th' ? wrap(p.th - probe.th) : p[k] - probe[k]) / e : 0]));
       } else from = null;
+      steering = false;
       to = { ...shot(0, 1, 1, [0, 0, 0], 40), ...next };
       t0 = now;
       dur = seconds;
@@ -88,6 +96,12 @@ export function createRig() {
     angleTo(next, now) { return Math.abs(wrap(next.th - evaluate(now, current).th)); },
     // keep the same travel but update the destination (window resize)
     retarget(next) { to = { ...shot(0, 1, 1, [0, 0, 0], 40), ...next }; },
+    // steer: change where the current move ends, or once it has arrived simply be there
+    steer(next, now) {
+      to = { ...shot(0, 1, 1, [0, 0, 0], 40), ...next };
+      if (now >= t0 + dur) from = null;
+      if (!steering) { steering = true; seen = speed = null; }
+    },
     busy(now) { return !!from && now - t0 < dur; },
     // turn a little toward a place on the stage (the station being pointed at in the grid)
     leanTo(angle) {
@@ -99,6 +113,11 @@ export function createRig() {
       const dt = Math.min(0.1, Math.max(0, now - lastT));
       lastT = now;
       const s = evaluate(now, current);
+      if (steering) {
+        const gap = seen ? now - seen.t : 0;
+        if (gap > 0.001 && gap < 0.12) speed = Object.fromEntries(KEYS.map((k) => [k, THREE.MathUtils.clamp((k === 'th' ? wrap(s.th - seen.s.th) : s[k] - seen.s[k]) / gap, -40, 40)]));
+        seen = { s: { ...s }, t: now };
+      }
       const e = motion ? 1 - Math.exp(-3.2 * dt) : 0;
       lean.th += (lean.tth - lean.th) * e; lean.lx += (lean.tx - lean.lx) * e; lean.lz += (lean.tz - lean.lz) * e;
       // close to a desk the camera keeps creeping, the way a hand-held one does

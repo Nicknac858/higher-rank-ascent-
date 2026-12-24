@@ -109,8 +109,9 @@ html:not(.no-gl) .words { display: none; }
 .gridding .grid-bar { opacity: 1; visibility: visible; transition-delay: 0.5s; }
 .tourney main .grid-bar button { pointer-events: none; }
 .tourney main .gridding .grid-bar button { pointer-events: auto; }
-/* with a mouse the banners themselves are the way in; the button is for thumbs */
-.visit { display: none; }
+/* the button in shows once a banner is picked out (on a phone one always is) */
+.btn.visit { display: none; }
+.picked .btn.visit { display: inline-flex; }
 
 /* one bar along the bottom, at the lineup and at a desk, so the picture stays clear. Who, the way round,
    the way back and in. */
@@ -126,22 +127,52 @@ html:not(.no-gl) .words { display: none; }
 .who-num::after { content: ''; position: absolute; right: 0; top: -4%; bottom: -4%; width: 5px; transform: skewX(-12deg); background: linear-gradient(#fff, var(--kit)); box-shadow: 0 0 16px var(--kit); }
 .team-view h3, .grid-bar h3 { margin: 0; font-weight: 800; font-stretch: 125%; font-size: clamp(20px, 1.7vw, 32px); line-height: 1.05; text-shadow: 0 2px 14px #000; }
 .team-view p, .grid-bar p { margin: 5px 0 0; font-size: clamp(14px, 1.05vw, 18px); line-height: 1.3; color: var(--body); text-shadow: 0 1px 8px #000; }
-.team-nav { display: flex; align-items: center; gap: 6px; }
-.step, .stop { border: 0; background: none; color: var(--ink); font-family: var(--sans); cursor: pointer; }
-.step { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; transition: background-color 0.2s; }
-.step svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; }
-.step:hover { background: rgba(200,215,255,0.16); }
+/* the slider: a glass bar with a knob. --x is where the knob is, --live the colour it has there (slider.js) */
+.team-nav {
+  --live: 157 0 255; --x: 50%;
+  position: relative; isolation: isolate; display: flex; align-items: center; padding: 3px; border-radius: 32px;
+  background: linear-gradient(180deg, rgba(10,10,24,0.9), rgba(34,30,66,0.78));
+  box-shadow: inset 0 2px 7px rgba(0,0,0,0.85), inset 0 0 0 1.5px rgba(190,176,255,0.26), 0 1px 0 rgba(255,255,255,0.16), 0 12px 28px -12px #000;
+}
+/* the knob's light on the glass, then a slow glint that says "slide" */
+.team-nav::before, .team-nav::after { content: ''; position: absolute; inset: 1.5px; z-index: -1; border-radius: inherit; pointer-events: none; }
+.team-nav::before { background: radial-gradient(circle 118px at var(--x) 50%, rgb(var(--live) / 0.62), rgb(var(--live) / 0.16) 58%, transparent); }
+.team-nav::after { background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.2) 50%, transparent 58%) no-repeat 160% 0 / 60% 100%; animation: glint 4.6s ease-in-out infinite; }
+.team-nav.held::after { opacity: 0; }
+@keyframes glint { 0%, 45% { background-position: -160% 0; } 85%, 100% { background-position: 260% 0; } }
+.step, .stop { border: 0; background: none; color: var(--ink); font-family: var(--sans); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* the arrows live inside the ends of the bar, lit with the colour of the team they lead to */
+.step {
+  position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--to) 62%, #fff 8%), color-mix(in srgb, var(--to) 34%, #0b0a1c) 72%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), inset 0 0 0 1px rgba(255,255,255,0.16), 0 0 16px -3px var(--to);
+  transition: background-color 0.3s, box-shadow 0.3s, transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1.6);
+}
+.step .chev { width: 22px; height: 22px; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.7)); }
+.team-prev .chev { transform: rotate(-90deg); }
+.team-next .chev { transform: rotate(90deg); }
+@media (hover: hover) { .step:hover { transform: scale(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), inset 0 0 0 1px rgba(255,255,255,0.3), 0 0 24px 0 var(--to); } }
+.step:active { transform: scale(0.88); }
 .team-nav-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.rail { display: flex; align-items: flex-end; }
-.stop { position: relative; width: clamp(28px, 2.5vw, 42px); height: 48px; padding: 0 0 8px; font-weight: 700; font-size: 14px; color: #9fabc6; transition: color 0.2s; }
-.stop::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 6px; height: 3px; transform: skewX(-30deg); background: rgba(190,205,240,0.34); transition: background-color 0.3s, height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s; }
-.stop.full::after { background: rgba(230,238,255,0.75); }
-.stop:hover { color: #fff; }
-.stop:hover::after { background: #fff; }
-.stop[aria-current] { color: #fff; font-size: 17px; }
-.stop[aria-current]::after { height: 6px; background: var(--kit); box-shadow: 0 0 14px var(--kit); }
-.step:focus-visible, .stop:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-.acts { display: flex; justify-content: flex-end; gap: 12px; }
+.rail { position: relative; display: flex; align-items: center; width: clamp(320px, 30vw, 620px); padding: 0 10px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.held .rail, .held .stop { cursor: grabbing; }
+.stop { position: relative; flex: 1; min-width: 0; height: 52px; padding: 0; font-weight: 750; font-stretch: 112%; font-size: 16px; color: #dfe5fa; }
+.stop .n { display: block; will-change: transform; text-shadow: 0 1px 5px #000; }
+/* every team's own colour under its number: lit when both seats are taken, a dim ring while one is open */
+.stop::after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px var(--own); opacity: 0.75; }
+.stop.full::after { background: var(--own); box-shadow: 0 0 7px var(--own); opacity: 1; }
+@media (hover: hover) { .stop:hover { color: #fff; } }
+.knob {
+  position: absolute; left: 0; top: 50%; z-index: 2; width: 54px; height: 54px; margin-top: -27px; display: grid; place-items: center; border-radius: 20px; corner-shape: squircle;
+  font-weight: 850; font-stretch: 125%; font-size: 24px; letter-spacing: -0.03em; color: #06060d; cursor: grab; touch-action: none; will-change: transform;
+  background: linear-gradient(180deg, color-mix(in srgb, rgb(var(--live)) 24%, #fff), color-mix(in srgb, rgb(var(--live)) 78%, #fff) 88%);
+  box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 24px -1px rgb(var(--live) / 0.9), 0 5px 12px -3px #000;
+}
+.held .knob { cursor: grabbing; box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 38px 5px rgb(var(--live) / 0.95), 0 12px 20px -5px #000; }
+/* nothing picked out yet: the knob waits in white glass */
+.idle .knob { background: linear-gradient(180deg, #fff, #c9c3ea 88%); }
+.step:focus-visible, .stop:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 16px; }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 12px; }
 /* the way back, the same everywhere: a solid pane with the Higher Rank chevrons turned to point home */
 .btn.ret { gap: 11px; padding: 0 22px 0 17px; color: #fff; font-weight: 740; white-space: nowrap; }
 .btn.ret .seam-glass {
@@ -229,7 +260,7 @@ html:not(.no-gl) .words { display: none; }
   .gate h1 { font-size: clamp(30px, 8.4vw, 64px); line-height: 1; }
   .gate h1 br { display: inline; }
   /* the strip the thumb moves: it covers the banners, and where it is scrolled to is where the camera is */
-  .lineup { inset: 60px 0 188px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .lineup { inset: 60px 0 204px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
   .lineup::-webkit-scrollbar { display: none; }
   .gridding .lineup { pointer-events: auto; }
   .grid { display: flex; height: 100%; width: max-content; padding: 0 20vw; }
@@ -240,15 +271,15 @@ html:not(.no-gl) .words { display: none; }
   .invites { font-size: 14px; }
   .deck .btn { min-height: 46px; }
   .team-view, .grid-bar { grid-template-columns: 1fr auto; gap: 14px 12px; padding: 80px 16px 16px; }
-  .grid-bar { gap: 6px 12px; padding-top: 60px; }
-  .btn.visit { display: inline-flex; }
+  .grid-bar { gap: 12px; padding-top: 60px; }
   .who { gap: 14px; }
   .who-num { font-size: 50px; padding-right: 16px; }
-  .team-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; gap: 0; }
-  .rail { flex: 1; }
-  .stop { flex: 1; width: auto; }
-  .step { width: 44px; height: 44px; }
-  .acts { grid-column: 1 / -1; grid-row: 3; justify-content: space-between; }
+  .team-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+  .rail { flex: 1; width: auto; padding: 0 8px; }
+  .stop { font-size: 15px; }
+  .knob { width: 48px; margin-top: -26px; height: 52px; border-radius: 18px; font-size: 22px; }
+  .step { width: 46px; height: 46px; }
+  .acts { grid-column: 1 / -1; grid-row: 3; flex-wrap: nowrap; justify-content: space-between; }
   .acts .btn { flex: 1; min-height: 50px; padding-inline: 12px; font-size: 16px; }
 }
 
@@ -260,7 +291,7 @@ html:not(.no-gl) .words { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drop-view .big, .badge-halo, .drop-view .sub, .chev path, .btn.visit .seam-glass { animation: none !important; }
+  .drop-view .big, .badge-halo, .drop-view .sub, .chev path, .btn.visit .seam-glass, .team-nav::after { animation: none !important; }
   .gate, .headline, .deck, .grid-bar, .arena-ui.dropping { transition: none; }
 }
 

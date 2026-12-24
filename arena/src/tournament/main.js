@@ -28,6 +28,7 @@ import { buildGrid, lineupWords, teamSummary, kitCss } from './ui.js';
 import { buildBanners, ringShot, BANNER } from './banners.js';
 import { DIM } from '../dims.js';
 import { shots, createRig } from './camera.js';
+import { buildSlider } from './slider.js';
 import { seam, seamAll } from '../seam.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
@@ -76,6 +77,7 @@ const state = {
   seq: 0, // seconds since the visitor entered
   hover: -1,
   team: -1,
+  pin: -1, // the banner picked with the slider or its arrows; pointing at another only borrows the light
   last: 0, // the desk visited most recently: scrolling back in returns to it
   lean: false, // leaning in over the keyboard
   dropAt: null,
@@ -83,32 +85,38 @@ const state = {
 const teamEl = $('.team-view');
 const dropViewEl = $('.drop-view');
 // the 3D scene plugs its camera moves in here once it is running
-const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {}, tapped() {} };
+const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {}, tapped() {}, scrub() {} };
 const barEl = $('.grid-bar');
 
 // v2.1: the teams in the order they sit round the stage (by angle), so "next" is the neighbouring desk
 const RING = TEAMS.map((_, i) => i).sort((a, b) => TEAM_ANGLE[a] - TEAM_ANGLE[b]);
 const neighbour = (i, dir) => RING[(RING.indexOf(i) + dir + RING.length) % RING.length];
-const rail = teamEl.querySelector('.rail');
 const leanEl = teamEl.querySelector('.lean');
-const railStops = (into, go) => TEAMS.map((team, i) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = team.confirmed ? 'stop full' : 'stop';
-  b.textContent = team.id;
-  b.style.setProperty('--kit', kitCss(i));
-  b.setAttribute('aria-label', `Team ${team.id}`);
-  b.addEventListener('click', () => go(i));
-  into.append(b);
-  return b;
+// at a desk: sliding flies the camera round the stage, letting go drops in at that desk
+const deskSlider = buildSlider(teamEl.querySelector('.team-nav'), {
+  teams: TEAMS, kit: kitCss, motion: MOTION,
+  onPick: (i) => openTeam(i, { focus: false }),
+  onStep: (dir) => stepTeam(dir),
+  onSlide: (f, held) => { if (held && state.mode === 'team') scene3d.scrub(f); },
+  onCross: (i) => { if (state.mode === 'team') teamBar(i); },
+  onDrop: (i) => { if (state.mode === 'team') openTeam(i, { focus: false, land: true }); },
 });
-const stops = railStops(rail, (i) => openTeam(i, { focus: false }));
-// the lineup's own rail: on a computer it opens the desk, on a phone it walks the camera to that banner
-const barStops = railStops(barEl.querySelector('.rail'), (i) => { if (grid.swiping()) grid.centre(i, 'smooth'); else pick(i); });
-barStops.forEach((b, i) => {
-  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') spotlight(i); });
-  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') spotlight(-1); });
+// at the lineup: on a phone it walks the camera along the banners, on a computer it picks one out
+const lineSlider = buildSlider(barEl.querySelector('.team-nav'), {
+  teams: TEAMS, kit: kitCss, motion: MOTION,
+  onPick: (i) => choose(i),
+  onStep: (dir) => { const i = (state.pin >= 0 ? state.pin : state.last) + dir; if (i < 0 || i > 9) lineSlider.bump(dir); else choose(i); },
+  onSlide: (f) => grid.scrub(f),
+  onCross: (i) => { if (!grid.swiping()) { state.pin = state.last = i; spotlight(i); } },
+  onDrop: (i) => { state.pin = state.last = i; if (!grid.swiping()) spotlight(i); },
+  onRest: () => grid.settle(),
 });
+function choose(i) {
+  if (state.mode !== 'grid') return;
+  state.pin = state.last = i;
+  if (grid.swiping()) lineSlider.to(i, { drive: true });
+  else spotlight(i);
+}
 // say which banner is picked out, or what the lineup is
 function lineupBar(i) {
   const t = TEAMS[i], w = t ? { num: String(t.id).padStart(2, '0'), head: `Team ${t.id}`, line: teamSummary(t) } : lineupWords();
@@ -116,9 +124,10 @@ function lineupBar(i) {
   barEl.querySelector('.who-num').textContent = w.num;
   barEl.querySelector('h3').textContent = w.head;
   barEl.querySelector('.grid-line').textContent = w.line;
-  barStops.forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  barEl.classList.toggle('picked', i >= 0);
+  lineSlider.mark(i);
+  if (!grid?.swiping() && !lineSlider.busy) lineSlider.to(i < 0 ? state.last : i);
 }
-lineupBar(-1);
 function spotlight(i) {
   if (state.mode !== 'grid') return;
   state.hover = i;
@@ -127,27 +136,33 @@ function spotlight(i) {
 }
 function pick(i, opts) { scene3d.tapped(i); openTeam(i, opts); }
 barEl.querySelector('.visit').addEventListener('click', () => pick(state.hover >= 0 ? state.hover : state.last));
-function openTeam(i, { focus = true } = {}) {
-  const hop = state.mode === 'team'; // already at a desk: travel round the stage
-  if (hop && state.team === i) return;
-  if (!hop) state.lean = false;
-  state.mode = 'team';
+function teamBar(i) {
   state.team = state.last = i;
-  state.hover = -1;
-  uiEl.classList.remove('gridding');
-  uiEl.classList.add('focus');
   teamEl.style.setProperty('--kit', kitCss(i));
   teamEl.querySelector('.who-num').textContent = String(TEAMS[i].id).padStart(2, '0');
   teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
   teamEl.querySelector('.who p').textContent = teamSummary(TEAMS[i]);
   teamEl.querySelector('.team-prev .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, -1)].id}`;
   teamEl.querySelector('.team-next .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, 1)].id}`;
-  stops.forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  deskSlider.mark(i);
+}
+function openTeam(i, { focus = true, land = false, through = 0 } = {}) {
+  const hop = state.mode === 'team'; // already at a desk: travel round the stage
+  if (hop && state.team === i && !land) return;
+  const fromStage = state.mode === 'stage';
+  if (!hop) state.lean = false;
+  state.mode = 'team';
+  state.hover = -1;
+  uiEl.classList.remove('gridding');
+  uiEl.classList.add('focus');
+  teamBar(i);
+  const shown = !teamEl.hidden;
   teamEl.hidden = false;
+  if (shown) deskSlider.to(i, { through }); else { deskSlider.follow(i); if (fromStage) deskSlider.open(700); }
   showLean();
-  if (MOTION) teamEl.querySelector('.who').animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: hop ? 260 : 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
+  if (MOTION && !land) teamEl.querySelector('.who').animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: hop ? 260 : 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
   if (focus) teamEl.querySelector('.back-grid').focus({ preventScroll: true });
-  scene3d.toTeam(i, hop);
+  scene3d.toTeam(i, hop, false, land);
 }
 function showLean() {
   relabel(leanEl, state.lean ? 'Step back' : 'Lean in');
@@ -174,12 +189,14 @@ function stepTeam(dir) {
   const now = performance.now();
   if (now - teamStepAt < 380) return false; // the camera can be redirected mid-move, so this only stops key repeat
   teamStepAt = now;
-  openTeam(neighbour(state.team, dir), { focus: false });
+  const i = neighbour(state.team, dir);
+  openTeam(i, { focus: false, through: Math.abs(i - state.team) === 9 ? dir : 0 });
   return true;
 }
 const grid = buildGrid({
-  onHover: (i) => spotlight(i),
+  onHover: (i) => spotlight(i < 0 && !grid.swiping() ? state.pin : i),
   onPick: (i) => pick(i),
+  onScroll: (f) => lineSlider.follow(f),
   onSwipe: (i) => { if (state.mode === 'grid') { state.last = i; spotlight(i); } },
 });
 // the lineup (called grid in this code) is its own place, above the stage: opened by its button, by scrolling on, or on the way back from a desk
@@ -193,14 +210,16 @@ function openGrid(from = -1) {
   uiEl.classList.remove('focus');
   uiEl.classList.add('gridding');
   if (from >= 0) state.last = from;
+  state.pin = -1;
   grid.centre(state.last);
+  lineSlider.follow(state.last);
+  if (from < 0) lineSlider.open(650);
   scene3d.toGrid();
   spotlight(grid.swiping() ? state.last : -1); // on a phone one banner is always the one in front
   (from >= 0 ? grid.cards[from] : $('.grid-bar .to-stage')).focus({ preventScroll: true });
 }
+lineupBar(-1);
 $('.open-grid').addEventListener('click', () => openGrid());
-teamEl.querySelector('.team-prev').addEventListener('click', () => stepTeam(-1));
-teamEl.querySelector('.team-next').addEventListener('click', () => stepTeam(1));
 addEventListener('keydown', (e) => {
   if (state.mode !== 'team' || e.altKey || e.ctrlKey || e.metaKey) return;
   const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -232,7 +251,7 @@ addEventListener('keydown', (e) => {
   // touch: swipe left = next desk to the right, swipe right = the one to the left
   let t0 = null;
   addEventListener('touchstart', (e) => {
-    const onUi = e.target instanceof Element && e.target.closest('a, button');
+    const onUi = e.target instanceof Element && e.target.closest('a, button, .team-nav');
     t0 = state.mode === 'team' && e.touches.length === 1 && !onUi ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   }, { passive: true });
   addEventListener('touchend', (e) => {
@@ -448,11 +467,24 @@ async function boot() {
     if (state.mode === 'grid') return set.tall ? ringShot(grid.place()) : set.grid;
     return state.mode === 'drop' ? set.trophy : set.stage;
   };
-  scene3d.toTeam = (i, hop = false, lean = false) => {
+  // the slider in hand: the camera pulls out over the chairs and rides round the ring with it
+  const ride = { on: false, f: 0, to: 0 };
+  const ringAngle = (f) => { const k = Math.min(8, Math.floor(f)); return THREE.MathUtils.degToRad(TEAM_ANGLE[k] + (TEAM_ANGLE[k + 1] - TEAM_ANGLE[k]) * (f - k)); };
+  scene3d.scrub = (f) => {
+    if (!MOTION) return;
+    ride.to = f;
+    if (ride.on) return;
+    ride.on = true; ride.f = f;
+    rig.leanTo(null);
+    rig.go(set.ride(ringAngle(f)), clock, 0.5);
+  };
+  scene3d.toTeam = (i, hop = false, lean = false, land = false) => {
+    ride.on = false;
     const next = (state.lean ? set.lean : set.team)(stage.pods[i].angle);
     rig.leanTo(null);
     if (!MOTION) return rig.go(next, clock, 0);
     if (lean) return rig.go(next, clock, 1.15);
+    if (land) return rig.go(next, clock, 1.05);
     if (!hop) return rig.go(next, clock, 1.9, { swing: 0.12 });
     // desk to desk: up and out over the chairs, further the longer the trip
     const far = rig.angleTo(next, clock);
@@ -591,6 +623,11 @@ async function boot() {
     if (seq >= 3.4 && !posing) uiEl.classList.add('show-head');
 
     if (state.mode === 'grid' && set.tall && elapsed >= follow) rig.go(ringShot(grid.place()), elapsed, 0);
+    if (ride.on && state.mode !== 'team') ride.on = false;
+    if (ride.on) {
+      ride.f = damp(ride.f, ride.to, 13, dt);
+      rig.steer(set.ride(ringAngle(ride.f)), elapsed);
+    }
     const lens = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
     const focusDist = lens.dist;
     if (MOTION) feed.update(time);
