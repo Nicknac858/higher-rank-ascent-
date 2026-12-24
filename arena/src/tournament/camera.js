@@ -22,10 +22,10 @@ export function shots(aspect) {
     tall,
     gate: tall ? shot(0, 42, 10, [0, 5.2, 0], 58, 0.1) : shot(0, 28.5, 9.4, [0, 4.2, 0], 40, 0.12),
     stage: tall ? shot(0, 23, 18.5, [0, 1.2, 0], 56, 0.11) : shot(0, 15.9, 8.7, [0, 1.8, 0], wideFov, 0.012),
-    // down at desk height beside the second seat: keys and headsets close, both screens, the trophy beyond
+    // over the shoulder of the empty chairs: both seats in the team's colour, both screens, the trophy beyond
     team: (a) => (tall
-      ? deskShot(a, [1.0, 7.0, 2.75], [0.02, 4.7, 1.72], 58, 0.1, { fd: 2.6, fr: 10, bk: 2.4, sway: 0.4 })
-      : deskShot(a, [1.22, 6.12, 2.2], [0.1, 4.55, 1.9], f(42), 0.03, { fd: 1.7, fr: 9, bk: 3.4, sway: 0.4 })),
+      ? deskShot(a, [1.36, 8.25, 3.08], [-0.1, 5.25, 1.62], 64, 0.09, { fd: 3.2, fr: 12, bk: 2.4, sway: 0.45 })
+      : deskShot(a, [1.72, 7.3, 2.48], [-0.16, 5.1, 1.72], f(44), 0.035, { fd: 2.5, fr: 11, bk: 3.2, sway: 0.45 })),
     // leaning in over the keyboard
     lean: (a) => (tall
       ? deskShot(a, [0.62, 5.98, 2.12], [0.32, 5.05, 1.84], 56, 0.08, { fd: 1.0, fr: 2.6, bk: 3.6, sway: 0.16 })

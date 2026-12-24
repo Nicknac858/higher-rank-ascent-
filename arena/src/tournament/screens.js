@@ -160,13 +160,14 @@ export function screenMaterial(team, i, kit, feed, scale) {
       varying vec2 vUv; varying float vSeat; varying vec3 vN, vV;
       uniform sampler2D tWorld, tHud0, tHud1; uniform float uPower, uI;
       void main(){
-        float cam = mod(uI + vSeat * 2.0, 4.0);
+        // whole numbers only: the seat arrives a hair off 0 or 1, and one pixel would then disagree with the next
+        float seat = step(0.5, vSeat), cam = floor(mod(uI + seat * 2.0 + 0.5, 4.0));
         // clamped: a panel seen edge-on is sampled a hair outside itself, and the dimming below would go negative
         vec2 vuv = clamp(vUv, 0.0, 1.0);
-        vec2 w = vuv; if (mod(floor((uI + vSeat) / 4.0), 2.0) > 0.5) w.x = 1.0 - w.x;
+        vec2 w = vuv; if (mod(floor((uI + seat + 0.5) / 4.0), 2.0) > 0.5) w.x = 1.0 - w.x;
         w = mix(vec2(0.012), vec2(0.988), w);
         vec3 c = texture2D(tWorld, (w + vec2(mod(cam, 2.0), floor(cam / 2.0))) * 0.5).rgb;
-        vec4 h = vSeat > 0.5 ? texture2D(tHud1, vuv) : texture2D(tHud0, vuv);
+        vec4 h = seat > 0.5 ? texture2D(tHud1, vuv) : texture2D(tHud0, vuv);
         c = mix(c, h.rgb, h.a);
         // a real panel: a shade darker toward its edges and when seen from the side
         vec2 e = abs(vuv - 0.5) * 2.0;
