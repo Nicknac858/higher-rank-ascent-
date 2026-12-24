@@ -1,4 +1,4 @@
-// The page's side of the grid. In 3D the grid is ten LED banners (banners.js); here each one gets a real,
+// The page's side of the lineup. In 3D the lineup is ten LED banners (banners.js); here each one gets a real,
 // see-through button laid exactly over it, so it can be pointed at, clicked, tabbed to and read aloud.
 // On phones the buttons sit in a strip that scrolls sideways, and the strip's position is what moves
 // the camera round the banners. Without 3D the same buttons are drawn as a plain list of teams.
@@ -8,14 +8,18 @@ import { TEAM_KITS } from '../gear/esports.js';
 const openCount = (team) => team.seats.filter((s) => !s).length;
 export const kitCss = (i) => `#${TEAM_KITS[i % TEAM_KITS.length].toString(16).padStart(6, '0')}`;
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
-export const gridLine = () => { const n = TEAMS.filter((t) => t.confirmed).length; return `${WORDS[TEAMS.length] || TEAMS.length} duos. ${WORDS[n] || n} confirmed.`; };
+// what the bar says before a banner is picked out
+export function lineupWords() {
+  const n = TEAMS.filter((t) => t.confirmed).length, left = TEAMS.length - n;
+  return { num: String(TEAMS.length), head: 'The lineup', line: `${WORDS[n] || n} confirmed${left ? `, ${(WORDS[left] || String(left)).toLowerCase()} open` : ''}. Pick a banner.` };
+}
 
 export function teamSummary(team) {
   if (team.confirmed) return 'Both ZB pros confirmed.';
   const open = openCount(team);
   const names = team.seats.filter(Boolean).join(' + ');
-  if (open === 2) return '2 open seats. Invite only.';
-  if (open === 1) return `${names} + 1 open seat.`;
+  if (open === 2) return 'Two seats open. Invite only.';
+  if (open === 1) return `${names} + one seat open.`;
   return names;
 }
 
@@ -36,7 +40,7 @@ export function buildGrid({ onHover, onPick, onSwipe }) {
     card.type = 'button';
     const words = el('span', 'words');
     words.ariaHidden = 'true';
-    words.append(el('strong', '', String(team.id).padStart(2, '0')), el('span', '', team.seats.map((s) => s || 'Open seat').join(', ')));
+    words.append(el('strong', '', String(team.id).padStart(2, '0')), el('span', '', team.seats.map((s) => s || 'Seat open').join(', ')));
     card.append(words);
     card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Go to this station.`);
     card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover(i); });
@@ -61,6 +65,7 @@ export function buildGrid({ onHover, onPick, onSwipe }) {
 
   return {
     cards,
+    swiping,
     centre,
     // how far along the strip the thumb is: 0 = team 1, 9 = team 10
     place: () => Math.min(9, Math.max(0, strip.scrollLeft / pitch())),

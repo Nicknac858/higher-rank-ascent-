@@ -51,16 +51,23 @@
         <div class="deck">
           <p class="invites">20 invitations going out soon.</p>
           <div class="pair">
-            <button class="btn primary open-grid" type="button">The grid</button>
+            <button class="btn primary open-grid" type="button">The lineup</button>
             <button class="btn primary drop" type="button">Drop in</button>
           </div>
           <p class="tba">Date, prize and rules to be announced.</p>
         </div>
-        <!-- the grid: ten banners in the arena; these buttons lie over them -->
+        <!-- the lineup: ten banners in the arena; these buttons lie over them. The bar below is the same one a desk has -->
         <div class="lineup"><ol class="grid" aria-label="The ten teams"></ol></div>
         <div class="grid-bar">
-          <p class="grid-line"></p>
-          <button class="btn ghost to-stage" type="button">Back to the stage</button>
+          <div class="who">
+            <span class="who-num" aria-hidden="true"></span>
+            <div><h3></h3><p class="grid-line"></p></div>
+          </div>
+          <div class="team-nav" role="group" aria-label="The ten teams"><div class="rail"></div></div>
+          <div class="acts">
+            <button class="btn ret to-stage" type="button"><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6z" /><path d="M2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg><span>Back to stage</span></button>
+            <button class="btn primary visit" type="button"><span>See the desk</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6z" /><path d="M2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg></button>
+          </div>
         </div>
         <div class="team-view" hidden>
           <div class="who">
@@ -73,8 +80,8 @@
             <button class="step team-next" type="button" aria-label="Next team"><span class="team-nav-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8" /></svg></button>
           </div>
           <div class="acts">
+            <button class="btn ret back-grid" type="button"><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6z" /><path d="M2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg><span>The lineup</span></button>
             <button class="btn ghost lean" type="button">Lean in</button>
-            <button class="btn ghost back-grid" type="button">The grid</button>
           </div>
         </div>
       </section>
@@ -82,7 +89,7 @@
       <div class="drop-view" role="status" aria-live="polite" hidden>
         <p class="big"><span class="badge-halo" aria-hidden="true"></span><span class="badge-word">Invite only</span></p>
         <p class="sub"><span class="num">10</span><span class="words">duos take the stage</span></p>
-        <button class="btn ghost to-stage" type="button">Back to the stage</button>
+        <button class="btn ret to-stage" type="button"><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9.2 10 3.6l8 5.6v3.1l-8-5.6-8 5.6z" /><path d="M2 14.9l8-5.6 8 5.6V18l-8-5.6L2 18z" /></svg><span>Back to stage</span></button>
       </div>
     </main>
 

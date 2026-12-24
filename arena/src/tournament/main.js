@@ -24,7 +24,7 @@ import { buildPeople } from './people.js';
 import { buildVenue, floorCrowd } from './venue.js';
 import { N8AOPostPass } from 'n8ao';
 import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
-import { buildGrid, gridLine, teamSummary, kitCss } from './ui.js';
+import { buildGrid, lineupWords, teamSummary, kitCss } from './ui.js';
 import { buildBanners, ringShot, BANNER } from './banners.js';
 import { DIM } from '../dims.js';
 import { shots, createRig } from './camera.js';
@@ -83,26 +83,50 @@ const state = {
 const teamEl = $('.team-view');
 const dropViewEl = $('.drop-view');
 // the 3D scene plugs its camera moves in here once it is running
-const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {} };
-const gridLineEl = $('.grid-line');
-gridLineEl.textContent = gridLine();
+const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {}, tapped() {} };
+const barEl = $('.grid-bar');
 
 // v2.1: the teams in the order they sit round the stage (by angle), so "next" is the neighbouring desk
 const RING = TEAMS.map((_, i) => i).sort((a, b) => TEAM_ANGLE[a] - TEAM_ANGLE[b]);
 const neighbour = (i, dir) => RING[(RING.indexOf(i) + dir + RING.length) % RING.length];
 const rail = teamEl.querySelector('.rail');
 const leanEl = teamEl.querySelector('.lean');
-const stops = TEAMS.map((team, i) => {
+const railStops = (into, go) => TEAMS.map((team, i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = team.confirmed ? 'stop full' : 'stop';
   b.textContent = team.id;
   b.style.setProperty('--kit', kitCss(i));
   b.setAttribute('aria-label', `Team ${team.id}`);
-  b.addEventListener('click', () => openTeam(i, { focus: false }));
-  rail.append(b);
+  b.addEventListener('click', () => go(i));
+  into.append(b);
   return b;
 });
+const stops = railStops(rail, (i) => openTeam(i, { focus: false }));
+// the lineup's own rail: on a computer it opens the desk, on a phone it walks the camera to that banner
+const barStops = railStops(barEl.querySelector('.rail'), (i) => { if (grid.swiping()) grid.centre(i, 'smooth'); else pick(i); });
+barStops.forEach((b, i) => {
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') spotlight(i); });
+  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') spotlight(-1); });
+});
+// say which banner is picked out, or what the lineup is
+function lineupBar(i) {
+  const t = TEAMS[i], w = t ? { num: String(t.id).padStart(2, '0'), head: `Team ${t.id}`, line: teamSummary(t) } : lineupWords();
+  barEl.style.setProperty('--kit', t ? kitCss(i) : ACCENT.css);
+  barEl.querySelector('.who-num').textContent = w.num;
+  barEl.querySelector('h3').textContent = w.head;
+  barEl.querySelector('.grid-line').textContent = w.line;
+  barStops.forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+}
+lineupBar(-1);
+function spotlight(i) {
+  if (state.mode !== 'grid') return;
+  state.hover = i;
+  lineupBar(i);
+  scene3d.turnTo(i);
+}
+function pick(i, opts) { scene3d.tapped(i); openTeam(i, opts); }
+barEl.querySelector('.visit').addEventListener('click', () => pick(state.hover >= 0 ? state.hover : state.last));
 function openTeam(i, { focus = true } = {}) {
   const hop = state.mode === 'team'; // already at a desk: travel round the stage
   if (hop && state.team === i) return;
@@ -154,16 +178,11 @@ function stepTeam(dir) {
   return true;
 }
 const grid = buildGrid({
-  onHover: (i) => {
-    if (state.mode !== 'grid') return;
-    state.hover = i;
-    gridLineEl.textContent = i < 0 ? gridLine() : `Team ${TEAMS[i].id}. ${teamSummary(TEAMS[i])}`;
-    scene3d.turnTo(i);
-  },
-  onPick: (i) => openTeam(i),
-  onSwipe: (i) => { if (state.mode === 'grid') { state.hover = i; state.last = i; gridLineEl.textContent = `Team ${TEAMS[i].id}. ${teamSummary(TEAMS[i])}`; } },
+  onHover: (i) => spotlight(i),
+  onPick: (i) => pick(i),
+  onSwipe: (i) => { if (state.mode === 'grid') { state.last = i; spotlight(i); } },
 });
-// the grid is its own place, above the stage: opened by its button, by scrolling on, or on the way back from a desk
+// the lineup (called grid in this code) is its own place, above the stage: opened by its button, by scrolling on, or on the way back from a desk
 function openGrid(from = -1) {
   if (state.mode !== 'stage' && state.mode !== 'team') return;
   state.mode = 'grid';
@@ -173,9 +192,10 @@ function openGrid(from = -1) {
   teamEl.hidden = true;
   uiEl.classList.remove('focus');
   uiEl.classList.add('gridding');
-  gridLineEl.textContent = gridLine();
-  grid.centre(from >= 0 ? from : state.last);
+  if (from >= 0) state.last = from;
+  grid.centre(state.last);
   scene3d.toGrid();
+  spotlight(grid.swiping() ? state.last : -1); // on a phone one banner is always the one in front
   (from >= 0 ? grid.cards[from] : $('.grid-bar .to-stage')).focus({ preventScroll: true });
 }
 $('.open-grid').addEventListener('click', () => openGrid());
@@ -446,6 +466,7 @@ async function boot() {
     follow = clock + (MOTION ? 1.9 : 0);
     rig.go(next, clock, MOTION ? 1.9 : 0, set.tall ? { out: 2 } : {});
   };
+  scene3d.tapped = (i) => banners.tap(i);
   // a banner is being pointed at: glance that way
   scene3d.turnTo = (i) => { if (MOTION && !set.tall) rig.leanTo(i < 0 ? null : (i - 4.5) * 0.16); };
   scene3d.toTrophy = () => {
@@ -598,7 +619,7 @@ async function boot() {
     });
     stage.update({ time, motion });
     banners.open(state.mode === 'grid', elapsed);
-    banners.update({ now: elapsed, dt, time, hot: state.mode === 'grid' ? state.hover : -1, motion: MOTION });
+    banners.update({ now: elapsed, dt, time, hot: state.mode === 'grid' ? state.hover : -1, motion: MOTION, facing: set.tall ? ringShot(grid.place()).th : null });
     const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
     // front-of-house wash: a low light from the stands, always over the viewer's shoulder, so the side
     // of a chair or desk that faces the camera has shape instead of going black
