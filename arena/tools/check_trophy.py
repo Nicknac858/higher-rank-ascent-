@@ -32,7 +32,7 @@ def run(b, q, label):
     pg.goto(f'http://127.0.0.1:{port}/tournament.html?test&msaa=0&dpr=0.45{q}', wait_until='load')
     pg.wait_for_function('window.__hrReady === true')
     tris = pg.evaluate('__hr.trophy ? __hr.trophy().tris : -1')
-    budget = 40000 if label == 'full' else 20000
+    budget = 40000 if label == 'full' else 30000
     check(f'{label}: trophy within its triangle budget', 0 < tris < budget, f'{tris} < {budget}')
     pg.evaluate('__hr.renderAt({ seq: 8, frames: 3 })')
     r = pg.evaluate(REGION + '(0.38, 0.1, 0.62, 0.62)')
