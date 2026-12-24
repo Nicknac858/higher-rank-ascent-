@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DIM } from '../arena.js';
 import { shockMaterial, nameplate } from './trophy.js';
-import { worn } from './real.js';
 
 const PED_TOP = DIM.stageH + 0.32;
 const SCALE = 1.0;
@@ -82,16 +81,7 @@ function band(m, i, path, segs, bw, h, lift = 0) {
   }
 }
 
-// v4: the shield on every face (slide 1 of the proposal): a peaked frame rising above the rim with a
-// ridged pane of the same crystal in it. Points are [across the face 0..1, metres above the rim].
-const SHIELD = [[0.5, 0.4], [0.84, 0.17], [0.8, -0.2], [0.5, -0.56], [0.2, -0.2], [0.16, 0.17]];
-function shieldPt(i, s, y, lift) {
-  const t = 1 + y / (Y1 - Y0);
-  if (t <= 1) return facePt(i, s, t, lift);
-  const out = (rAt(1) - rAt(0.94)) / (0.06 * (Y1 - Y0)); // carry on at the slope the face has at the rim
-  return facePt(i, s, 1, lift + y * out * 0.8).add(new THREE.Vector3(0, y, 0));
-}
-function cupGeometry(fine, v4 = false) {
+function cupGeometry(fine) {
   const L = fine ? 22 : 14;
   // ---- the crystal: a six-sided stone following the outline, with a cut crown on top ----
   const cm = mesher();
@@ -110,17 +100,7 @@ function cupGeometry(fine, v4 = false) {
     cm.quad(vertexPt(i, 1, CS), vertexPt(i + 1, 1, CS), cap(i + 1), cap(i), axis(Y1 - 0.4));
     cm.tri(cap(i), cap(i + 1), apex, axis(Y1 - 0.4));
   }
-  if (v4) {
-    for (let i = 0; i < N; i++) {
-      const inner = SHIELD.map(([x, y]) => [0.5 + (x - 0.5) * 0.84, -0.06 + (y + 0.06) * 0.86]);
-      const rim = inner.map(([x, y]) => shieldPt(i, x, y, 0.065));
-      const top = shieldPt(i, 0.5, inner[0][1] - 0.13, 0.15), low = shieldPt(i, 0.5, inner[3][1] + 0.2, 0.15);
-      const deep = shieldPt(i, 0.5, -0.05, -0.6);
-      cm.tri(rim[0], rim[1], top, deep); cm.quad(rim[1], rim[2], low, top, deep); cm.tri(rim[2], rim[3], low, deep);
-      cm.tri(rim[3], rim[4], low, deep); cm.quad(rim[4], rim[5], top, low, deep); cm.tri(rim[5], rim[0], top, deep);
-    }
-  }
-  const crystal = cm.build(v4 ? 0.2 : 0.5);
+  const crystal = cm.build(0.5);
 
   // ---- the chrome ----
   const m = mesher();
@@ -136,8 +116,7 @@ function cupGeometry(fine, v4 = false) {
     const rings = [];
     for (let k = 0; k <= L; k++) {
       const t = -0.03 + (k / L) * 1.03;
-      const w = Math.max(0, t);
-      rings.push(v4 ? ring(vertexPt(i, t), 0.1 + 0.17 * w * w, 0.06 + 0.2 * w * w) : ring(vertexPt(i, t), 0.1 + 0.16 * w, 0.055 + 0.1 * w));
+      rings.push(ring(vertexPt(i, t), 0.1 + 0.16 * Math.max(0, t), 0.055 + 0.1 * Math.max(0, t)));
     }
     const HL = fine ? 7 : 5;
     const top = vertexPt(i, 1);
@@ -145,7 +124,7 @@ function cupGeometry(fine, v4 = false) {
       const u = k / HL;
       const C = top.clone().addScaledVector(er, 0.3 * Math.pow(u, 1.5)).add(new THREE.Vector3(0, u * HORN, 0));
       const taper = Math.pow(1 - u, 0.9);
-      rings.push(v4 ? ring(C, 0.27 * taper, 0.26 * Math.pow(1 - u, 0.8)) : ring(C, 0.26 * taper, 0.155 * taper));
+      rings.push(ring(C, 0.26 * taper, 0.155 * taper));
     }
     for (let k = 1; k < rings.length; k++) {
       const a = rings[k - 1], b = rings[k];
@@ -160,48 +139,30 @@ function cupGeometry(fine, v4 = false) {
     m.tri(last.l, last.out, tip, last.C); m.tri(last.out, last.r, tip, last.C); m.tri(last.r, last.inn, tip, last.C); m.tri(last.inn, last.l, tip, last.C);
     tips.push(tip);
 
-    if (v4) {
-      // the shield's frame: a bevelled bar round the pane, closed at the back
-      const cx = 0.5, cy = -0.06;
-      const grow = ([x, y], k) => [cx + (x - cx) * k, cy + (y - cy) * k];
-      const inside = shieldPt(i, 0.5, -0.06, -0.5);
-      for (let k = 0; k < SHIELD.length; k++) {
-        const a = SHIELD[k], b = SHIELD[(k + 1) % SHIELD.length];
-        const P = (q, g2, l) => shieldPt(i, ...grow(q, g2), l);
-        const mid = P([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.95, 0.03);
-        m.quad(P(a, 1.06, 0.02), P(b, 1.06, 0.02), P(b, 1.0, 0.125), P(a, 1.0, 0.125), mid);
-        m.quad(P(a, 1.0, 0.125), P(b, 1.0, 0.125), P(b, 0.93, 0.13), P(a, 0.93, 0.13), inside);
-        m.quad(P(a, 0.93, 0.13), P(b, 0.93, 0.13), P(b, 0.84, 0.055), P(a, 0.84, 0.055), P([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 1.1, 0.0));
-        m.quad(P(a, 1.06, 0.02), P(b, 1.06, 0.02), P(b, 1.02, -0.05), P(a, 1.02, -0.05), mid);
-      }
-      const back = SHIELD.map((q) => shieldPt(i, ...grow(q, 1.02), -0.05));
-      const bc = shieldPt(i, 0.5, 0.0, -0.05), front = shieldPt(i, 0.5, 0, 0.5);
-      for (let k = 0; k < 6; k++) m.tri(back[k], back[(k + 1) % 6], bc, front);
-    }
     // chevrons down the face: four V bands, apex at the middle of the face
     const S = fine ? 6 : 4;
-    for (const tk of v4 ? [0.36, 0.52, 0.68] : [0.4, 0.55, 0.7, 0.85]) {
-      const dip = v4 ? 0.1 : 0.085;
+    for (const tk of [0.4, 0.55, 0.7, 0.85]) {
+      const dip = 0.085;
       band(m, i, (u) => [0.03 + 0.47 * u, tk + dip - 2 * dip * u], S, 0.072, 0.06);
       band(m, i, (u) => [0.5 + 0.47 * u, tk - dip + 2 * dip * u], S, 0.072, 0.06);
     }
     // crossed bands at the waist
     band(m, i, (u) => [0.04 + 0.92 * u, 0.02 + 0.26 * u], S + 2, 0.05, 0.04);
     band(m, i, (u) => [0.96 - 0.92 * u, 0.02 + 0.26 * u], S + 2, 0.05, 0.04, 0.008);
-    // the rim (v4: the shields stand in front of it)
-    if (!v4) band(m, i, (u) => [0.03 + 0.94 * u, 0.985], 2, 0.05, 0.04);
+    // the rim
+    band(m, i, (u) => [0.03 + 0.94 * u, 0.985], 2, 0.05, 0.04);
     // the frame round the crown's table
     const c0 = cap(i), c1 = cap(i + 1);
     const o = (p, dr, dy) => new THREE.Vector3(p.x * (1 + dr / capR), p.y + dy, p.z * (1 + dr / capR));
     m.quad(o(c0, 0.045, -0.03), o(c1, 0.045, -0.03), o(c1, 0, 0.03), o(c0, 0, 0.03), axis(capY - 0.3));
     m.quad(o(c0, 0, 0.03), o(c1, 0, 0.03), o(c1, -0.05, 0.008), o(c0, -0.05, 0.008), axis(capY - 0.3));
   }
-  const chrome = m.build(v4 ? 0.3 : 0.42);
+  const chrome = m.build(0.42);
   return { crystal, chrome, tips, capY };
 }
 
 // black marble: a dark stone with thin pale veins that wrap round seamlessly
-function marbleTexture() {
+export function marbleTexture() {
   const W = 1024, H = 512;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -282,7 +243,7 @@ function baseGeometry() {
 
 // what the chrome sees: soft boxes overhead, a ring of blue truss lights, magenta and blue strips at
 // the horizon, points of crowd light. Sharp (no blur), so the facets show clean, bright reflections.
-function cupEnvironment(renderer, hall = null) {
+function cupEnvironment(renderer) {
   const env = new THREE.Scene();
   const lit = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide });
   env.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), new THREE.ShaderMaterial({
@@ -290,26 +251,14 @@ function cupEnvironment(renderer, hall = null) {
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = mix(vec3(0.02,0.024,0.04), vec3(0.06,0.07,0.1), smoothstep(-0.25, 0.3, h)); c = mix(c, vec3(0.02,0.022,0.035), smoothstep(0.45, 1.0, h)); gl_FragColor = vec4(c, 1.0); }',
   })));
-  if (hall) {
-    // v4: the real arena, seen from where the cup stands (screens, light rings, desks, stands), with a
-    // few soft boxes kept: silverware is always lit with big soft sources, or it photographs black
-    env.children[0].material.dispose();
-    env.children[0].material = new THREE.ShaderMaterial({
-      side: THREE.BackSide, uniforms: { tHall: { value: hall } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform samplerCube tHall; varying vec3 vP; void main(){ vec3 d = normalize(vP); vec3 c = min(textureCube(tHall, vec3(-d.x, d.yz)).rgb, vec3(5.0)); gl_FragColor = vec4(c * 1.5 + vec3(0.008, 0.01, 0.018), 1.0); }',
-    });
-  }
   const box = (w, h, x, y, z, hex, k) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit(hex, k)); b.position.set(x, y, z); b.lookAt(0, 2, 0); env.add(b); };
   // overhead soft boxes
   box(34, 12, -16, 34, 22, 0xffffff, 2.0);
   box(26, 10, 28, 30, 6, 0xf2f6ff, 1.8);
   box(24, 9, 2, 34, -28, 0xeef3ff, 1.6);
   // tall panels round the horizon: every blade catches a long white streak next to a dark gap
-  const SOFT = [[0.35, 0xffffff, 1.5, 15], [1.9, 0x3f8cff, 1.2, 8], [2.75, 0xf2f6ff, 1.2, 12], [3.75, 0xff46ad, 0.5, 4], [4.6, 0xffffff, 1.5, 15]];
   const PANELS = [[0.15, 0xffffff, 1.7, 17], [1.1, 0xdfe9ff, 1.0, 9], [1.75, 0x3f8cff, 1.1, 7], [2.5, 0xffffff, 1.45, 15], [3.4, 0xff46ad, 0.65, 6], [4.1, 0xffffff, 1.6, 17], [5.0, 0xd6e4ff, 0.95, 9], [5.65, 0x4a7dff, 1.0, 7]];
-  for (const [a, hex, k, w] of hall ? SOFT : PANELS) box(w, 46, Math.sin(a) * 52, 10, Math.cos(a) * 52, hex, k);
-  if (!hall) {
+  for (const [a, hex, k, w] of PANELS) box(w, 46, Math.sin(a) * 52, 10, Math.cos(a) * 52, hex, k);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(26, 1.0, 8, 96), lit(0x2f8bff, 2.2));
   ring.rotation.x = Math.PI / 2; ring.position.y = 22; env.add(ring);
   const ring2 = new THREE.Mesh(new THREE.TorusGeometry(15, 0.7, 8, 96), lit(0xff3da8, 1.8));
@@ -336,7 +285,6 @@ function cupEnvironment(renderer, hall = null) {
     d.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
     env.add(d);
   }
-  }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const tex = pmrem.fromScene(env, 0).texture;
   pmrem.dispose();
@@ -344,11 +292,11 @@ function cupEnvironment(renderer, hall = null) {
 }
 
 // the crystal: a physically shaded stone (it reflects the arena) with light inside it
-function crystalMaterial(envMap, fine, v4 = false) {
+function crystalMaterial(envMap, fine) {
   const u = { uCamObj: { value: new THREE.Vector3() }, uTime: { value: 0 }, uIgnite: { value: 0 }, uSurge: { value: 0 } };
   const opts = { color: 0x010a30, metalness: 0.0, roughness: 0.05, envMap, envMapIntensity: 0.4 };
   const mat = fine ? new THREE.MeshPhysicalMaterial({ ...opts, clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial(opts);
-  mat.defines = { ...(mat.defines || {}), CUP_LAYERS: fine ? 2 : 1, CUP_NORM: fine ? '1.5' : '1.0', ...(v4 ? { CUP_V4: 1 } : {}) };
+  mat.defines = { ...(mat.defines || {}), CUP_LAYERS: fine ? 2 : 1, CUP_NORM: fine ? '1.5' : '1.0' };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -410,29 +358,17 @@ function crystalMaterial(envMap, fine, v4 = false) {
           // deep blue at the edges of each face, electric blue toward the heart. Kept saturated: almost no
           // red or green and not too bright, because the film-style tone curve turns bright blue pale.
           vec3 body = mix(vec3(0.0, 0.006, 0.11), vec3(0.0, 0.11, 0.8), heart * heart) * (0.4 + 1.0 * shade) + vec3(0.0, 0.08, 0.45) * rimF * 0.3;
-          #ifdef CUP_V4
-            // slide 1: brightest down the middle of every face, where the two halves meet, falling to deep
-            // blue at the frame; finer lightning so the glow carries it
-            float fa = atan(vObj.x, vObj.z) / 1.0471976; // six faces, 60 degrees each
-            float mid = abs(fract(fa) - 0.5) * 2.0;       // 0 at the middle of a face, 1 at its ribs
-            float spine = exp(-(1.0 - mid) * (1.0 - mid) * 5.5);
-            float col = exp(-(1.0 - mid) * 9.0);
-            float facing = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
-            body = vec3(0.0, 0.012, 0.13) + vec3(0.0, 0.1, 0.85) * spine * (0.3 + 0.8 * shade) + vec3(0.0, 0.42, 1.2) * col * (0.4 + 0.7 * shade);
-            body *= 0.45 + 0.75 * facing;
-            cracks *= 1.15;
-          #endif
           totalEmissiveRadiance += (body + cracks) * (0.1 + 0.9 * uIgnite + 0.5 * uSurge);
         }`);
   };
-  mat.customProgramCacheKey = () => `cup-crystal-b-${fine ? 2 : 1}${v4 ? '-v4' : ''}`;
+  mat.customProgramCacheKey = () => `cup-crystal-b-${fine ? 2 : 1}`;
   mat.userData.u = u;
   return mat;
 }
 
 const _p = new THREE.Vector3();
 
-export function buildCup({ accent, renderer, detail = 1, v4 = false }) {
+export function buildCup({ accent, renderer, detail = 1 }) {
   const fine = detail > 0;
   const root = new THREE.Group();
   const body = new THREE.Group(); // everything that rises out of the pedestal
@@ -452,16 +388,9 @@ export function buildCup({ accent, renderer, detail = 1, v4 = false }) {
   const marbleMat = fine
     ? new THREE.MeshPhysicalMaterial({ map: marbleTexture(), metalness: 0.0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMap, envMapIntensity: 1.0 })
     : new THREE.MeshStandardMaterial({ map: marbleTexture(), metalness: 0.0, roughness: 0.14, envMap, envMapIntensity: 1.0 });
-  const gemMat = crystalMaterial(envMap, fine, v4);
-  if (v4) {
-    // silver that has been held and polished: finger smudges, fine wipe marks, a soft satin in places
-    chromeMat.roughness = 0.09;
-    chromeMat.envMapIntensity = 1.3;
-    worn(chromeMat, { scale: 0.9, smudge: 0.9, scratch: 0.28, tint: 0.06, light: false, local: true });
-    worn(marbleMat, { scale: 0.8, smudge: 0.7, scratch: 0.15, dust: 0.1, light: false, local: true });
-  }
+  const gemMat = crystalMaterial(envMap, fine);
 
-  const geo = cupGeometry(fine, v4);
+  const geo = cupGeometry(fine);
   const base = baseGeometry();
   const crystal = new THREE.Mesh(geo.crystal, gemMat);
   turn.add(crystal, new THREE.Mesh(geo.chrome, chromeMat), new THREE.Mesh(base.marble, marbleMat), new THREE.Mesh(base.metal, chromeMat));
@@ -500,12 +429,6 @@ export function buildCup({ accent, renderer, detail = 1, v4 = false }) {
     root,
     top: new THREE.Vector3(0, PED_TOP + H_TOTAL * SCALE, 0),
     arcRate: 0.7,
-    // v4: swap the studio reflections for the arena itself (a cube picture taken from the cup's place)
-    reflectHall(cube) {
-      const e = cupEnvironment(renderer, cube);
-      for (const m of [chromeMat, marbleMat, gemMat]) m.envMap = e;
-      envMap.dispose();
-    },
     pulse(time) { shockAt = time; },
     // where the lightning jumps: from the tip of one horn across the crown to another
     sample(from, to) {

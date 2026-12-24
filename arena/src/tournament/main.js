@@ -16,7 +16,8 @@ import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
-import { buildCup } from './cup.js';
+import { buildCup4 } from './cup4.js';
+import { buildChampion } from './champion.js';
 import { buildSparks } from './sparks.js';
 import { deckMaterial, loadStationLight, showLights } from './real.js';
 import { buildWorldFeed } from './screens.js';
@@ -356,8 +357,13 @@ async function boot() {
   const trophyDetail = q.mobile || q.profile === 'light' ? 0 : 1;
   const trophy = params.has('reactor')
     ? buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: trophyDetail, variant: REACTOR })
-    : buildCup({ accent: ACCENT.hex, renderer, detail: trophyDetail, v4: true });
+    : buildCup4({ renderer, detail: trophyDetail, type: bufferType });
   scene.add(trophy.root);
+  // the champion stands over it in light (?nochamp leaves him out)
+  const champion = trophy.geo && !params.has('nochamp') ? buildChampion({ cup: trophy.geo, detail: trophyDetail }) : null;
+  const CHAMP = { size: 1.7, y: trophy.top.y + 0.05 };
+  let champPower = 1;
+  if (champion) { champion.root.position.y = CHAMP.y; champion.root.scale.setScalar(CHAMP.size); champion.root.visible = false; scene.add(champion.root); }
   let ignited = false;
   // v2.2: the lightning is electric blue, like the light inside the crystal
   const sparks = buildSparks({ accent: params.has('reactor') ? ACCENT.hex : 0x4da6ff, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
@@ -540,7 +546,7 @@ async function boot() {
   const inv = new THREE.Matrix4();
   const hit = new THREE.Vector3();
   const deskBox = new THREE.Box3(new THREE.Vector3(-1.12, 0, -0.45), new THREE.Vector3(1.12, 1.5, 1.75));
-  const cupBox = new THREE.Box3(new THREE.Vector3(-1.25, DIM.stageH, -1.25), new THREE.Vector3(1.25, 5.3, 1.25));
+  const cupBox = new THREE.Box3(new THREE.Vector3(-1.25, DIM.stageH, -1.25), new THREE.Vector3(1.25, champion ? CHAMP.y + 4.6 : 5.3, 1.25)); // the champion counts as the trophy
   function under(x, y) { // team index, 'cup' or -1
     ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera);
     let best = -1, d = 1e9;
@@ -676,6 +682,14 @@ async function boot() {
     if (seq >= 3.15 && !ignited) { ignited = true; trophy.pulse(time); }
     trophy.update({ time, dt, rise, ignite, surge, motion });
     trophy.faceName(camera, dt, motion);
+    if (champion) {
+      // full strength on the stage, a little quieter while the banners or a desk have the floor
+      champPower = damp(champPower, posing ? 0 : state.mode === 'grid' ? 0.75 : 1, MOTION ? 3 : 99, dt);
+      champion.root.scale.setScalar(set.tall ? CHAMP.size * 1.22 : CHAMP.size);
+      champion.sparkSize(viewH * renderer.getPixelRatio() * 0.026);
+      const up = champion.update({ time, dt, on: seq > 4.0 && !posing, power: champPower, surge, face: Math.atan2(camera.position.x, camera.position.z), motion });
+      if (up && state.mode !== 'team') { trophy.pulse(time); for (let k = 0; k < 3; k++) trophyArc(null, { width: 0.06, sparks: 14 }); }
+    }
 
     // ambient crackle: a hint from the stands, busy during the power-up, then calm
     const rate = posing ? 0 : seq < 0 ? (elapsed > 1.8 ? 0.9 : 0) : seq < 4.8 ? 8 : state.mode === 'team' ? (state.lean ? 0 : 0.35) : 4;
@@ -701,9 +715,20 @@ async function boot() {
       arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= veil; });
       arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uIntensity.value *= veil; });
     }
+    // light thrown through the champion would bleach him: the beams thin out while he stands there
+    if (champion && champion.root.visible) {
+      const thin = 1 - 0.62 * champPower;
+      arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uIntensity.value *= thin; });
+      arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= thin; });
+      // the sign that runs round the stands passes right behind his head: it goes quiet on the stage
+      quiet = damp(quiet, state.mode === 'stage' || state.mode === 'drop' ? 0.22 : 1, MOTION ? 2 : 99, dt);
+      arena.anim.leds.forEach((l) => { if (l.group === 'ticker') l.mesh.material.uniforms.uIntensity.value *= quiet; });
+    }
     // on a tall screen the hanging screens would cover the headline: they rise out on the way in
     const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
-    arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
+    // elsewhere they go up a little to make headroom for the champion
+    const room = champion && !set.tall && seq > 0 ? (MOTION ? clamp01((seq - 1.2) / 2.2) : 1) : 0;
+    arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear) + 3.1 * room * room * (3 - 2 * room);
     // the rig's centre column flares as the trophy arrives, then stays soft behind it
     arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= (params.has("reactor") ? 0.16 : 0.03) + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge; // v2.2: almost off behind the cup, so nothing veils it
     if (dof) {
@@ -726,6 +751,7 @@ async function boot() {
     if (state.mode === 'grid' && !set.tall && !rig.busy(elapsed)) for (let i = 0; i < 10; i++) grid.fit(i, banners.rect(i, camera, innerWidth, innerHeight));
   }
   let reflFrame = 0;
+  let quiet = 1;
   let veil = 1;
 
   // #stats shows frame rate and render resolution for tuning
@@ -778,7 +804,7 @@ async function boot() {
   // v4: the silver mirrors this arena. One look round from the cup's place with every light on, taken
   // before the first frame is shown.
   if (trophy.reflectHall) {
-    const rt = new THREE.WebGLCubeRenderTarget(strong ? 512 : 256, { type: bufferType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const rt = new THREE.WebGLCubeRenderTarget(trophy.hallSize, { type: bufferType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const eye = new THREE.CubeCamera(0.2, 200, rt);
     eye.position.set(0, 3.4, 0);
     arena.update({ time: 3, power: powerAt(60, true), motion: 1, camera, viewHeight: 512, pixelRatio: 1 });

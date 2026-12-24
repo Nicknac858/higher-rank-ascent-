@@ -21,7 +21,8 @@ export function shots(aspect) {
   return {
     tall,
     gate: tall ? shot(0, 42, 10, [0, 5.2, 0], 58, 0.1) : shot(0, 28.5, 9.4, [0, 4.2, 0], 40, 0.12),
-    stage: tall ? shot(0, 23, 18.5, [0, 1.2, 0], 56, 0.11) : shot(0, 15.9, 8.7, [0, 1.8, 0], wideFov, 0.012),
+    // the trophy with the champion over it, the ten desks round their feet
+    stage: tall ? shot(0, 24, 16, [0, 3.7, 0], 53, 0.05) : shot(0, 17.8, 9.6, [0, 4.75, 0], Math.max(42, wideFov), 0),
     // over the shoulder of the empty chairs: both seats in the team's colour, both screens, the trophy beyond
     team: (a) => (tall
       ? deskShot(a, [1.36, 8.25, 3.08], [-0.1, 5.25, 1.62], 64, 0.09, { fd: 3.2, fr: 12, bk: 2.4, sway: 0.45 })
@@ -38,7 +39,8 @@ export function shots(aspect) {
     grid: shot(0, 15.6, 4.3, [0, 4.6, -4], f(42), 0, { fr: 60, sway: 0.6 }),
     // each team's picture for its banner: their screens, headset and lit keys from beside the seat
     portrait: (a) => deskShot(a, [0.98, 6.5, 2.5], [0.2, 4.95, 1.74], 48, 0, { fd: 2.0, fr: 9, bk: 3, sway: 0 }),
-    trophy: tall ? shot(0.5, 12.5, 4.0, [0, 3.0, 0], 52, 0.06) : shot(0.5, 10.2, 3.8, [0, 3.0, 0], 40, 0.065),
+    // from low down, looking up at the pair of them
+    trophy: tall ? shot(0.5, 17, 3.6, [0, 6.3, 0], 54, 0.03) : shot(0.5, 12.4, 3.3, [0, 5.5, 0], f(52), 0.02),
   };
 }
 
