@@ -309,5 +309,5 @@ html.no-gl .words strong { font-weight: 800; font-stretch: 125%; font-size: 34px
 
 /* narrower PC windows: the headline keeps clear of the logo on its left and the link on its right */
 @media (min-width: 761px) and (max-width: 1420px) and (min-aspect-ratio: 9/10) {
-  .headline { width: calc(100% - 2 * (var(--pad) + 214px)); font-size: clamp(15px, calc((100vw - 2 * (var(--pad) + 214px)) / 21), 46px); }
+  .headline { width: calc(100% - 2 * (var(--pad) + 214px)); font-size: clamp(15px, calc((100vw - 2 * (var(--pad) + 214px)) / 25.5), 46px); white-space: nowrap; }
 }
