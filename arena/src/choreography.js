@@ -16,10 +16,10 @@ const smooth = (a, b, x) => {
 // ox/oy: frame offset as a fraction of the view (negative ox moves the arena right).
 const KEYS = {
   desktop: [
-    { th: 0, r: 33.0, y: 6.6, ty: 4.2, fov: 40, ox: -0.085, oy: 0 },
-    { th: 26, r: 22.5, y: 4.6, ty: 6.4, fov: 41, ox: 0, oy: 0 },
-    { th: 64, r: 20.5, y: 6.2, ty: 7.0, fov: 41, ox: 0, oy: 0 },
-    { th: 106, r: 21.0, y: 8.2, ty: 6.8, fov: 41, ox: 0, oy: 0 },
+    { th: 0, r: 26.4, y: 5.3, ty: 4.7, fov: 43, ox: -0.125, oy: 0 },
+    { th: 30, r: 17.2, y: 4.3, ty: 4.7, fov: 42, ox: 0, oy: 0 },
+    { th: 72, r: 18.0, y: 5.6, ty: 4.6, fov: 42, ox: 0, oy: 0 },
+    { th: 112, r: 18.6, y: 7.2, ty: 4.3, fov: 42, ox: 0, oy: 0 },
     { th: 150, r: 27.0, y: 21.0, ty: 3.6, fov: 44, ox: -0.17, oy: 0.06 },
   ],
   mobile: [
@@ -134,7 +134,7 @@ const WAVES = (() => {
 const PATHS = {
   desktop: {
     enter: [1.45, -0.08, -13.0, 1.45, 0.05, -0.04],
-    focus: [0.27, 0.0, -9.6, -0.10, 0.0, 0.0],
+    focus: [0.56, 0.06, -10.2, -0.18, 0.0, 0.0],
     exit: [-1.45, 0.12, -12.0, -1.45, -0.05, 0.04],
   },
   mobile: {
@@ -179,7 +179,7 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
     return s;
   }
   // v2.2: the first pane (the prize) rests higher and further off, so the real cup on the stage is in clear view
-  const focus = i === 0 ? (mobile ? [0.0, 0.5, -12.5, 0.0, 0.0, 0.0] : [0.52, 0.24, -11.4, -0.16, 0.0, 0.0]) : path.focus;
+  const focus = i === 0 ? (mobile ? [0.0, 0.5, -12.5, 0.0, 0.0, 0.0] : [0.56, 0.1, -10.2, -0.18, 0.0, 0.0]) : path.focus;
   let a = focus;
   let b = focus;
   let kx = 0;

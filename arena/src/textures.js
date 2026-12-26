@@ -369,7 +369,7 @@ export function makeKeyboardTexture() {
 
 // Broadcast screens for the three services. Each carries a clear placeholder label.
 // `scale` draws the same 1280x720 layout at a higher pixel density (1.5 on desktop).
-export function makeScreenTexture(kind, scale = 1) {
+export function makeScreenTexture(kind, scale = 1, picture = null) {
   const W = 1280;
   const H = 720;
   const c = makeCanvas(Math.round(W * scale), Math.round(H * scale));
@@ -403,8 +403,8 @@ export function makeScreenTexture(kind, scale = 1) {
   }
 
   // stop tag (pane order on the page: the prize, the players, the backers = kinds 2, 1, 0)
-  font(g, 500, 22, MONO);
-  spacing(g, 5);
+  font(g, 500, 26, MONO);
+  spacing(g, 4);
   g.fillStyle = BLUE_HI;
   g.textBaseline = 'alphabetic';
   g.fillText(['03  /  WHO IS BEHIND IT', '02  /  WHO IS PLAYING', '01  /  WHAT IS AT STAKE'][kind], 74, 96);
@@ -463,15 +463,13 @@ export function makeScreenTexture(kind, scale = 1) {
     });
   } else {
     // The prize: the rank mark, large, over a plinth line.
-    drawChevrons(g, 690, 120, 300, 400, 3, BLUE_HI, 0.3);
-    g.fillStyle = 'rgba(47,125,255,0.7)';
-    g.fillRect(640, 536, 400, 12);
-    g.fillStyle = WHITE;
-    g.fillRect(690, 520, 300, 10);
+    // (the trophy's own portrait goes on last, over the lower third)
+    if (!picture) drawChevrons(g, 760, 120, 300, 400, 3, BLUE_HI, 0.3);
   }
 
   // lower third
-  const title = ['THE BACKERS', 'THE PLAYERS', 'THE PRIZE'][kind];
+  const sure = TEAMS.filter((t) => t.confirmed).length;
+  const title = ['SPONSOR SLOTS', `${sure} IN, ${TEAMS.length - sure} OPEN`, 'DUOS CHAMPION'][kind];
   const lt = g.createLinearGradient(0, H - 190, 0, H);
   lt.addColorStop(0, 'rgba(0,4,14,0)');
   lt.addColorStop(0.3, 'rgba(0,4,14,0.62)');
@@ -482,8 +480,16 @@ export function makeScreenTexture(kind, scale = 1) {
   g.fillRect(74, H - 112, 10, 74);
   g.fillStyle = WHITE;
   g.textBaseline = 'middle';
-  fitText(g, title, W - 220, 800, 64, DISPLAY, 'expanded');
+  fitText(g, title, kind === 2 ? 600 : W - 220, 800, 64, DISPLAY, 'expanded');
   g.fillText(title, 108, H - 74);
+  if (kind === 2 && picture) {
+    const glow = g.createRadialGradient(925, 340, 20, 925, 340, 400);
+    glow.addColorStop(0, 'rgba(110,60,255,0.42)');
+    glow.addColorStop(1, 'rgba(110,60,255,0)');
+    g.fillStyle = glow;
+    g.fillRect(480, 0, 800, H);
+    g.drawImage(picture, 925 - 330, 26, 660, 660);
+  }
 
   const t = finish(c, { mipmaps: true, premultiply: true });
   t.anisotropy = 16; // the panes turn edge-on; three clamps this to what the GPU supports

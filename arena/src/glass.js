@@ -273,7 +273,7 @@ export function glassMaterial({ map, W, H, r, corner, accent = 0x2f6dff, shared 
       uOpacity: { value: 1 },
       uEdge: { value: 1 },
       uSheen: { value: 0.06 },
-      uFaceDim: { value: 0.42 },
+      uFaceDim: { value: 0.13 },
       uSlide: { value: 0 },
       uKill: { value: new THREE.Vector4(0, 0, 0, 0) },
       ...fogUniforms,

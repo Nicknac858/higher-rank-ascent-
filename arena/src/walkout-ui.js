@@ -1,10 +1,13 @@
-// Walkout intro on the page: the pre-rendered video (PC or phone cut) starts by itself, without sound,
-// and cross-fades into the live arena on its last second. No button: "Skip intro" or Esc leaves early. The head script decides whether it runs
+// Walkout intro on the page: the pre-rendered video (PC or phone cut) starts by itself, without sound.
+// It covers the tunnel while the 3D gets ready; once you are out on the floor the live arena takes over on the
+// same camera path, mid-stride, so the walk ends at the real trophy and the real crowd. If the 3D is not ready
+// (or the device is on the light profile) the video simply plays on and cross-fades on its last second. No button: "Skip intro" or Esc leaves early. The head script decides whether it runs
 // (adds html.wo). Events to main.js: 'hr-walkout' with detail 'pause' | 'resume' | 'done'.
 import pcVideo from './walkout/walkout-pc.mp4?url';
 import phoneVideo from './walkout/walkout-phone.mp4?url';
 
 const RESUME_AT = 8.4; // seconds into the video: the arena starts drawing again underneath
+const LIVE_FROM = 3.8; // clear of the tunnel: from here the live camera can take over
 const FADE_AT = 9.3; // cross-fade to the live site (video is 10.2 s and lands on the opening view)
 
 export function initWalkout() {
@@ -49,6 +52,19 @@ export function initWalkout() {
     }, fast ? 480 : 950);
   }
 
+  // the live arena picks the walk up at the second the video has reached
+  function handOver() {
+    state = 'live';
+    const c0 = video.currentTime, t0 = performance.now();
+    const over = () => finish(true);
+    skipped = () => emit({ at: () => 1e9, over });
+    emit({ at: () => c0 + (performance.now() - t0) / 1000, over });
+    setTimeout(() => html.classList.add('wo-live'), 140); // two or three live frames are up before the video lets go
+    setTimeout(() => video.pause(), 900);
+  }
+  let skipped = null;
+  const leave = () => (state === 'live' ? skipped() : finish(true));
+
   // start straight away: muted video is allowed to play by itself everywhere
   state = 'playing';
   html.classList.add('wo-playing');
@@ -58,14 +74,15 @@ export function initWalkout() {
   // a slow connection shouldn't hold anyone at the door
   watchdog = setTimeout(() => finish(true), 6000);
   video.play().catch(() => finish(true));
-  skip.addEventListener('click', () => finish(true));
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') finish(true); });
+  skip.addEventListener('click', leave);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') leave(); });
   video.addEventListener('timeupdate', () => {
     if (state !== 'playing') return;
+    if (video.currentTime >= LIVE_FROM && video.currentTime < 8 && html.classList.contains('gl-ready') && !html.classList.contains('lite')) return handOver();
     if (video.currentTime >= RESUME_AT && !layer.dataset.resumed) { layer.dataset.resumed = '1'; emit('resume'); }
     if (video.currentTime >= FADE_AT) finish(false);
   });
-  video.addEventListener('ended', () => finish(false));
+  video.addEventListener('ended', () => { if (state === 'playing') finish(false); });
   video.addEventListener('error', () => { if (state === 'playing') finish(true); });
   return true;
 }

@@ -139,9 +139,12 @@ if (MOTION && !TEST) {
 
 // ---------- walkout intro ----------
 let walkoutPaused = false;
+// the intro's second half is live: seconds into the walk, handed over by the video (walkout-ui.js)
+let walk = null;
 document.addEventListener('hr-walkout', (e) => {
   if (e.detail === 'pause') walkoutPaused = true;
   if (e.detail === 'resume') walkoutPaused = false;
+  if (typeof e.detail === 'object') { walk = e.detail; walkoutPaused = false; }
   if (e.detail === 'done') { walkoutPaused = false; lenis?.start(); window.scrollTo(0, 0); }
 });
 if (initWalkout()) { lenis?.stop(); window.scrollTo(0, 0); }
@@ -357,9 +360,11 @@ async function boot() {
   const contentScene = new THREE.Scene();
   const contentPass = new GlassPass(contentScene, camera, { type: bufferType, backdrop: false, ssTarget: glassPass.ssTarget });
   // pane order follows the copy: the prize, the players, the backers (artwork kinds 2, 1, 0)
+  let prize = null;
+  try { prize = show.portrait(q.mobile ? 600 : 1000); } catch (e) { console.warn('prize picture', e); }
   const screens = [2, 1, 0].map((k) => {
     const mat = glassMaterial({
-      map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,
+      map: makeScreenTexture(k, screenScale, k === 2 ? prize : null), W: SW, H: SH, r: 0.035, corner: 0.16,
       accent: ACCENT ? ACCENT.hex : 0x2f6dff, shared: glassPass.uniforms,
     });
     const mesh = new THREE.Mesh(paneGeo, mat);
@@ -552,7 +557,13 @@ async function boot() {
     camT = MOTION ? damp(camT, targetT, 5.0, dt) : targetT;
     velocity = damp(velocity, (camT - prevT) / dt, 8, dt);
     prevT = camT;
-    renderFrame({ T: camT, time: now / 1000, elapsed: (now - startTime) / 1000, dt });
+    let step = null;
+    if (walk) {
+      step = walk.at();
+      if (step >= WALK.end) { walk.over(); walk = null; step = null; }
+      else { pointer.x = pointer.y = 0; startTime = Math.min(startTime, now - 30000); }
+    }
+    renderFrame({ T: camT, time: now / 1000, elapsed: (now - startTime) / 1000, dt, walk: step });
     updateDOM(camT, (now - startTime) / 1000);
     gov.sample(dtMs, now);
     updateStats(dtMs, now);
