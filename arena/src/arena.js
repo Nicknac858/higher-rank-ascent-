@@ -973,7 +973,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
       u.uOffset.value = (time * l.speed * motion) % 1;
       u.uBoot.value = P[l.group] ?? 1;
       if (l.base === undefined) l.base = u.uIntensity.value;
-      u.uIntensity.value = l.base * (1 - 0.32 * (P.screenFocus || 0));
+      u.uIntensity.value = l.base * (1 - 0.5 * (P.screenFocus || 0));
     }
     for (const s of anim.strips) {
       s.mat.uniforms.uTime.value = time;

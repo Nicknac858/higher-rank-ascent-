@@ -657,7 +657,7 @@ async function boot() {
     stage.update({ time, motion });
     banners.open(state.mode === 'grid', elapsed);
     banners.update({ now: elapsed, dt, time, hot: state.mode === 'grid' ? state.hover : -1, motion: MOTION, facing: set.tall ? ringShot(grid.place()).th : null });
-    const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
+    const lit = clamp01(elapsed - 0.8) * (0.62 + 0.38 * clamp01((seq - 0.8) / 1.8));
     // front-of-house wash: a low light from the stands, always over the viewer's shoulder, so the side
     // of a chair or desk that faces the camera has shape instead of going black
     {
@@ -693,6 +693,7 @@ async function boot() {
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
     arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= 0.3; });
     arena.anim.haloLight.intensity *= 0.3; // it washed the whole deck blue
+    arena.anim.beams.forEach((b) => { if (b.kind === 'wash') b.beam.material.uniforms.uIntensity.value *= 0.45; }); // they greyed the barricades and cases behind them
     roam.forEach((l) => { l.intensity *= 0.16; });
     floorU.uPoolCols.value.forEach((c) => c.multiplyScalar(0.12));
     // the banners get the room to themselves: the beams in front of them sink while they hang

@@ -141,6 +141,12 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
       trophy.update({ time, dt, rise: 1, ignite: up, surge: 0, motion });
       venue.update({ time, power: up, motion: !!motion });
       lights({ camera, lit: up * dim });
+      // looking into a lamp, its sheen greys the whole deck: ease that lamp off as you come round to face it
+      const r = Math.hypot(camera.position.x, camera.position.z) || 1;
+      for (const l of [show.key, show.back]) {
+        const facing = -(camera.position.x * l.position.x + camera.position.z * l.position.z) / (r * Math.hypot(l.position.x, l.position.z));
+        l.intensity *= 1 - 0.62 * THREE.MathUtils.smoothstep(facing, 0.1, 0.95);
+      }
       // seen from up in the rig the deck would throw both lamps straight back at the lens
       const high = THREE.MathUtils.smoothstep(camera.position.y, 11, 19);
       show.key.intensity *= 1 - 0.72 * high;

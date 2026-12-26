@@ -58,7 +58,9 @@ export function buildPeople(crowd, standing = []) {
         vec3 p = aBase + vec3(0.0, -0.78 - low * tall + (stand > 0.5 ? 0.0 : 0.16 * vUp + 0.14 * (a - 0.5)) + bob, 0.0) + right * (b - 0.5) * 0.22 + right * (position.x * size.x + sway) + vec3(0.0, uv.y * size.y, 0.0);
         // the stage lights the front rows; it falls off up the stands
         float rad = length(aBase.xz);
-        vLit = mix(vec3(0.16, 0.24, 0.62), vec3(0.42, 0.2, 0.62), smoothstep(-0.5, 0.5, sin(atan(aBase.x, aBase.z) * 2.0 + 0.6))) * (0.05 + 0.5 * exp(-max(rad - 25.0, 0.0) * 0.055)) * uPower;
+        vLit = mix(vec3(0.16, 0.24, 0.62), vec3(0.42, 0.2, 0.62), smoothstep(-0.5, 0.5, sin(atan(aBase.x, aBase.z) * 2.0 + 0.6))) * (0.08 + 0.58 * exp(-max(rad - 25.0, 0.0) * 0.045)) * uPower;
+        // anyone right in front of the lens is a dark shape against the show
+        float near = smoothstep(3.0, 13.0, distance(cameraPosition, aBase)); vLit *= 0.04 + 0.96 * near;
         // which side the hall's light catches them from
         vSun = sin(atan(aBase.x, aBase.z) * 3.0 + 1.1) > 0.0 ? 1.0 : -1.0;
         if (fract(a * 37.0) > 0.5) vSun = -vSun;
@@ -69,6 +71,7 @@ export function buildPeople(crowd, standing = []) {
         }
         float dA = abs(mod(atan(aBase.x, aBase.z) - uWave + 3.14159, 6.28318) - 3.14159);
         vSide += uWaveColor * exp(-dA * dA * uWaveWidth) * uWaveOn * 0.35;
+        vSide *= 0.12 + 0.88 * near;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float fd = uFogDensity * -mv.z;
         vFade = exp(-fd * fd * 1.6);

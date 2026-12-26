@@ -54,6 +54,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
   const samples = lite ? 0 : 4;
   const feeds = CAMS.map((c) => {
     const cam = new THREE.PerspectiveCamera(c.fov, 16 / 9, 0.3, 380);
+    cam.layers.enable(1); // the people in the stands
     const rt = new THREE.WebGLRenderTarget(W, H, { type, samples, depthBuffer: true });
     // mipmapped: a 640-wide picture on a monitor a few hundred pixels across stays clean, no shimmer
     rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -91,6 +92,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     const was = cheap.map((u) => u.value);
     cheap.forEach((u) => { u.value = 1; });
     hazes.forEach((h) => { h.visible = false; });
+    arena.anim.dust.visible = false;
 
     renderer.setRenderTarget(f.rt);
     renderer.clear();
@@ -98,6 +100,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
 
     cheap.forEach((u, i) => { u.value = was[i]; });
     hazes.forEach((h) => { h.visible = true; });
+    arena.anim.dust.visible = true;
 
     crowdU.uScale.value = scale;
     flareU.uScale.value = fscale;

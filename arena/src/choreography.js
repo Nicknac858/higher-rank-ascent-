@@ -16,7 +16,7 @@ const smooth = (a, b, x) => {
 // ox/oy: frame offset as a fraction of the view (negative ox moves the arena right).
 const KEYS = {
   desktop: [
-    { th: 0, r: 26.4, y: 5.3, ty: 4.7, fov: 43, ox: -0.125, oy: 0 },
+    { th: 0, r: 26.4, y: 5.3, ty: 4.7, fov: 43, ox: -0.16, oy: 0 },
     { th: 30, r: 17.2, y: 4.3, ty: 4.7, fov: 42, ox: 0, oy: 0 },
     { th: 72, r: 18.0, y: 5.6, ty: 4.6, fov: 42, ox: 0, oy: 0 },
     { th: 112, r: 18.6, y: 7.2, ty: 4.3, fov: 42, ox: 0, oy: 0 },

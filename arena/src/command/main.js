@@ -9,7 +9,7 @@ import {
   VignetteEffect, SMAAEffect, SMAAPreset, ChromaticAberrationEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
-import { buildCup } from '../tournament/cup.js';
+import { buildShow } from '../show.js';
 import { fogUniforms } from '../materials.js';
 import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
@@ -98,11 +98,10 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT.css);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false });
   scene.add(arena.root);
-  // v2.2: the cup on the stage below, seen through the glass and on the camera feeds
-  const cup = buildCup({ accent: ACCENT.hex, renderer, detail: 0 });
-  scene.add(cup.root);
+  // the tournament's own stage, people and trophy, seen through the glass and on the camera feeds
+  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType, far: true });
   // the booth is its own scene, drawn over the arena: the arena's lights (a blue rim light that
   // ignores walls) stay outside, and the room's lights and reflections stay inside
   const room = buildRoom({ accent: ACCENT.hex, renderer, light: q.profile === 'light' });
@@ -468,8 +467,7 @@ async function boot() {
     // the show below is already running when you arrive
     const power = powerAt(elapsed + 8, !MOTION);
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
-    cup.update({ time, dt, rise: 1, ignite: 1, surge: 0, motion: MOTION ? 1 : 0 });
-    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.12;
+    show.update({ time, dt, power, camera, motion: MOTION ? 1 : 0 });
     if (primeFeeds) { feeds.prime(time); }
     // a struggling device drops to one camera feed a frame before giving up more resolution
     // while the camera glides the live feeds hold their last frame (1.7 s, nobody notices), so every

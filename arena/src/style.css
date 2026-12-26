@@ -72,7 +72,7 @@ html.no-gl .poster { display: block; }
   opacity: var(--veil-bottom);
   background:
     linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.42) 24%, rgba(0,0,0,0) 46%),
-    linear-gradient(to bottom, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 16%);
+    linear-gradient(to bottom, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.6) 8%, rgba(0,0,0,0) 20%);
 }
 .veil-side {
   opacity: var(--veil-side);

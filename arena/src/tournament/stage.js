@@ -4,7 +4,7 @@
 // two off, bottles and cans stand where they were put down, and surfaces are worn.
 import * as THREE from 'three';
 import { DIM, merge } from '../arena.js';
-import { leatherGrain, TEAM_KITS, TEAM_KEYCAPS } from '../gear/esports.js';
+import { leatherGrain, TEAM_KITS, TEAM_KEYCAPS, KEYBOARD, keyLegends } from '../gear/esports.js';
 import { SEATS, DESK_Y, chairGeos, chairPiping, deskGeos, deskLit, propGeos } from './station-geo.js';
 import { worn, applyLight } from './real.js';
 import floorChairUrl from './baked/floor-chair.png';
@@ -15,6 +15,7 @@ import { screenMaterial } from './screens.js';
 import { TEAMS, TEAM_ANGLE } from './teams.js';
 
 export const DESK_R = 5.2;
+const TOWERS = [[-0.1, 0.03], [0.71, -0.05]]; // where station-geo.js stands the two machines
 const CHAIR_Z = 1.0;
 
 function canvasTexture(w, h, draw) {
@@ -81,7 +82,8 @@ function slotMaterial(accentColor) {
         float grid = max(
           1.0 - smoothstep(0.0, fwidth(p.x * 3.0) * 1.2, abs(fract(p.x * 3.0) - 0.5)),
           1.0 - smoothstep(0.0, fwidth(p.y * 3.0) * 1.2, abs(fract(p.y * 3.0) - 0.5)));
-        float fill = inside * (grid * 0.05 + 0.015 + uHot * 0.09);
+        // picked: light comes in from the outline and is gone before the middle, so the deck still reads as lacquer
+        float fill = inside * (grid * 0.035 + 0.012 + uHot * 0.075 * exp(d * 7.0));
         // v4: at rest only the corner marks show, like tape on a stage; the whole slot lights up when picked
         float rest = 0.1 + 0.2 * uPower;
         float k = (line * (corner * 1.9 * rest + (0.55 + corner * 1.7) * 1.7 * uHot) * chase + glow * (0.12 + 2.0 * uHot)) * on
@@ -119,6 +121,29 @@ function canTexture(accent) {
     for (const x of [40, 296]) drawChevrons(g, x, 60, 110, 130, 3, accent, 0.36);
   });
 }
+// the front of a machine: three fans turning behind smoked glass, lit rings in the team's colour
+function fanFront(kit) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(kit) }, uPower: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vV, vN; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vV = cameraPosition - w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uPower, uTime; varying vec2 vUv; varying vec3 vV, vN;
+      void main(){
+        vec2 p = vec2((vUv.x - 0.5) * 0.186, vUv.y * 0.405);
+        float k = clamp(floor(p.y / 0.135), 0.0, 2.0); vec2 q = p - vec2(0.0, (k + 0.5) * 0.135);
+        float r = length(q), a = atan(q.y, q.x), px = fwidth(r);
+        float ring = smoothstep(0.0035 + px, 0.0, abs(r - 0.056)), halo = exp(-abs(r - 0.056) * 95.0);
+        float blade = smoothstep(0.15, 0.75, sin(a * 7.0 + r * 60.0 - uTime * (5.0 + k)));
+        float disc = smoothstep(0.054, 0.05, r) * smoothstep(0.014, 0.018, r);
+        vec3 lamp = mix(uColor, vec3(1.0), 0.12) * (0.8 + 0.2 * sin(a + uTime * 1.3 + k * 2.0));
+        vec3 c = vec3(0.004, 0.0045, 0.006) + lamp * uPower * (ring * 1.9 + halo * 0.32 + disc * blade * 0.10 * (0.4 + r * 16.0));
+        float mesh = 0.72 + 0.28 * step(0.3, fract(p.x * 260.0)) * step(0.3, fract(p.y * 260.0));
+        c *= mix(mesh, 0.86, smoothstep(0.0004, 0.0015, fwidth(p.x)));
+        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 4.0);
+        gl_FragColor = vec4(c + vec3(0.02, 0.026, 0.05) * f, 1.0);
+      }`,
+  });
+}
 // a loose glow of the monitor falling on the mat and desk in front of it
 function screenSpill(accent) {
   return new THREE.ShaderMaterial({
@@ -153,22 +178,35 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
   // ---------- materials: the arena's own, worn in ----------
   const grain = leatherGrain();
   const tune = (m, over, wear) => worn(Object.assign(m.clone(), over), wear);
-  const leather = tune(M.chair, { roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45, normalScale: new THREE.Vector2(0.8, 0.8) }, { scale: 2.3, smudge: 0.45, scratch: 0.2, dust: 0.25 });
-  const panel = worn(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.42, envMapIntensity: 0.9, normalMap: grain, normalScale: new THREE.Vector2(0.8, 0.8) }), { scale: 2.3, smudge: 0.45, scratch: 0.15, dust: 0.2 });
+  const leather = tune(M.chair, { roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45, normalScale: new THREE.Vector2(0.42, 0.42) }, { scale: 2.3, smudge: 0.45, scratch: 0.2, dust: 0.25 });
+  const panel = worn(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.42, envMapIntensity: 0.9, normalMap: grain, normalScale: new THREE.Vector2(0.42, 0.42) }), { scale: 2.3, smudge: 0.45, scratch: 0.15, dust: 0.2 });
   const metal = tune(M.chairMetal, { roughness: 0.34 }, { scale: 3.1, smudge: 0.5, scratch: 0.6, dust: 0.2 });
   const plastic = tune(M.plastic, { roughness: 0.46, color: new THREE.Color(0x1d2028) }, { scale: 2.7, smudge: 0.5, scratch: 0.35, dust: 0.35 });
   const keycap = worn(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.7 }), { scale: 6, smudge: 0.5, scratch: 0.05 });
   // the caps let the light under them through, brightest at the skirt: the team's colour, with a few
   // keys picked out in magenta (slide 5 of the proposal)
-  const keyU = { uKeys: { value: 0 } };
+  const keyU = { uKeys: { value: 0 } }, legend = { value: detail ? keyLegends() : null };
   {
     const wear = keycap.onBeforeCompile;
     keycap.onBeforeCompile = (sh, r) => {
       wear.call(keycap, sh, r);
       sh.uniforms.uKeys = keyU.uKeys;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGlow; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vKeyP = position; vKeyUp = normal.y;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeys; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp;')
+      sh.uniforms.tLegend = legend;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGlow; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp; varying float vCap;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vCap = dot(instanceColor, vec3(0.333)); vKeyP = position; vKeyUp = normal.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLegend; float inkOf; uniform float uKeys; varying vec3 vGlow; varying vec3 vKeyP; varying float vKeyUp; varying float vCap;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            inkOf = 0.0;
+            ${detail ? `
+            // the legends: found from where on the board this bit of cap is (either seat's keyboard)
+            vec2 b = vKeyP.xz - vec2(vKeyP.x < ${((SEATS[0] + SEATS[1]) / 2 - 0.06).toFixed(3)} ? ${(SEATS[0] - 0.06).toFixed(3)} : ${(SEATS[1] - 0.06).toFixed(3)}, 0.19);
+            b = vec2(b.x * ${Math.cos(0.03).toFixed(5)} - b.y * ${Math.sin(0.03).toFixed(5)}, b.x * ${Math.sin(0.03).toFixed(5)} + b.y * ${Math.cos(0.03).toFixed(5)});
+            inkOf = texture2D(tLegend, vec2(b.x / ${KEYBOARD.w} + 0.5, 0.5 - b.y / ${KEYBOARD.d})).r * smoothstep(0.6, 0.9, vKeyUp);` : ''}
+            float pale = smoothstep(0.2, 0.5, dot(diffuseColor.rgb, vec3(0.333)));
+            diffuseColor.rgb *= 1.0 - 0.55 * pale;                                      // light caps are grey plastic in a dark hall, not lamps
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.5), vec3(0.015), pale), inkOf); // dark print on light caps, light on dark
+          }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           {
             vec2 cell = floor(vec2(vKeyP.x, vKeyP.z) / 0.0191);
@@ -177,10 +215,10 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
             float top = smoothstep(0.35, 0.95, vKeyUp);
             g = pow(g, vec3(1.35));
             // lit skirts between dark tops; a few tops glow through
-            totalEmissiveRadiance += g * mix(0.85, 0.035 + 0.3 * step(0.8, h) + 0.05 * h, top) * uKeys;
+            totalEmissiveRadiance += g * (mix(0.85, 0.03 + 0.1 * step(0.8, h) + 0.03 * h, top) + 1.1 * inkOf * (1.0 - smoothstep(0.2, 0.5, vCap))) * uKeys;
           }`);
     };
-    keycap.customProgramCacheKey = () => 'keycap-lit';
+    keycap.customProgramCacheKey = () => `keycap-lit-${detail}`;
   }
   const mat = tune(M.matte, { roughness: 0.94, color: new THREE.Color(0x0b0c10) }, { scale: 5, smudge: 0.1, scratch: 0, dust: 0.15 });
   const body = worn(new THREE.MeshPhysicalMaterial({ color: 0x0d0e12, roughness: 0.42, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.8 }), { scale: 1.3, smudge: 0.75, scratch: 0.7, dust: 0.5, tint: 0.5 });
@@ -239,7 +277,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     // kit colours a shade deeper and dirtier than the lights: dyed leather, not a glowing swatch
     col.set(TEAM_KITS[i % TEAM_KITS.length]);
     const hsl = col.getHSL({});
-    col.setHSL(hsl.h, hsl.s * 0.8, Math.min(0.5, hsl.l) * 0.42);
+    col.setHSL(hsl.h, hsl.s * 0.8, Math.min(0.5, hsl.l) * 0.36);
     panelIM.setColorAt(i * 2, col);
     panelIM.setColorAt(i * 2 + 1, col);
     keycapIM.setColorAt(i, col.set(TEAM_KEYCAPS[i % TEAM_KEYCAPS.length]));
@@ -286,6 +324,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
   poolGeo.translate(0, 0.005, -0.38 - 0.475);
   const spillGeo = merge(SEATS.map((x) => { const g = flat(0.9, 0.5); g.translate(x, DESK_Y + 0.0045, 0.13); return g; }));
 
+  const fanGeo = merge(TOWERS.map(([x, turn]) => { const g = new THREE.PlaneGeometry(0.186, 0.405); g.translate(0, 0.246, 0.2162); g.rotateY(turn); g.translate(x, 0, -0.03); return g; }));
   const pods = TEAMS.map((team, i) => {
     const t = THREE.MathUtils.degToRad(TEAM_ANGLE[i]);
     const group = new THREE.Group();
@@ -305,6 +344,8 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     const add = (g, m, order = 0) => { const o = new THREE.Mesh(g, m); o.renderOrder = order; group.add(o); return o; };
     add(lit.screen, screenMat);
     add(lit.piping, pipingMat);
+    const fanMat = detail ? fanFront(kitCol.clone().lerp(new THREE.Color(accent), 0.15)) : null;
+    if (fanMat) add(fanGeo, fanMat);
     add(lit.keys, keyMat);
     seatPose[i].forEach((s) => { const o = add(pipe, threadMat); o.position.set(s.x, 0, s.z); o.rotation.y = s.turn; });
     add(stripGeo, stripMat);
@@ -320,7 +361,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     // a point on a chair, wherever that chair ended up
     const onChair = (k, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(chairM[i][k]);
     return {
-      team, i, angle: t, group, screenMat, pipingMat, threadMat, stripMat, edgeMat, plateMat, slot, pool, spill,
+      team, i, angle: t, group, screenMat, pipingMat, threadMat, fanMat, stripMat, edgeMat, plateMat, slot, pool, spill,
       power: 0, hot: 0,
       // where a card's lead line lands, and places electricity can strike
       anchor: world(0, 1.55, 0),
@@ -343,6 +384,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
       p.spill.uniforms.uPower.value = (p.power + 0.8 * p.hot) * flick;
       p.pipingMat.emissiveIntensity = 0.6 * p.power + 1.4 * p.hot;
       p.threadMat.emissiveIntensity = 0.9 * p.hot;
+      if (p.fanMat) { p.fanMat.uniforms.uPower.value = p.power * flick; if (motion) p.fanMat.uniforms.uTime.value = time; }
       p.stripMat.uniforms.uPower.value = p.power;
       p.stripMat.uniforms.uIntensity.value = 1.9 + 4.0 * p.hot;
       p.stripMat.uniforms.uTime.value = time;

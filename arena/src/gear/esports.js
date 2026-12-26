@@ -297,6 +297,33 @@ export function gamingKeyboard({ detail = 1 } = {}) {
   return { P, Kc, K, A };
 }
 
+// What is printed on the caps, laid out over the whole board seen from above (white on black).
+const LEGENDS = [
+  'Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Prt Scr Pau', '` 1 2 3 4 5 6 7 8 9 0 - = Back Ins Hm PgU', 'Tab Q W E R T Y U I O P [ ] \\ Del End PgD',
+  "Caps A S D F G H J K L ; ' Enter", 'Shift Z X C V B N M , . / Shift \u2191', 'Ctrl Win Alt _ Alt Fn Menu Ctrl \u2190 \u2193 \u2192',
+].map((r) => r.split(' '));
+export const KEYBOARD = { w: 0.36, d: 0.128 };
+export function keyLegends() {
+  const c = document.createElement('canvas'), k = 2048 / KEYBOARD.w;
+  c.width = 2048; c.height = 728;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  ROWS.forEach(([z, keys], r) => {
+    let x = -(18.25 * U) / 2;
+    keys.forEach(([w, gap], i) => {
+      x += gap * U;
+      const t = LEGENDS[r][i];
+      g.font = `700 ${t.length > 1 ? 24 : 46}px "Archivo HR", sans-serif`;
+      if (t !== '_') g.fillText(t, (x + (w * U) / 2 + KEYBOARD.w / 2) * k, (z + KEYBOARD.d / 2) * k);
+      x += w * U;
+    });
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 8;
+  return t;
+}
+
 // ---------------------------------------------------------------- mouse
 // Ergonomic right-handed shape (humped toward the back, flat base), split buttons, scroll wheel, side
 // buttons and a light at the back. Centre at the origin, +z toward the cable end (away from the player).
@@ -346,16 +373,16 @@ export function gamingHeadset({ detail = 1 } = {}) {
     ring.rotateX(Math.PI / 2);
     A.push(mv(ring, s * 0.075, 0.0325, 0.0));
     // yoke up to the band
-    Mt.push(mv(rb(0.008, 0.05, 0.012, 0.003, 1), s * 0.075, 0.04, -0.045, -0.5));
+    Mt.push(mv(rb(0.008, 0.05, 0.012, 0.003, 1), s * 0.075, 0.017, -0.055, -1.5));
   }
-  // the band arcs over between the cups, padded underneath
+  // the band lies back on the desk behind the cups, the way a headset is put down
   const band = new THREE.TorusGeometry(0.075, 0.009, detail ? 6 : 4, detail ? 24 : 12, Math.PI);
-  band.rotateX(-0.35);
-  P.push(mv(band, 0, 0.06, -0.06));
+  band.rotateX(-1.5);
+  P.push(mv(band, 0, 0.013, -0.07));
   const pad = new THREE.TorusGeometry(0.068, 0.007, 4, detail ? 18 : 10, Math.PI * 0.6);
   pad.rotateZ(Math.PI * 0.2);
-  pad.rotateX(-0.35);
-  L.push(mv(pad, 0, 0.06, -0.06));
+  pad.rotateX(-1.5);
+  L.push(mv(pad, 0, 0.013, -0.07));
   return { P, L, Mt, A };
 }
 
@@ -418,7 +445,8 @@ export function leatherGrain() {
   g.putImageData(img, 0, 0);
   grainTex = new THREE.CanvasTexture(c);
   grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping;
-  grainTex.anisotropy = 4;
+  grainTex.repeat.set(3.2, 3.2); // real grain is a millimetre or two, not a hammered dent
+  grainTex.anisotropy = 8;
   return grainTex;
 }
 

@@ -86,7 +86,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
   transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .invites { margin: 0; font-weight: 650; font-size: clamp(15px, 1.2vw, 19px); text-shadow: 0 2px 14px #000; }
-.tba { margin: 0; font: 400 11px/1.4 var(--mono); letter-spacing: 0.08em; color: var(--mute); text-align: center; }
+.tba { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: 0.06em; color: #c9d3ec; text-align: center; text-shadow: 0 0 6px #000, 0 1px 14px #000, 0 0 24px #000; }
 .arena-ui:not(.show-head) .headline, .arena-ui:not(.show-head) .deck { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
 .arena-ui:not(.show-head) .deck button { pointer-events: none; }
 
