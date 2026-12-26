@@ -7,7 +7,8 @@ import {
   SMAAEffect, SMAAPreset,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
-import { buildCup } from './tournament/cup.js';
+import { buildShow } from './show.js';
+import { N8AOPostPass } from 'n8ao';
 import { fogUniforms } from './materials.js';
 import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
@@ -333,11 +334,10 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT ? ACCENT.css : null);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT, walkout: TEST && q.profile === 'film' });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false });
   scene.add(arena.root);
-  // v2.2: the championship cup stands on the centre stage here too (it is the prize the page is about)
-  const cup = buildCup({ accent: ACCENT.hex, renderer, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
-  scene.add(cup.root);
+  // the same stage, people and trophy as the tournament page
+  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType });
 
   const SW = 4.8;
   const SH = 2.7;
@@ -399,6 +399,13 @@ async function boot() {
 
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  if (show.strong && !params.has('noao')) {
+    // corner shading measured on the live picture, as on the tournament page
+    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    Object.assign(ao.configuration, { aoRadius: 0.55, distanceFalloff: 0.6, intensity: 2.4, halfRes: true, gammaCorrection: false, transparencyAware: false });
+    ao.setQualityMode('Medium');
+    composer.addPass(ao);
+  }
   composer.addPass(glassPass);
   // Diagnostics via the URL hash (the only part of the URL the artifact host passes through), e.g.
   // #crack-nosmaa. crack: frame behind the glass in magenta; nosmaa / nosharp: drop those passes;
@@ -449,6 +456,7 @@ async function boot() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
+    show.setSize(w * dpr, h * dpr, (show.strong ? 0.5 : q.refl) * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
     viewH = h * dpr;
@@ -499,14 +507,13 @@ async function boot() {
     for (let i = 0; i < 3; i++) screenFocus = Math.max(screenFocus, serviceState(i, T).focus);
     power.screenFocus = screenFocus;
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
-    cup.update({ time, dt: dt || 0, rise: 1, ignite: Math.min(1, Math.max(0, power.stage)), surge: 0, motion: MOTION ? 1 : 0 });
-    cup.faceName(camera, dt || 0, MOTION ? 1 : 0);
-    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.12; // nothing veils the cup
+    show.update({ time, dt: dt || 0, power, camera, motion: MOTION ? 1 : 0 });
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (mobile ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) { reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []); }
+    show.reflect(camera);
     composer.render(dt);
   }
 
