@@ -69,6 +69,9 @@ export function buildWorldFeed(renderer, { width = 1024, steps = 64, every = 1 }
           float dif = max(dot(n, sun), 0.0), steep = smoothstep(0.82, 0.6, n.y);
           float tree = smoothstep(0.35, 0.75, 0.55 * ns(p.xz * 9.0) + 0.45 * ns(p.xz * 27.0)) * (1.0 - steep);
           vec3 g = mix(vec3(0.16, 0.34, 0.07), vec3(0.03, 0.13, 0.06), tree);
+          // close to the lens: blades, scrub and stones, so the ground holds up when you lean in
+          float close = exp(-s * 0.42), fine = 0.6 * ns(p.xz * 74.0) + 0.4 * ns(p.xz * 171.0);
+          g *= 1.0 + (fine - 0.5) * 1.5 * close; g = mix(g, g * vec3(1.5, 1.25, 0.7), step(0.72, fine) * close * 0.6);
           g = mix(vec3(0.52, 0.42, 0.28), g, smoothstep(0.03, 0.16, h));
           vec3 rock = mix(vec3(0.22, 0.18, 0.2), vec3(0.42, 0.33, 0.3), ns(vec2(p.y * 9.0, p.x + p.z)));
           col = mix(g, rock, steep); col = mix(col, vec3(0.9, 0.9, 1.0), smoothstep(2.0, 2.5, h + n.y * 0.4) * (1.0 - steep));

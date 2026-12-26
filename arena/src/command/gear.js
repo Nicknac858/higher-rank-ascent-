@@ -1,5 +1,6 @@
 // Production equipment for the booth, modelled to real proportions (metres). Each builder returns a
 // group in its own frame: origin on the desk top (or floor), +z toward the operator, +y up.
+import { worn } from '../tournament/real.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rbox } from '../arena.js';
@@ -7,7 +8,7 @@ import { makeKeyboardTexture } from '../textures.js';
 import { gamingKeyboard, gamingMouse } from '../gear/esports.js';
 
 export function gearMaterials(envIntensity = 1) {
-  return {
+  const M = {
     body: new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.48, metalness: 0.25, envMapIntensity: 0.7 * envIntensity }),
     satin: new THREE.MeshStandardMaterial({ color: 0x0c0d11, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.5 * envIntensity }),
     bezel: new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.22, metalness: 0.2, envMapIntensity: envIntensity }),
@@ -20,6 +21,8 @@ export function gearMaterials(envIntensity = 1) {
     keycap: new THREE.MeshStandardMaterial({ color: 0x17181e, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.6 * envIntensity }),
     rgb: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6f4dff).multiplyScalar(0.7), toneMapped: false }),
   };
+  for (const m of [M.body, M.satin, M.darkMetal]) worn(m, { scale: 1.9, smudge: 0.75, scratch: 0.6, dust: 0.3, tint: 0.4, light: false });
+  return M;
 }
 
 const mesh = (g, m) => new THREE.Mesh(g, m);

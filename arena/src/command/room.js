@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { rbox } from '../arena.js';
 import { stripMaterial } from '../materials.js';
+import { worn } from '../tournament/real.js';
 import { fabricTexture, carpetTexture, deskTexture, smudgeTexture, ceilingTexture } from './textures.js';
 
 export const BOOTH = { r: 40, y: 14 }; // booth floor, on the stage axis (angle 0)
@@ -143,6 +144,10 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
     channel: new THREE.MeshStandardMaterial({ color: 0x030304, roughness: 0.9, metalness: 0 }),
   };
 
+  // worked on, not showroom: hand marks, hairlines and a little dust in the light
+  worn(M.desk, { scale: 1.1, smudge: 0.9, scratch: 0.55, dust: 0.35, tint: 0.5, light: false });
+  worn(M.deskBody, { scale: 1.3, smudge: 0.7, scratch: 0.5, dust: 0.3, tint: 0.4, light: false });
+
   // strips that glow (and show up as reflections in the glass)
   const strips = [];
   const stripMats = new Map(); // one material per colour, so the strips can be merged
@@ -185,11 +190,13 @@ export function buildRoom({ accent = 0x9d00ff, renderer, light = false }) {
   const slotLen = slotZ1 - slotZ0;
   const slotMid = (slotZ0 + slotZ1) / 2;
   for (const x of slotX) {
-    const ch = new THREE.BoxGeometry(0.16, 0.07, slotLen + 0.06);
-    ch.translate(x, R.h - 0.03, slotMid);
+    // the middle line stops short, clear of the ON AIR sign
+    const cut = x === 0 ? 1.7 : 0;
+    const ch = new THREE.BoxGeometry(0.16, 0.07, slotLen + 0.06 - cut);
+    ch.translate(x, R.h - 0.03, slotMid + cut / 2);
     add(ch, M.channel);
-    const g = new THREE.BoxGeometry(0.05, 0.01, slotLen);
-    g.translate(x, R.h - 0.07, slotMid);
+    const g = new THREE.BoxGeometry(0.05, 0.01, slotLen - cut);
+    g.translate(x, R.h - 0.07, slotMid + cut / 2);
     strip(g, 0xe2eaff, 2.2);
   }
   {
