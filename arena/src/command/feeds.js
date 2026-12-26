@@ -45,7 +45,7 @@ export function switcherAt(t) {
   return { pgm: 1, pvw: 2, into: 0, left: 1, cut: 0 };
 }
 
-export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType }) {
+export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType, people = null }) {
   const lite = quality.mobile || quality.profile === 'light';
   const lightProfile = quality.profile === 'light';
   // phones 320 wide; built-in graphics 480 (fill is cheap at this size, draw calls are what cost)
@@ -93,6 +93,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     cheap.forEach((u) => { u.value = 1; });
     hazes.forEach((h) => { h.visible = false; });
     arena.anim.dust.visible = false;
+    if (people && lite) people.visible = f.id === 5; // phones and built-in graphics: figures only in the crowd shot
 
     renderer.setRenderTarget(f.rt);
     renderer.clear();
@@ -101,6 +102,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     cheap.forEach((u, i) => { u.value = was[i]; });
     hazes.forEach((h) => { h.visible = true; });
     arena.anim.dust.visible = true;
+    if (people) people.visible = true;
 
     crowdU.uScale.value = scale;
     flareU.uScale.value = fscale;

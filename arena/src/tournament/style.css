@@ -306,3 +306,8 @@ html.no-gl .grid li { position: static; height: 76px; }
 html.no-gl .card { background: rgba(6,7,13,0.88); border-right: 4px solid var(--kit); }
 html.no-gl .words { display: flex; align-items: center; gap: 16px; padding: 0 18px; font-size: 16px; }
 html.no-gl .words strong { font-weight: 800; font-stretch: 125%; font-size: 34px; }
+
+/* narrower PC windows: the headline keeps clear of the logo on its left and the link on its right */
+@media (min-width: 761px) and (max-width: 1420px) and (min-aspect-ratio: 9/10) {
+  .headline { width: calc(100% - 2 * (var(--pad) + 214px)); font-size: clamp(15px, calc((100vw - 2 * (var(--pad) + 214px)) / 21), 46px); }
+}

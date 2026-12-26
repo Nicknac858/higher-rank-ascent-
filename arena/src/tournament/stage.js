@@ -355,13 +355,15 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     const pool = deskPool(accent);
     add(poolGeo, pool, 2);
     add(slotGeo, slot, 1);
+    // stitching, lit keys, mat edges and the glow on the desk: nothing you could make out from across the hall
+    const small = [1, 2, 3, 4, 5].map((k) => group.children[k]).concat(group.children.find((o) => o.geometry === spillGeo)).filter((o) => o.material !== fanMat && o.geometry !== stripGeo);
     group.updateMatrixWorld(true);
 
     const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(group.matrixWorld);
     // a point on a chair, wherever that chair ended up
     const onChair = (k, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(chairM[i][k]);
     return {
-      team, i, angle: t, group, screenMat, pipingMat, threadMat, fanMat, stripMat, edgeMat, plateMat, slot, pool, spill,
+      team, i, angle: t, group, small, screenMat, pipingMat, threadMat, fanMat, stripMat, edgeMat, plateMat, slot, pool, spill,
       power: 0, hot: 0,
       // where a card's lead line lands, and places electricity can strike
       anchor: world(0, 1.55, 0),

@@ -26,6 +26,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
   const people = buildPeople(arena.anim.crowd, floorCrowd(!weak));
   scene.add(stage.root, trophy.root, venue.root, people);
+  if (far) stage.pods.forEach((p) => p.small.forEach((o) => { o.visible = false; }));
 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

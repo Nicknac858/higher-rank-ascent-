@@ -109,7 +109,7 @@ async function boot() {
   roomScene.add(room.root);
   roomScene.environment = room.env;
   // live camera feeds of the arena for the booth's monitors, and the equipment that shows them
-  const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType });
+  const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType, people: show.people });
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // air, light and weight: shafts, haze at the glass, dust in and out of focus, contact shadows
   const depth = buildDepth({ room, placed: stations.placed, quality: q, accent: ACCENT.hex });

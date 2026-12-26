@@ -72,7 +72,9 @@ export function initWalkout() {
   video.muted = true;
   video.addEventListener('playing', () => clearTimeout(watchdog), { once: true });
   // a slow connection shouldn't hold anyone at the door
-  watchdog = setTimeout(() => finish(true), 6000);
+  // (a busy page can hear about 'playing' late: only a video that has not moved counts as stuck)
+  const stuck = () => { if (state === 'playing' && video.currentTime === 0) finish(true); };
+  watchdog = setTimeout(() => setTimeout(stuck, 1500), 5000);
   video.play().catch(() => finish(true));
   skip.addEventListener('click', leave);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') leave(); });
