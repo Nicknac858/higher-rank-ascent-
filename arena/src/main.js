@@ -337,7 +337,7 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT ? ACCENT.css : null);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, walkout: TEST && q.profile === 'film' }); // the tunnel exists only for the intro video
   scene.add(arena.root);
   // the same stage, people and trophy as the tournament page
   const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType });
