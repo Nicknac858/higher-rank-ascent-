@@ -149,19 +149,22 @@ export function switcher(M) {
   const pitch = 0.05;
   const x0 = -W / 2 + 0.06;
   const zRow = [0.1, 0.04, -0.03, -0.09];
-  const capGeo = rbox(0.034, 0.012, 0.034, 0.004);
-  const caps = new THREE.InstancedMesh(capGeo, M.key, cols * rows);
-  const ledGeo = new THREE.PlaneGeometry(0.026, 0.026);
+  const KS = 0.037; // the same clear, named keys as the director's console
+  const caps = new THREE.InstancedMesh(rbox(1, 0.35, 1, 0.1), clearCap(), cols * rows);
+  caps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cols * rows * 3), 3);
+  const ledGeo = new THREE.PlaneGeometry(KS * 0.9, KS * 0.9);
   ledGeo.rotateX(-Math.PI / 2);
   const leds = ledField(cols * rows, ledGeo);
+  const num = (k) => Array.from({ length: cols }, (_, i) => `${k}${i + 1}`);
+  wearFaces(leds, keyFaces([...num(''), ...num(''), 'KEY 1', 'KEY 2', 'DSK', 'PIP', 'CHR', 'LOGO', 'L3', 'BUG', 'RPLY', 'CLIP', 'CUE', 'LOOP', 'CUT', 'AUTO', 'MIX', 'WIPE', 'STING', 'FTB', 'IN', 'OUT', 'SET', 'CLR', 'BK', 'GO']));
   const m4 = new THREE.Matrix4();
   let n = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = x0 + c * pitch;
-      m4.makeTranslation(x, 0.031, zRow[r]);
+      m4.makeScale(KS, KS, KS).setPosition(x, 0.031, zRow[r]);
       caps.setMatrixAt(n, m4);
-      m4.makeTranslation(x, 0.0375, zRow[r]);
+      m4.makeTranslation(x, 0.031 + KS * 0.18, zRow[r]);
       leds.setMatrixAt(n, m4);
       n++;
     }
@@ -201,7 +204,6 @@ export function switcher(M) {
 
   const col = new THREE.Color();
   const amber = new THREE.Color(0xffb547);
-  const dimW = new THREE.Color(0x3b4256);
   let leverPos = 0;
   return {
     group,
@@ -210,12 +212,16 @@ export function switcher(M) {
       let k = 0;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          if (r === 0) col.set(c === pgm - 1 ? 0xff2a40 : dimW).multiplyScalar(c === pgm - 1 ? 2.2 : 0.5);
-          else if (r === 1) col.set(c === pvw - 1 ? 0x21e07a : dimW).multiplyScalar(c === pvw - 1 ? 1.8 : 0.5);
-          else col.copy(r === 2 && (c === 5 || c === 8) ? amber : dimW).multiplyScalar(r === 2 && (c === 5 || c === 8) ? 1.2 : 0.35 + 0.15 * Math.sin(t * 0.7 + c * 1.7 + r));
+          // every key has a lamp: the buses rest in their own colour, what is on air burns brighter
+          if (r === 0) col.setRGB(1.0, 0.07, 0.12).multiplyScalar(c === pgm - 1 ? 3.0 : 0.55);
+          else if (r === 1) col.setRGB(0.08, 0.95, 0.88).multiplyScalar(c === pvw - 1 ? 2.3 : 0.45);
+          else if (r === 2 && (c === 5 || c === 8)) col.copy(amber).multiplyScalar(1.7);
+          else col.setRGB(0.82, 0.88, 1.0).multiplyScalar(0.5 + 0.12 * Math.sin(t * 0.7 + c * 1.7 + r));
+          caps.setColorAt(k, col);
           leds.setColorAt(k++, col);
         }
       }
+      caps.instanceColor.needsUpdate = true;
       leds.instanceColor.needsUpdate = true;
       leverPos += (mix - leverPos) * 0.25;
       lever.position.z = 0.07 - 0.14 * leverPos;
@@ -272,6 +278,15 @@ function keyFaces(names) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return { tex: t, rows };
+}
+// each key of an instanced field shows its own cell
+function wearFaces(leds, faces) {
+  leds.material.map = faces.tex;
+  leds.material.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      { float n = float(gl_InstanceID); vMapUv = (vec2(mod(n, ${COLS}.0), ${faces.rows - 1}.0 - floor(n / ${COLS}.0)) + clamp(uv, 0.01, 0.99)) / vec2(${COLS}.0, ${faces.rows}.0); }`);
+  };
+  leds.material.customProgramCacheKey = () => `key-faces-${faces.rows}`;
 }
 // clear plastic caps: the lamp inside lights the skirt from below, smoke at the top, a wet highlight over it
 function clearCap() {
@@ -367,12 +382,7 @@ export function productionSwitcher(M) {
   const ledGeo = new THREE.PlaneGeometry(0.9, 0.9);
   ledGeo.rotateX(-Math.PI / 2);
   const leds = ledField(N, ledGeo);
-  leds.material.map = faces.tex;
-  leds.material.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      { float n = float(gl_InstanceID); vMapUv = (vec2(mod(n, ${COLS}.0), ${faces.rows - 1}.0 - floor(n / ${COLS}.0)) + clamp(uv, 0.01, 0.99)) / vec2(${COLS}.0, ${faces.rows}.0); }`);
-  };
-  leds.material.customProgramCacheKey = () => `key-faces-${faces.rows}`;
+  wearFaces(leds, faces);
   const glowGeo = new THREE.PlaneGeometry(2.6, 2.6);
   glowGeo.rotateX(-Math.PI / 2);
   const glow = new THREE.InstancedMesh(glowGeo, new THREE.MeshBasicMaterial({ map: keyGlowTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), N);
