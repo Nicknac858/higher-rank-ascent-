@@ -91,16 +91,16 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   }
   // the light the three screens throw into the room (one panel for all three)
   if (lightProfile) {
-    const l = new THREE.PointLight(0xbcc8ff, 1.8, 5.5, 2);
+    const l = new THREE.PointLight(0xaab8ff, 2.6, 5.5, 2);
     l.position.set(0, BY - 0.3, BZ + 0.6);
     root.add(l);
-    lights.push({ light: l, base: 1.8, key: 'pgm' });
+    lights.push({ light: l, base: 2.6, key: 'pgm' });
   } else {
-    const l = new THREE.RectAreaLight(0xbcc8ff, 1.35, 3 * BW + 0.18, BH);
+    const l = new THREE.RectAreaLight(0xaab8ff, 2.5, 3 * BW + 0.18, BH);
     l.position.set(0, BY, BZ + 0.03);
     l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt))); // shines where the screens face
     root.add(l);
-    lights.push({ light: l, base: 1.35, key: 'pgm' });
+    lights.push({ light: l, base: 2.5, key: 'pgm' });
   }
   const air = onAir(M);
   air.group.position.set(0, BY + BH / 2 + 0.13, BZ - 0.02);
@@ -213,7 +213,7 @@ export function buildStations({ room, feeds, quality, accentCss = '#9d00ff' }) {
   // the lit keys colour the desk round the switcher: red on the programme side, teal on the other
   if (!lightProfile) {
     for (const [x, hex] of [[-0.42, 0xff3048], [0.3, 0x2fe0d8]]) {
-      const l = new THREE.PointLight(hex, 0.16, 1.1, 2);
+      const l = new THREE.PointLight(hex, 0.5, 1.5, 2);
       l.position.set(x, PTOP + 0.2, R.tierZ + 0.62);
       root.add(l);
     }
