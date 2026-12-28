@@ -1,0 +1,14 @@
+// Cloudflare hosting for the live tournament site (tournament.higherrankmedia.com).
+// Cloudflare builds this folder from the branch claude/cloudflare-live: `npm run build`, then `npx wrangler deploy`.
+{
+  "name": "higher-rank-ascent",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}
