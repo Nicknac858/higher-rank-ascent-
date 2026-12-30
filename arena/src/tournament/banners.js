@@ -79,7 +79,7 @@ function faceTexture(team, i, scale) {
     else { const l = g.createLinearGradient(0, 0, 0, PH); l.addColorStop(0, kit); l.addColorStop(1, '#05060b'); g.globalAlpha = 0.4; g.fillStyle = l; g.fillRect(0, 0, W, PH); g.globalAlpha = 1; }
     if (!team.confirmed) {
       // an empty station waits: a little colour drained, the desk still easy to see
-      g.globalCompositeOperation = 'saturation'; g.globalAlpha = 0.42; g.fillStyle = '#808080'; g.fillRect(0, 0, W, PH); g.globalAlpha = 1;
+      g.globalCompositeOperation = 'saturation'; g.globalAlpha = 0.6; g.fillStyle = '#808080'; g.fillRect(0, 0, W, PH); g.globalAlpha = 1;
       g.globalCompositeOperation = 'multiply'; g.fillStyle = '#d3daf2'; g.fillRect(0, 0, W, PH);
     }
     g.globalCompositeOperation = 'source-over';
@@ -144,10 +144,10 @@ export function buildBanners({ M, weak }) {
     const art = faceTexture(team, i, weak ? 0.6 : 1);
     const g = new THREE.Group();
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tMap: { value: art.tex }, uOn: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uTime: { value: 0 }, uTap: { value: 0 }, uLive: { value: 0 }, uOrder: { value: i < 5 ? 4 - i : i - 5 }, uKit: { value: new THREE.Color(art.kit) }, uI: { value: i } },
+      uniforms: { tMap: { value: art.tex }, uOn: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uTime: { value: 0 }, uTap: { value: 0 }, uLive: { value: 0 }, uOrder: { value: i < 5 ? 4 - i : i - 5 }, uCalm: { value: team.confirmed ? 1 : 0.5 }, uKit: { value: new THREE.Color(art.kit) }, uI: { value: i } },
       vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vN, vV; uniform sampler2D tMap; uniform float uOn, uHot, uDim, uTime, uI, uTap, uLive, uOrder; uniform vec3 uKit;
+        varying vec2 vUv; varying vec3 vN, vV; uniform sampler2D tMap; uniform float uOn, uHot, uDim, uTime, uI, uTap, uLive, uOrder, uCalm; uniform vec3 uKit;
         const vec2 SIZE = vec2(${w.toFixed(3)}, ${h.toFixed(3)});
         void main(){
           vec2 uv = clamp(vUv, 0.0, 1.0);
@@ -160,7 +160,7 @@ export function buildBanners({ M, weak }) {
           // it asks to be picked: the team's colour breathes in from the frame, one banner after the next out from
           // the trophy, while two lights chase each other round the edge. The one in front does it strongest.
           vec2 p = uv * SIZE, q = min(p, SIZE - p); float e = min(q.x, q.y);
-          float breath = mix(0.55, 0.5 + 0.5 * sin(uTime * 2.1 - uOrder * 0.75), uLive), want = 0.5 + 0.9 * uHot;
+          float breath = mix(0.55, 0.5 + 0.5 * sin(uTime * 2.1 - uOrder * 0.75), uLive), want = (0.5 * uCalm + 0.9 * uHot); // open teams wait more quietly than confirmed ones
           c += uKit * (exp(-e * 7.5) * (0.08 + 0.46 * breath) + exp(-e * 38.0) * 0.7) * want * lit;
           float run = q.x < q.y ? (p.x < SIZE.x * 0.5 ? p.y : SIZE.y + SIZE.x + SIZE.y - p.y) : (p.y > SIZE.y * 0.5 ? SIZE.y + p.x : 2.0 * SIZE.y + 2.0 * SIZE.x - p.x);
           float tail = fract(uTime * 0.2 + uOrder * 0.13 - run / (SIZE.x + SIZE.y));
@@ -239,7 +239,7 @@ export function buildBanners({ M, weak }) {
         b.mat.uniforms.uTap.value = motion ? b.tap * b.tap : 0;
         b.mat.uniforms.uLive.value = motion ? 1 : 0;
         const breath = motion ? 0.5 + 0.5 * Math.sin(time * 2.1 - b.order * 0.75) : 0.55;
-        b.glowMat.uniforms.uGlow.value = on * (0.1 + 0.3 * breath) * (1 + (tall ? 0.25 : 1.3) * b.hot) * (1 - 0.75 * b.dim) + b.tap * (tall ? 0.25 : 0.6);
+        b.glowMat.uniforms.uGlow.value = on * (0.1 + 0.3 * breath) * (TEAMS[b.i].confirmed ? 1 : 0.4 + 0.6 * b.hot) * (1 + (tall ? 0.25 : 1.3) * b.hot) * (1 - 0.75 * b.dim) + b.tap * (tall ? 0.25 : 0.6);
         b.edgeMat.color.copy(b.kit).multiplyScalar(on * (0.7 + 0.9 * breath + 2.2 * b.hot) * (1 - 0.5 * b.dim));
       }
       root.visible = any;

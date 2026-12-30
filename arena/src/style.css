@@ -144,8 +144,14 @@ html.no-gl .poster { display: block; }
 .seam-line path { stroke-width: 1.6; stroke-linecap: round; transition: opacity 0.22s ease; }
 .seam-line .arc { opacity: 0; stroke-width: 2.1; }
 
-/* main actions: a faint pane at rest, a brighter line */
-.btn.primary .seam-glass, .btn.hot .seam-glass { opacity: 0.4; transform: none; -webkit-backdrop-filter: blur(8px) saturate(150%); backdrop-filter: blur(8px) saturate(150%); }
+/* main actions, the same on every page: lit violet glass, so the first thing to press is never in doubt.
+   Everything quieter stays words on a line. */
+.btn.primary .seam-glass, .btn.hot .seam-glass {
+  opacity: 1; transform: none;
+  background: linear-gradient(180deg, #8f5bff, #5a1fe0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 26px -10px #000;
+}
+.btn.primary, .btn.hot { text-shadow: 0 1px 2px rgba(40, 8, 120, 0.7); }
 .btn.primary .seam-line path, .btn.hot .seam-line path { stroke-width: 2; }
 .btn.primary .seam-line, .btn.hot .seam-line { filter: drop-shadow(0 0 4px rgba(192, 75, 255, 0.95)); }
 /* quieter links and the menu: a dimmer line until you point at them */
@@ -158,6 +164,7 @@ html.no-gl .poster { display: block; }
 .hot-edge { display: none; }
 
 @media (hover: hover) {
+  .btn.primary:hover .seam-glass, .btn.hot:hover .seam-glass { background: linear-gradient(180deg, #a578ff, #6a2ff0); }
   .seam:hover .seam-glass {
     opacity: 1; transform: none;
     -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.1); backdrop-filter: blur(14px) saturate(170%) brightness(1.1);
@@ -346,8 +353,8 @@ main { position: relative; z-index: 2; }
 
 /* the way into the tournament: a ticket-shaped tab ringed by every colour of the site, running like a lit LED edge */
 @property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.svc-link { display: inline-block; margin-top: 16px; padding-bottom: 5px; font: 600 14px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #fff; text-decoration: none; border-bottom: 2px solid var(--accent, #9d00ff); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.85); }
-.svc-link:hover, .svc-link:focus-visible { border-bottom-color: #fff; }
+.svc-link { margin-top: 20px; }
+.svc-link.ghost { margin-left: -14px; }
 .arena-tab {
   --spin: 0deg;
   position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 14px;

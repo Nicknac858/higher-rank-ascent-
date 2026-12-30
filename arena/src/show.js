@@ -85,44 +85,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
     show.back.intensity = 1500 * lit;
   }
 
-  // the trophy alone on a clear ground, for the glass window that shows the prize
-  function portrait(size = 900) {
-    const solo = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 1, 60), home = trophy.root.parent;
-    solo.environment = scene.environment;
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(-4, 8, 9);
-    solo.add(trophy.root, sun);
-    cam.position.set(4.6, 4.3, 12.6);
-    cam.lookAt(0, 3.42, 0);
-    trophy.update({ time: 7, dt: 0.6, rise: 1, ignite: 1, surge: 0, motion: 1 });
-    solo.updateMatrixWorld(true);
-    const rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.FloatType, samples: 4 });
-    const was = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
-    renderer.setRenderTarget(rt);
-    renderer.setClearAlpha(0);
-    renderer.clear();
-    renderer.render(solo, cam);
-    const px = new Float32Array(size * size * 4);
-    renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
-    renderer.setRenderTarget(was);
-    renderer.setClearAlpha(alpha);
-    rt.dispose();
-    home.add(trophy.root);
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const g = c.getContext('2d'), img = g.createImageData(size, size);
-    const film = (v) => { v = Math.max(0, v) * 0.8; v = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14); return 255 * Math.pow(Math.min(1, v), 1 / 2.2); };
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const i = ((size - 1 - y) * size + x) * 4, o = (y * size + x) * 4, a = Math.min(1, px[i + 3]);
-      for (let k = 0; k < 3; k++) img.data[o + k] = a > 0 ? film(px[i + k] / a) : 0;
-      img.data[o + 3] = 255 * a;
-    }
-    g.putImageData(img, 0, 0);
-    return c;
-  }
-
   return {
-    portrait,
     stage, trophy, venue, people, strong,
     setSize(w, h, k) {
       if (!mirror) return;

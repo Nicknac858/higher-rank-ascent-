@@ -1,7 +1,8 @@
 // Scroll story: T runs 0..4 (one unit per viewport of scroll).
 //   0   hero: low, in the floor seats, looking up at the stage and halo
-//   1-3 one service per unit: camera orbits and climbs while a broadcast screen
-//       swings in on a diagonal, settles, then swings out
+//   1   the prize: straight in through the gap between the front desks, to the foot of the trophy
+//   2-3 back out: the camera orbits and climbs while a broadcast screen swings in on a
+//       diagonal, settles, then swings out
 //   4   close: high above the rig, looking down on the stage
 import * as THREE from 'three';
 import { DIM } from './dims.js';
@@ -14,17 +15,17 @@ const smooth = (a, b, x) => {
 
 // th: orbit angle (deg), r: radius, y: height, ty: look-at height, fov: vertical fov,
 // ox/oy: frame offset as a fraction of the view (negative ox moves the arena right).
-const KEYS = {
+export const KEYS = {
   desktop: [
     { th: 0, r: 26.4, y: 5.3, ty: 4.7, fov: 43, ox: -0.16, oy: 0 },
-    { th: 30, r: 17.2, y: 4.3, ty: 4.7, fov: 42, ox: 0, oy: 0 },
+    { th: 9, r: 10.6, y: 2.9, ty: 3.75, fov: 38, ox: -0.05, oy: 0 },
     { th: 72, r: 18.0, y: 5.6, ty: 4.6, fov: 42, ox: 0, oy: 0 },
     { th: 112, r: 18.6, y: 7.2, ty: 4.3, fov: 42, ox: 0, oy: 0 },
     { th: 150, r: 27.0, y: 21.0, ty: 3.6, fov: 44, ox: -0.17, oy: 0.06 },
   ],
   mobile: [
     { th: 0, r: 41.0, y: 9.0, ty: 5.2, fov: 58, ox: 0, oy: 0.15 },
-    { th: 26, r: 31.0, y: 6.4, ty: 7.0, fov: 58, ox: 0, oy: 0.12 },
+    { th: 8, r: 12.2, y: 3.4, ty: 3.3, fov: 58, ox: 0, oy: 0.03 },
     { th: 64, r: 29.5, y: 7.4, ty: 7.4, fov: 58, ox: 0, oy: 0.12 },
     { th: 106, r: 30.0, y: 9.0, ty: 7.2, fov: 58, ox: 0, oy: 0.12 },
     { th: 150, r: 34.0, y: 24.0, ty: 3.0, fov: 58, ox: 0, oy: 0.2 },
@@ -143,6 +144,7 @@ const PATHS = {
     exit: [-1.6, 0.5, -13.0, -1.45, -0.05, 0.04],
   },
 };
+export const PRIZE = { desktop: [0.66, 0.14, -16.5, -0.26, 0.0, 0.0], mobile: [0.0, 0.62, -12.0, 0.0, 0.0, 0.0] };
 export const FOCUS_T = [1, 2, 3];
 
 const _p = new THREE.Vector3();
@@ -178,8 +180,8 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
     if (screen.spring) screen.spring.live = false;
     return s;
   }
-  // v2.2: the first pane (the prize) rests higher and further off, so the real cup on the stage is in clear view
-  const focus = i === 0 ? (mobile ? [0.0, 0.5, -10.4, 0.0, 0.0, 0.0] : [0.56, 0.1, -10.2, -0.18, 0.0, 0.0]) : path.focus;
+  // the prize: the real trophy fills the view, so its pane rests smaller, clear of it (higher on phones)
+  const focus = i === 0 ? (mobile ? PRIZE.mobile : PRIZE.desktop) : path.focus;
   let a = focus;
   let b = focus;
   let kx = 0;

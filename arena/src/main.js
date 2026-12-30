@@ -12,7 +12,7 @@ import { N8AOPostPass } from 'n8ao';
 import { fogUniforms } from './materials.js';
 import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
-import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.js';
+import { placeCamera, powerAt, placeScreen, serviceState, KEYS, PRIZE } from './choreography.js';
 import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
@@ -368,11 +368,9 @@ async function boot() {
   const contentScene = new THREE.Scene();
   const contentPass = new GlassPass(contentScene, camera, { type: bufferType, backdrop: false, ssTarget: glassPass.ssTarget });
   // pane order follows the copy: the prize, the players, the backers (artwork kinds 2, 1, 0)
-  let prize = null;
-  try { prize = show.portrait(q.mobile ? 600 : 1000); } catch (e) { console.warn('prize picture', e); }
   const screens = [2, 1, 0].map((k) => {
     const mat = glassMaterial({
-      map: makeScreenTexture(k, screenScale, k === 2 ? prize : null), W: SW, H: SH, r: 0.035, corner: 0.16,
+      map: makeScreenTexture(k, screenScale), W: SW, H: SH, r: 0.035, corner: 0.16,
       accent: ACCENT ? ACCENT.hex : 0x2f6dff, shared: glassPass.uniforms,
     });
     const mesh = new THREE.Mesh(paneGeo, mat);
@@ -607,6 +605,7 @@ async function boot() {
     window.__hr = {
       quality: q,
       screens,
+      keys: KEYS, prize: PRIZE, // for trying camera places by hand
       renderAt({ T = 0, time = 12, elapsed = 12, frames = 2, vel = 0 } = {}) {
         velocity = vel;
         for (let i = 0; i < frames; i++) renderFrame({ T, time: time + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });

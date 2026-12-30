@@ -369,7 +369,7 @@ export function makeKeyboardTexture() {
 
 // Broadcast screens for the three services. Each carries a clear placeholder label.
 // `scale` draws the same 1280x720 layout at a higher pixel density (1.5 on desktop).
-export function makeScreenTexture(kind, scale = 1, picture = null) {
+export function makeScreenTexture(kind, scale = 1) {
   const W = 1280;
   const H = 720;
   const c = makeCanvas(Math.round(W * scale), Math.round(H * scale));
@@ -441,21 +441,11 @@ export function makeScreenTexture(kind, scale = 1, picture = null) {
       word(t.confirmed ? 'Confirmed' : 'Open', x + HALF - 24, y + 44, 34, 250, t.confirmed ? '#e2efff' : '#a9d0ff', 'right');
     });
   } else {
-    // The prize: the trophy itself, as large as the window allows, and what it takes to win it.
-    if (picture) {
-      const glow = g.createRadialGradient(905, 352, 20, 905, 352, 430);
-      glow.addColorStop(0, 'rgba(120,70,255,0.5)');
-      glow.addColorStop(1, 'rgba(120,70,255,0)');
-      g.fillStyle = glow;
-      g.fillRect(440, 0, 840, H);
-      g.drawImage(picture, 905 - 356, 4, 712, 712);
-    } else drawChevrons(g, 760, 130, 300, 400, 3, BLUE_HI, 0.3);
-    word('Duos', X, 128, 104, 520);
-    word('champion', X, 226, 104, 520);
+    // The prize: the trophy itself stands beside this window, so it carries only what it takes to win it.
     [['10', 'teams'], ['20', 'players'], ['1', 'trophy']].forEach(([n, what], i) => {
-      const y = 378 + i * 104;
-      word(n, X + 140, y, 88, 140, i === 2 ? '#e7a6ff' : WHITE, 'right');
-      word(what, X + 172, y + 5, 52, 320, '#cfe2ff');
+      const y = 146 + i * 218;
+      word(n, X + 330, y, 200, 330, i === 2 ? '#e7a6ff' : WHITE, 'right');
+      word(what, X + 390, y + 14, 122, 740, '#dbe8ff');
     });
   }
 

@@ -126,7 +126,10 @@ html.cc-open-right .cc-brief { right: var(--pad); }
   filter: drop-shadow(0 0.05em 0 color-mix(in srgb, var(--accent) 70%, #10142a));
 }
 .cc-lead { margin: 14px 0 0; font-size: 17px; line-height: 1.45; color: var(--ink); }
-.cc-where { margin: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--body); }
+.cc-places { margin: 14px 0 0; display: grid; gap: 6px; }
+.cc-places div { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: baseline; }
+.cc-places dt { font-weight: 720; font-size: 15px; color: #fff; }
+.cc-places dd { margin: 0; font-size: 15px; line-height: 1.4; color: var(--body); }
 .cc-brief .cc-slots { gap: 7px; }
 .cc-slots li { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
 .cc-tier { font: 500 11px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
@@ -194,8 +197,8 @@ html.cc-toured .cc-hint { opacity: 0; }
 
 /* v2.2: on wide screens the heading moves to the top left, so nothing covers the director's console */
 @media (min-width: 761px) {
-  .cc-head { top: clamp(76px, 10.5vh, 104px); bottom: auto; }
-  .cc-title { transform-origin: 0% 0%; font-size: clamp(22px, min(2.3vw, 4.4vh), 38px); }
+  .cc-head { top: clamp(84px, 12.5vh, 136px); bottom: auto; }
+  .cc-title { transform-origin: 0% 0%; font-size: clamp(28px, min(3.2vw, 5.9vh), 56px); }
   .cc-sub { margin-top: 10px; font-size: 15px; }
   .cc-desks { margin-top: 14px; }
   .cc-shade {
