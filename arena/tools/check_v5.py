@@ -45,7 +45,7 @@ try:
             pg.evaluate("document.querySelector('.tba a').click()"); pg.wait_for_timeout(400)
             check(f'{label}: the stage line opens the invite form', pg.evaluate("document.querySelector('dialog.contact').open && document.querySelector('[name=kind]:checked').value") == 'player')
             seat = pg.evaluate("(() => { const v = document.querySelector('.team-view'); const d = (s) => getComputedStyle(v.querySelector(s)).display !== 'none'; const r = []; for (const c of ['', 'open-seat']) { v.classList.toggle('open-seat', !!c); r.push([d('.seat'), d('.lean')]); } return r; })()")
-            check(f'{label}: a taken desk offers Lean in, an open one the invite', seat == [[False, True], [True, False]], seat)
+            check(f'{label}: a taken desk offers Lean in, an open one the invite too (instead, on a phone)', seat == [[False, True], [True, label == 'PC']], seat)
             # Drop in, with the 3D page's own styles (the bug only showed there)
             pg.goto(f'{base}/tournament.html?nogl', wait_until='load'); pg.wait_for_selector('.open-grid')
             pg.evaluate("document.documentElement.classList.remove('no-gl')")

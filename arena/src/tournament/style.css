@@ -181,9 +181,14 @@ html:not(.no-gl) .card .words { display: none; }
 .held .knob { cursor: grabbing; box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 38px 5px rgb(var(--live) / 0.95), 0 12px 20px -5px #000; }
 .step:focus-visible, .stop:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 16px; }
 .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 12px; }
-/* a desk with a free seat offers the invite itself; where three buttons don't fit, it takes Lean in's place */
+/* a desk with a free seat offers the invite itself: over the other two buttons on a PC, beside them on a wide
+   screen, and in place of Lean in where there is only room for two */
 .team-view:not(.open-seat) .seat { display: none; }
-@media (max-width: 1599px) {
+@media (min-width: 1100px) and (max-width: 1719px) {
+  .open-seat .acts { display: grid; grid-template-columns: auto auto; justify-content: end; }
+  .open-seat .seat { grid-column: 1 / -1; order: -1; }
+}
+@media (max-width: 1099px) {
   .open-seat:not(.leaning) .lean, .open-seat.leaning .seat { display: none; }
 }
 /* .second: the quieter of two buttons side by side, in the same darker glass */
