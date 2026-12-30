@@ -95,6 +95,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .invites { margin: 0; font-weight: 650; font-size: clamp(15px, 1.2vw, 19px); text-shadow: 0 2px 14px #000; }
 .tba { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: 0.06em; color: #c9d3ec; text-align: center; text-shadow: 0 0 6px #000, 0 1px 14px #000, 0 0 24px #000; }
 .tba a { display: inline-block; margin: -12px 0; padding: 12px 6px; color: #fff; text-underline-offset: 4px; text-decoration-color: rgb(var(--violet-rgb, 160 110 255)); pointer-events: auto; }
+@media (min-width: 761px) { .tba { padding: 5px 46px; background: radial-gradient(closest-side, rgba(4, 3, 14, 0.92) 40%, rgba(4, 3, 14, 0.75) 72%, transparent); border-radius: 20px; } }
 .arena-ui:not(.show-head) .headline, .arena-ui:not(.show-head) .deck { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
 .arena-ui:not(.show-head) .deck button { pointer-events: none; }
 
