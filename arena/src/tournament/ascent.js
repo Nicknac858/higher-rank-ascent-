@@ -258,8 +258,8 @@ export function buildAscent({ renderer, detail = 1, type = THREE.HalfFloatType }
       const k = 1 - Math.pow(1 - rise, 3);
       body.visible = rise > 0.001;
       body.position.y = PED_TOP - (1 - k) * (HEIGHT + 0.1);
-      spin += dt * motion * (0.16 + 5.5 * surge); // only the crystals turn; the Drop in whips them round
-      u.uSpin.value = spin;
+      spin += dt * motion * 5.5 * surge; // only the crystals turn, by the clock; the Drop in whips them round
+      u.uSpin.value = time * motion * 0.16 + spin;
       const t = motion ? time : 3;
       // the chevrons lie low until the light comes on, then rise into place one after another, and breathe
       for (let j = 0; j < 4; j++) {
