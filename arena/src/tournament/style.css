@@ -146,6 +146,7 @@ html:not(.no-gl) .card .words { display: none; }
 .team-nav::before { background: radial-gradient(circle 118px at var(--x) 50%, rgb(var(--live) / 0.62), rgb(var(--live) / 0.16) 58%, transparent); }
 .team-nav::after { background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.2) 50%, transparent 58%) no-repeat 160% 0 / 60% 100%; animation: glint 4.6s ease-in-out infinite; }
 .team-nav.held::after { opacity: 0; }
+.team-nav.idle:not(.held)::before { opacity: 0; }
 @keyframes glint { 0%, 45% { background-position: -160% 0; } 85%, 100% { background-position: 260% 0; } }
 .step, .stop { border: 0; background: none; color: var(--ink); font-family: var(--sans); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* the arrows live inside the ends of the bar, lit with the colour of the team they lead to */

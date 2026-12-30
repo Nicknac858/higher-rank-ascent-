@@ -91,6 +91,21 @@ try:
             h = open(f'{dist}/{f}').read()
             check(f'{f}: new address, one title, description, one h1', 'vercel.app' not in h and f'rel="canonical" href="https://tournament.higherrankmedia.com{path}"' in h and h.count('<title>') == 1 and 'name="description"' in h and len(re.findall('<h1[ >]', h)) == 1)
         check('robots.txt, sitemap, icon', all(os.path.getsize(f'{dist}/{f}') > 50 for f in ('robots.txt', 'sitemap.xml', 'icon-512.png')))
+        # the intro comes in three codecs: the light ones only where a chip plays them, the plain one everywhere else
+        SAY = "navigator.mediaCapabilities.decodingInfo = (c) => { const k = c.video.contentType; %s; };"
+        yes = lambda codec: SAY % f"return Promise.resolve({{ supported: true, smooth: true, powerEfficient: k.includes('{codec}') }})"
+        for view, cut in ((dict(viewport={'width': 1280, 'height': 720}), 'pc'), (dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True), 'phone')):
+            for label, say, want in (('AV1 chip', yes('av01'), 'av1'), ('HEVC chip', yes('hvc1'), 'hevc'), ('no chip', yes('none'), ''), ('browser refuses to say', SAY % "return Promise.reject(new TypeError('no'))", ''), ('browser never answers', SAY % 'return new Promise(() => {})', '')):
+                cx = b.new_context(**view); cx.add_init_script(say); pg = cx.new_page(); films = []
+                pg.on('request', lambda r: '.mp4' in r.url and films.append(r.url))
+                pg.goto(f'{base}/index.html?nogl&walk', wait_until='domcontentloaded')
+                try: pg.wait_for_function("document.querySelector('.wo-video')?.currentTime > 1", timeout=20000); moved = True
+                except Exception: moved = False
+                src = films[0] if films else ''
+                check(f'intro, {cut}, {label}: gets the {want or "plain"} film', re.search(rf'walkout-{cut}{"[.]" + want if want else "-"}', src) and (want or not re.search('av1|hevc', src)), src)
+                # this test browser has no HEVC player, so that one also shows the way back to the plain film
+                check(f'intro, {cut}, {label}: ' + ('falls back to the plain film and plays' if want == 'hevc' else 'it plays'), moved and (want != 'hevc' or not re.search('av1|hevc', films[-1])), films)
+                cx.close()
         # the intro on a line that dies
         for label, stall in (('never starts', 0), ('dies partway', 1_500_000)):
             Host.stall = stall

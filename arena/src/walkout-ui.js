@@ -3,8 +3,31 @@
 // same camera path, mid-stride, so the walk ends at the real trophy and the real crowd. If the 3D is not ready
 // (or the device is on the light profile) the video simply plays on and cross-fades on its last second. No button: "Skip intro" or Esc leaves early. The head script decides whether it runs
 // (adds html.wo). Events to main.js: 'hr-walkout' with detail 'pause' | 'resume' | 'done'.
-import pcVideo from './walkout/walkout-pc.mp4?url';
-import phoneVideo from './walkout/walkout-phone.mp4?url';
+import pcAv1 from './walkout/walkout-pc.av1.mp4?url';
+import pcHevc from './walkout/walkout-pc.hevc.mp4?url';
+import pcH264 from './walkout/walkout-pc.mp4?url';
+import phoneAv1 from './walkout/walkout-phone.av1.mp4?url';
+import phoneHevc from './walkout/walkout-phone.hevc.mp4?url';
+import phoneH264 from './walkout/walkout-phone.mp4?url';
+
+// The same walk in three codecs. The first two run at 60 frames a second and are a fraction of the size, but only
+// help where a chip plays them: in software they would fight the 3D for the processor. The last plays anywhere.
+const CUTS = {
+  pc: { width: 1920, height: 1080, any: pcH264, best: [[pcAv1, 'av01.0.09M.10'], [pcHevc, 'hvc1.2.4.L123.B0']] },
+  phone: { width: 1080, height: 2340, any: phoneH264, best: [[phoneAv1, 'av01.0.12M.10'], [phoneHevc, 'hvc1.2.4.L150.B0']] },
+};
+async function pick({ width, height, any, best }) {
+  const ask = async () => {
+    for (const [url, codec] of best) {
+      const contentType = `video/mp4; codecs="${codec}"`;
+      const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width, height, bitrate: 4e6, framerate: 60 } });
+      if (can.supported && can.smooth && can.powerEfficient) return url;
+    }
+    return any;
+  };
+  // no answer, or a slow one: the version that plays anywhere
+  return Promise.race([ask().catch(() => any), new Promise((r) => setTimeout(r, 400, any))]);
+}
 
 const RESUME_AT = 8.4; // seconds into the video: the arena starts drawing again underneath
 const LIVE_FROM = 3.8; // clear of the tunnel: from here the live camera can take over
@@ -24,9 +47,6 @@ export function initWalkout() {
   const emit = (phase) => document.dispatchEvent(new CustomEvent('hr-walkout', { detail: phase }));
 
   const portrait = innerHeight / innerWidth > 1.25;
-  video.src = portrait ? phoneVideo : pcVideo;
-  video.preload = 'auto';
-  video.load();
 
   let state = 'idle';
   function finish(fast) {
@@ -83,7 +103,21 @@ export function initWalkout() {
     still += dt;
     if (still > (at === 0 ? 6000 : 2500)) finish(true);
   }, 250);
-  video.play().catch(() => finish(true));
+  const cut = portrait ? CUTS.phone : CUTS.pc;
+  let film = null;
+  function start(url) {
+    if (state !== 'playing') return; // already skipped
+    film = url;
+    video.preload = 'auto';
+    video.src = url;
+    video.play().catch(() => fail(url));
+  }
+  // a light film that won't start after all: the plain one. If that won't either, straight in to the site
+  function fail(url) {
+    if (state !== 'playing' || url !== film) return;
+    if (url !== cut.any && !video.currentTime) start(cut.any); else finish(true);
+  }
+  pick(cut).then(start);
   skip.addEventListener('click', leave);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') leave(); });
   video.addEventListener('timeupdate', () => {
@@ -93,6 +127,6 @@ export function initWalkout() {
     if (video.currentTime >= FADE_AT) finish(false);
   });
   video.addEventListener('ended', () => { if (state === 'playing') finish(false); });
-  video.addEventListener('error', () => { if (state === 'playing') finish(true); });
+  video.addEventListener('error', () => { if (video.error) fail(film); });
   return true;
 }
