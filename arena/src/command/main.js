@@ -157,6 +157,9 @@ async function boot() {
   const floorU = arena.floor.material.uniforms;
   const reflHide = [];
   if (q.reflHide) reflHide.push(...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh));
+  // phones: from up here the floor only mirrors the rig's light. People, desks and barricades in it were most
+  // of what a phone had to draw and could not be made out.
+  if (q.mobile) reflHide.push(show.stage.root, show.venue.root, show.people);
   if (q.cheap) {
     arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
     arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
@@ -192,14 +195,10 @@ async function boot() {
   let lastH = 0;
   let pendingResize = 0;
   let view = shot(innerWidth / innerHeight);
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
-  // At 60 Hz a frame can never come in under 16.7 ms, so the shared governor's "fast" mark (12 ms)
-  // is never reached and a step down would last the whole visit. Here, keeping up with the screen
-  // counts as fast, so resolution comes back once the frame rate does.
-  gov.fastMs = Math.max(17.8, q.targetMs * 0.75); // built-in graphics aim lower (36 ms), so recover at 27
-  // the booth is heavier than the home page: on a PC start one step below full resolution and earn
-  // the rest back when frames keep up, rather than starting too high and dropping
-  if (!q.mobile && q.profile === 'full' && !TEST) gov.step = 1;
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
+  // the booth is heavier than the home page: except on the strongest cards, a PC starts one step below its
+  // usual resolution and earns the rest back when frames keep up, rather than starting too high and dropping
+  if (!q.mobile && !q.ultra && q.profile === 'full' && !TEST) gov.step = Math.min(q.lastStep, Math.max(1, q.startStep));
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
@@ -485,7 +484,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (reflFrame % Math.max(q.mobile || q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
     css.render(cssScene, camera);
   }
@@ -516,7 +515,7 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
       }
     }
   }

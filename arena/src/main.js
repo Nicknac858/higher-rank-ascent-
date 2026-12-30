@@ -408,7 +408,7 @@ async function boot() {
     // corner shading measured on the live picture, as on the tournament page
     const ao = new N8AOPostPass(scene, camera, 4, 4);
     Object.assign(ao.configuration, { aoRadius: 0.55, distanceFalloff: 0.6, intensity: 2.4, halfRes: true, gammaCorrection: false, transparencyAware: false });
-    ao.setQualityMode('Medium');
+    ao.setQualityMode(q.ultra ? 'High' : 'Medium');
     composer.addPass(ao);
   }
   composer.addPass(glassPass);
@@ -443,7 +443,7 @@ async function boot() {
   // Resizing the canvas clears it. Requests are applied at the start of the next frame, before it
   // renders, so a quality step or window resize never leaves an empty (black) frame on screen.
   let pendingResize = 0;
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
   // Feature switches (used by the weak-GPU profile and the #bench run).
   const features = { dpr: null, reflection: true };
   function resize(force = false) {
@@ -461,7 +461,7 @@ async function boot() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
-    show.setSize(w * dpr, h * dpr, (show.strong ? 0.5 : q.refl) * gov.current.refl);
+    show.setSize(w * dpr, h * dpr, (q.ultra ? 0.75 : show.strong ? 0.5 : q.refl) * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
     viewH = h * dpr;
@@ -538,7 +538,7 @@ async function boot() {
     if (now - statsAt < 400) return;
     statsAt = now;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.profile} · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
   }
 
   let raf = 0;

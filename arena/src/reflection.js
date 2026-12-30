@@ -122,13 +122,14 @@ export function createReflection(renderer, { type = THREE.HalfFloatType } = {}) 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
     mirror.visible = false;
-    hide.forEach((o) => { o.visible = false; });
+    const hidden = hide.filter((o) => o.visible);
+    hidden.forEach((o) => { o.visible = false; });
     renderer.autoClear = true;
     renderer.setRenderTarget(rt);
     renderer.clear();
     renderer.render(scene, virtualCamera);
     mirror.visible = true;
-    hide.forEach((o) => { o.visible = true; });
+    hidden.forEach((o) => { o.visible = true; });
     blurPass(rt, blurA, 1, 0);
     blurPass(blurA, blurB, 0, 1);
     blurPass(blurB, blurA, 2, 0);

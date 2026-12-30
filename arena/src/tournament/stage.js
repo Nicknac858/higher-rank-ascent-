@@ -264,6 +264,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
   put(desk.pad, mat, deskM, { cast: false });
   put(desk.body, body, deskM);
   const keycapIM = put(desk.keycaps, keycap, deskM, { cast: false });
+  const fine = [keycapIM]; // too small to see from the booth
   const col = new THREE.Color();
   {
     const glow = new Float32Array(TEAMS.length * 3);
@@ -295,8 +296,7 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     const mats = (k) => lists[k].map((e) => e[0]);
     const tint = (im, k) => lists[k].forEach((e, i) => im.setColorAt(i, col.set(e[1]).multiplyScalar(0.7)));
     tint(put(pg.bottle, bottleMat, mats('bottle')), 'bottle');
-    put(pg.cap, capMat, mats('bottle'));
-    put(pg.can, canMat, mats('can'));
+    fine.push(put(pg.cap, capMat, mats('bottle')), put(pg.can, canMat, mats('can')));
     tint(put(pg.towel, towelMat, mats('towel')), 'towel');
   }
 
@@ -406,5 +406,5 @@ export function buildDuoStage({ accent, accentCss, materials: M, detail = 1, fee
     keyU.uKeys.value = keys / pods.length;
   }
 
-  return { root, pods, update };
+  return { root, pods, fine, update };
 }

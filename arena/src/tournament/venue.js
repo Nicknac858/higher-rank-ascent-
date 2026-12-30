@@ -13,8 +13,9 @@ const LANES = [0, 60, 120, 180, 240, 300]; // aisles through the floor crowd, de
 const rad = THREE.MathUtils.degToRad;
 
 const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); return g.translate(x, y, z); };
-const box = (w, h, d, r = 0.01) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
-const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
+let plain = false; // seen from the booth, a long way off: square edges, fewer sides
+const box = (w, h, d, r = 0.01) => (plain ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)));
+const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, plain ? Math.min(s, 8) : s);
 const join = (l) => mergeGeometries(l.map((g) => (g.index ? g.toNonIndexed() : g)));
 
 // metres of clear floor between a point and the nearest aisle
@@ -28,7 +29,7 @@ export function floorCrowd(dense) {
   let seed = 20261223;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const out = [];
-  const step = dense ? 0.62 : 0.8;
+  const step = [0.8, 0.62, 0.52][dense];
   for (let r = RAIL + 0.5; r < BACK; r += step * 1.12) {
     const n = Math.floor((Math.PI * 2 * r) / step);
     for (let i = 0; i < n; i++) {
@@ -42,7 +43,8 @@ export function floorCrowd(dense) {
   return out;
 }
 
-export function buildVenue({ M, strong }) {
+export function buildVenue({ M, strong, far = false }) {
+  plain = far;
   const root = new THREE.Group();
   const steel = worn(Object.assign(M.chairMetal.clone(), { roughness: 0.42 }), { scale: 2, smudge: 0.5, scratch: 0.6, light: false });
   const black = worn(new THREE.MeshStandardMaterial({ color: 0x0f1014, roughness: 0.55, metalness: 0.1 }), { scale: 1.5, smudge: 0.6, scratch: 0.7, dust: 0.6, light: false });
@@ -112,7 +114,7 @@ export function buildVenue({ M, strong }) {
   put(join([
     ...[-1, 1].flatMap((x) => [-1, 1].map((z) => at(box(0.035, 0.62, 0.035, 0.004), x * 0.55, 0.46, z * 0.3))),
     ...[0.155, 0.6, 0.765].flatMap((y) => [-1, 1].flatMap((s) => [at(box(1.12, 0.03, 0.03, 0.004), 0, y, s * 0.302), at(box(0.03, 0.03, 0.62, 0.004), s * 0.552, y, 0)])),
-    ...[-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0.16, 0.76].map((y) => at(new THREE.SphereGeometry(0.036, 12, 8), x * 0.55, y, z * 0.3)))),
+    ...[-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0.16, 0.76].map((y) => at(new THREE.SphereGeometry(0.036, far ? 5 : 12, far ? 4 : 8), x * 0.55, y, z * 0.3)))),
     ...[-0.24, 0.24].map((x) => at(box(0.13, 0.1, 0.014, 0.004), x, 0.4, 0.314)),
     ...[-1, 1].flatMap((x) => [-1, 1].map((z) => at(cyl(0.055, 0.055, 0.035, 16), x * 0.44, 0.06, z * 0.2, 0, 0, Math.PI / 2))),
   ]), steel, cases, true);

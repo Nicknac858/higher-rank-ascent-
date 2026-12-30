@@ -22,11 +22,12 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
   feed.all(20);
   const stage = buildDuoStage({ feed: feed.texture, accent: accent.hex, accentCss: accent.css, materials: arena.M, detail });
   const trophy = buildAscent({ renderer, detail, type });
-  const venue = buildVenue({ M: arena.M, strong });
+  const venue = buildVenue({ M: arena.M, strong, far });
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
-  const people = buildPeople(arena.anim.crowd, floorCrowd(!weak));
+  const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1));
   scene.add(stage.root, trophy.root, venue.root, people);
   if (far) stage.pods.forEach((p) => p.small.forEach((o) => { o.visible = false; }));
+  if (far && q.mobile) stage.fine.forEach((o) => { o.visible = false; });
 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

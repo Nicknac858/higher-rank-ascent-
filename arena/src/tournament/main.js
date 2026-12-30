@@ -348,7 +348,7 @@ async function boot() {
   scene.add(arena.root);
   const weak = q.mobile || q.profile === 'light';
   const strongCard = q.profile === 'full' && !q.mobile && q.tier >= 2;
-  const feed = buildWorldFeed(renderer, { width: q.mobile || !strongCard ? 960 : 2048, steps: weak ? 44 : 72, every: weak ? 4 : 1 });
+  const feed = buildWorldFeed(renderer, { width: q.mobile || !strongCard ? 960 : 2048, steps: weak ? 44 : q.ultra ? 96 : 72, every: weak ? 4 : 1 });
   feed.all(20);
   const stage = buildDuoStage({ feed: feed.texture, accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
@@ -392,7 +392,7 @@ async function boot() {
   scene.add(banners.root);
   const venue = buildVenue({ M: arena.M, strong });
   scene.add(venue.root);
-  const people = buildPeople(arena.anim.crowd, floorCrowd(!weak));
+  const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1));
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
   scene.add(people);
 
@@ -423,7 +423,7 @@ async function boot() {
     ao.configuration.halfRes = true;
     ao.configuration.gammaCorrection = false;
     ao.configuration.transparencyAware = false;
-    ao.setQualityMode('Medium');
+    ao.setQualityMode(q.ultra ? 'High' : 'Medium');
     composer.addPass(ao);
   }
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.85, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
@@ -432,7 +432,7 @@ async function boot() {
   // v2.2: a camera's shallow focus on capable graphics cards: whatever the shot is about stays sharp,
   // the far stands and anything right in front of the lens go soft. Off on phones and built-in graphics.
   const dof = (q.profile === 'full' && !q.mobile && q.tier >= 2 && !params.has('nodof')) || params.has('dof')
-    ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: 0.5 })
+    ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: q.ultra ? 0.75 : 0.5 })
     : null;
   if (dof) composer.addPass(new EffectPass(camera, dof));
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
@@ -460,7 +460,7 @@ async function boot() {
   let pendingResize = 0;
   let set = shots(innerWidth / innerHeight);
   const rig = createRig();
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
   const shotFor = () => {
     if (state.mode === 'gate') return set.gate;
     if (state.mode === 'team') return (state.lean ? set.lean : set.team)(stage.pods[state.team].angle);
@@ -522,7 +522,7 @@ async function boot() {
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
-    deckMirror.setSize(w * dpr, h * dpr, (strong ? 0.6 : q.refl) * gov.current.refl);
+    deckMirror.setSize(w * dpr, h * dpr, (q.ultra ? 0.85 : strong ? 0.6 : q.refl) * gov.current.refl);
     deckU.tRefl.value = deckMirror.sharp;
     deckU.tReflBlur.value = deckMirror.blurred;
     viewH = h * dpr;
@@ -758,7 +758,7 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
       }
     }
   }
