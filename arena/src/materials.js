@@ -135,7 +135,7 @@ export function stripMaterial({ color = 0x2f7dff, intensity = 3.0, segments = 0,
         float pulse = 0.88 + 0.12 * sin(uTime * 1.3 + vUv.x * 6.2831);
         vec3 col = uColor * uIntensity * on * seg * pulse;
         // fresh light flashes brighter right at the chase head
-        col += uColor * uIntensity * 2.0 * smoothstep(0.03, 0.0, abs(uPower * 1.03 - t)) * step(uPower, 0.999);
+        col += uColor * uIntensity * 2.0 * smoothstep(0.03, 0.0, abs(uPower * 1.03 - t)) * step(uPower, 0.999) * step(0.0005, uPower);
         float fogK = 1.0 - fogFactor(vDist) * 0.85;
         gl_FragColor = vec4(col * fogK + uFogColor * (1.0 - fogK), 1.0);
       }

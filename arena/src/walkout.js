@@ -174,26 +174,30 @@ export function buildTunnel(M, accentHex = null, floorMat = null) {
       const z = ARCH.first + k * ARCH.step;
       for (let i = 0; i + 1 < pts.length; i++) {
         const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0), an = Math.atan2(y1 - y0, x1 - x0);
-        const bar = (h, d, dz) => new THREE.BoxGeometry(L + (dz ? 0.03 : 0.1), h, d).rotateZ(an).translate((x0 + x1) / 2, (y0 + y1) / 2, z + dz);
-        steelG.push(bar(0.13, 0.2, 0));
-        const l = bar(0.042, 0.03, 0.1), uv = l.attributes.uv; // the face you see as you walk toward it
-        for (let q = 0; q < uv.count; q++) uv.setXY(q, k, 0);
+        const set = (b, dz) => b.rotateZ(an).translate((x0 + x1) / 2, (y0 + y1) / 2, z + dz);
+        steelG.push(set(new THREE.BoxGeometry(L + 0.1, 0.13, 0.2), 0));
+        const l = new THREE.BoxGeometry(L + 0.036, 0.05, 0.03), uv = l.attributes.uv; // the face you see as you walk toward it
+        for (let q = 0; q < uv.count; q++) uv.setXY(q, k, l.attributes.position.getY(q) / 0.025); // across the tube, -1..1
+        set(l, 0.1);
         ledG.push(l);
       }
     }
     g.add(new THREE.Mesh(merge(steelG), new THREE.MeshBasicMaterial({ color: 0x05060a })));
     g.add(new THREE.Mesh(merge(ledG), new THREE.ShaderMaterial({
       uniforms: { ...archU },
-      vertexShader: 'varying float vK; void main(){ vK = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying float vK; ${ARCH_GLSL} void main(){ float k = floor(vK + 0.5); gl_FragColor = vec4(mix(archCol(k), vec3(1.0, 0.92, 1.0), 0.55 * archRun(k)) * archOn(k) * (2.4 + 3.2 * archRun(k)), 1.0); }`,
+      vertexShader: 'varying float vK; varying float vA; void main(){ vK = uv.x; vA = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      // a neon tube: white-hot along the middle, its colour toward the edges
+      fragmentShader: `varying float vK; varying float vA; ${ARCH_GLSL} void main(){ float k = floor(vK + 0.5), run = archRun(k), c = exp(-vA * vA * 5.0);
+        vec3 col = archCol(k) * vec3(1.0, 0.55, 1.0) * (1.1 + 0.9 * run) + vec3(1.0, 0.8, 1.0) * c * (1.5 + 3.4 * run);
+        gl_FragColor = vec4(col * archOn(k), 1.0); }`,
     })));
   }
 
   // portal frame around the mouth (reveals up the sides and across the top)
   const frame = merge([
-    new THREE.BoxGeometry(0.06, T.h, 0.06).translate(-T.halfW - 0.03, T.h / 2, T.z0 - 0.02),
-    new THREE.BoxGeometry(0.06, T.h, 0.06).translate(T.halfW + 0.03, T.h / 2, T.z0 - 0.02),
-    new THREE.BoxGeometry(T.halfW * 2 + 0.12, 0.06, 0.06).translate(0, T.h + 0.03, T.z0 - 0.02),
+    new THREE.BoxGeometry(0.06, T.h, 0.06).translate(-T.halfW + 0.045, T.h / 2, T.z0 - 0.05),
+    new THREE.BoxGeometry(0.06, T.h, 0.06).translate(T.halfW - 0.045, T.h / 2, T.z0 - 0.05),
+    new THREE.BoxGeometry(T.halfW * 2 - 0.04, 0.06, 0.06).translate(0, T.h - 0.045, T.z0 - 0.05),
   ]);
   const portal = new THREE.Mesh(frame, stripMaterial({ color: 0xdde9ff, intensity: 3.2 }));
   g.add(portal);
