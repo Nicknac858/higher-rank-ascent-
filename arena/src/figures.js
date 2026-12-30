@@ -133,7 +133,7 @@ export async function buildFigures({ low = false, narrow = 1 } = {}) {
     lamp: at(box(0.064, 0.044, 0.004, 0.002), 0, 1.812 + dy, 0.236),
   });
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.46, metalness: 0.25, envMapIntensity: 1.1 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x06070f, roughness: 0.04, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 3.2, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 420] });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x06070f, roughness: 0.04, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 3.2, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xb9bfcc, roughness: 0.35, emissive: 0xdfe8ff, emissiveIntensity: 0.02 });
   for (const [dy, names] of [[0, ['shootA', 'shootC']], [-0.43, ['shootB']]]) {
     const who = CAST.filter((p) => names.includes(p.pose)), c = camera(dy);
@@ -154,7 +154,7 @@ export async function buildFigures({ low = false, narrow = 1 } = {}) {
 
   // time: seconds, for the swaying. t: seconds into the walk or -1. wz: where the walker is. k: how far they face the walkway
   function update({ time, wz, k, power = 1 }) {
-    rim.value.setRGB(0.95, 0.5, 1.7).multiplyScalar(0.2 + 0.8 * power);
+    rim.value.setRGB(0.95, 0.5, 1.7).multiplyScalar((0.2 + 0.8 * power) * (0.28 + 0.72 * k)); // strong while someone walks in; a quiet crowd after
     for (const { m, who } of groups) { who.forEach((p, i) => m.setMatrixAt(i, stand(p, time, wz, k, _m))); m.instanceMatrix.needsUpdate = true; }
   }
   return { root, update };

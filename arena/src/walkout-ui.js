@@ -79,7 +79,8 @@ export function initWalkout() {
     skipped = () => emit({ at: () => 1e9, over });
     emit({ at: () => c0 + (performance.now() - t0) / 1000, over });
     setTimeout(() => html.classList.add('wo-live'), 140); // two or three live frames are up before the video lets go
-    setTimeout(() => video.pause(), 900);
+    // the rest of the film isn't needed: stop it, and stop downloading it
+    setTimeout(() => { if (state !== 'live') return; video.pause(); video.removeAttribute('src'); video.load(); }, 900);
   }
   let skipped = null;
   const leave = () => (state === 'live' ? skipped() : finish(true));
