@@ -94,6 +94,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 }
 .invites { margin: 0; font-weight: 650; font-size: clamp(15px, 1.2vw, 19px); text-shadow: 0 2px 14px #000; }
 .tba { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: 0.06em; color: #c9d3ec; text-align: center; text-shadow: 0 0 6px #000, 0 1px 14px #000, 0 0 24px #000; }
+.tba a { display: inline-block; margin: -12px 0; padding: 12px 6px; color: #fff; text-underline-offset: 4px; text-decoration-color: rgb(var(--violet-rgb, 160 110 255)); pointer-events: auto; }
 .arena-ui:not(.show-head) .headline, .arena-ui:not(.show-head) .deck { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
 .arena-ui:not(.show-head) .deck button { pointer-events: none; }
 
@@ -179,6 +180,11 @@ html:not(.no-gl) .card .words { display: none; }
 .held .knob { cursor: grabbing; box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 38px 5px rgb(var(--live) / 0.95), 0 12px 20px -5px #000; }
 .step:focus-visible, .stop:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 16px; }
 .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 12px; }
+/* a desk with a free seat offers the invite itself; where three buttons don't fit, it takes Lean in's place */
+.team-view:not(.open-seat) .seat { display: none; }
+@media (max-width: 1599px) {
+  .open-seat:not(.leaning) .lean, .open-seat.leaning .seat { display: none; }
+}
 /* .second: the quieter of two buttons side by side, in the same darker glass */
 /* the way back, the same everywhere: a solid pane with the Higher Rank chevrons turned to point home */
 .btn.ret { gap: 11px; padding: 0 22px 0 17px; color: #fff; font-weight: 740; white-space: nowrap; }

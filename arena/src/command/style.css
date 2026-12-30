@@ -139,7 +139,7 @@ html.cc-open-right .cc-brief { right: var(--pad); }
 .cc-brief li { position: relative; padding-left: 20px; font-size: 15px; line-height: 1.5; color: var(--body); }
 .cc-brief li::before { content: ''; position: absolute; left: 0; top: 0.72em; width: 10px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .cc-turn { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 15px; color: var(--ink); }
-.cc-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
+.cc-brief-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px; margin-top: 18px; }
 .cc-brief-actions .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
 .cc-back { position: relative; isolation: isolate; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--mute); font: 500 13px/1 var(--sans); cursor: pointer; }
 .cc-back:hover { color: var(--ink); }
@@ -152,7 +152,7 @@ html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-
   .cc-desks .cc-dot { display: none; }
   .cc-brief, html.cc-open-left .cc-brief, html.cc-open-right .cc-brief {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none;
-    max-height: 56vh; max-height: 56svh; border-radius: 22px 22px 0 0;
+    max-height: 66vh; max-height: 66svh; border-radius: 22px 22px 0 0;
     padding: 18px var(--pad) calc(18px + env(safe-area-inset-bottom, 0px));
     animation-name: cc-sheet-in; animation-delay: 0.7s;
   }
@@ -198,7 +198,7 @@ html.cc-toured .cc-hint { opacity: 0; }
 /* v2.2: on wide screens the heading moves to the top left, so nothing covers the director's console */
 @media (min-width: 761px) {
   .cc-head { top: clamp(84px, 12.5vh, 136px); bottom: auto; }
-  .cc-title { transform-origin: 0% 0%; font-size: clamp(28px, min(3.2vw, 5.9vh), 56px); }
+  .cc-title { transform-origin: 0% 0%; font-size: clamp(28px, min(2.9vw, 5.4vh), 52px); }
   .cc-sub { margin-top: 10px; font-size: 15px; }
   .cc-desks { margin-top: 14px; }
   .cc-shade {

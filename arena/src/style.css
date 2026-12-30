@@ -111,7 +111,7 @@ html.no-gl .poster { display: block; }
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75);
   transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s;
 }
-.btn { min-height: 50px; padding: 0 22px; font-weight: 680; font-size: 15px; letter-spacing: 0.01em; }
+.btn { min-height: 50px; padding: 0 22px; font-family: var(--sans); font-weight: 680; font-size: 15px; letter-spacing: 0.01em; }
 .btn.primary, .btn.hot { color: #fff; font-weight: 720; }
 .btn:focus-visible, .menu a:focus-visible, .skip-dive:focus-visible, .cc-back:focus-visible { border-radius: 15px; outline-offset: 2px; }
 

@@ -51,7 +51,7 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
     nav.style.setProperty('--live', c);
     nav.style.setProperty('--x', `${(rail.offsetLeft + px).toFixed(1)}px`);
     // how far the next number has to step aside to stand clear of the knob, however tight the bar is
-    const clear = Math.max(9, knob.offsetWidth / 2 + 13 - pitch);
+    const clear = Math.max(9, knob.offsetWidth / 2 + 16 - pitch);
     stops.forEach(({ b, n }, i) => {
       const d = i - x, a = Math.abs(d);
       const room = i === 0 || i === N - 1 ? Math.min(clear, pitch / 2 + pad - 10) : clear; // the end ones stay off the arrows

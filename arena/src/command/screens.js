@@ -345,6 +345,7 @@ export const overlays = {
     });
     const rem = Math.max(0, s.segLeft);
     label(g, `NEXT: ${items[(cur + 1) % items.length].toUpperCase()} IN ${Math.floor(rem / 60)}:${String(Math.floor(rem % 60)).padStart(2, '0')}`, 16, H - 20, { size: 18, color: AMBER });
+    label(g, 'SAMPLE', W - 16, H - 20, { size: 15, color: DIM, align: 'right' });
     sheen(g, W, H);
   },
   // producer: programme and preview side by side with comms keys

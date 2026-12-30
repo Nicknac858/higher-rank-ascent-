@@ -10,7 +10,7 @@ export const kitCss = (i) => `#${TEAM_KITS[i % TEAM_KITS.length].toString(16).pa
 // what the bar says before a banner is picked out
 export function lineupWords() {
   const n = TEAMS.filter((t) => t.confirmed).length, left = TEAMS.length - n;
-  return { num: String(TEAMS.length), head: 'The lineup', line: `${word(n)} confirmed${left ? `, ${word(left).toLowerCase()} open` : ''}. Pick a banner.` };
+  return { num: String(TEAMS.length), head: 'Teams', line: `${word(n)} confirmed${left ? `, ${word(left).toLowerCase()} open` : ''}. Pick a banner.` };
 }
 
 export function teamSummary(team) {

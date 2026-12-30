@@ -145,6 +145,7 @@ function teamBar(i) {
   teamEl.querySelector('.who-num').textContent = String(TEAMS[i].id).padStart(2, '0');
   teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
   teamEl.querySelector('.who p').textContent = teamSummary(TEAMS[i]);
+  teamEl.classList.toggle('open-seat', TEAMS[i].seats.some((s) => !s) && !TEAMS[i].confirmed); // a free seat asks for you
   teamEl.querySelector('.team-prev .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, -1)].id}`;
   teamEl.querySelector('.team-next .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, 1)].id}`;
   deskSlider.mark(i);
