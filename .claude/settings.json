@@ -1,0 +1,8 @@
+{
+  "env": {
+    "DO_NOT_TRACK": "1",
+    "IMPECCABLE_NO_TELEMETRY": "1",
+    "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1",
+    "HYPERFRAMES_NO_TELEMETRY": "1"
+  }
+}
