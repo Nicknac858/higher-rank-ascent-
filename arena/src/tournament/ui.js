@@ -39,9 +39,10 @@ export function buildGrid({ onHover, onPick, onSwipe, onScroll = () => {} }) {
     card.type = 'button';
     const words = el('span', 'words');
     words.ariaHidden = 'true';
-    words.append(el('strong', '', String(team.id).padStart(2, '0')), el('span', '', team.confirmed && !team.seats.some(Boolean) ? 'Confirmed, names to come' : team.seats.map((s) => s || 'Seat open').join(', ')));
+    words.append(el('strong', '', String(team.id).padStart(2, '0')), ' ', el('span', '', team.confirmed && !team.seats.some(Boolean) ? 'Confirmed, names to come' : team.seats.map((s) => s || 'Seat open').join(', ')));
     card.append(words);
-    card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Go to this station.`);
+    // begins with the words on show, so saying them out loud finds the button
+    card.setAttribute('aria-label', `${words.textContent}. Team ${team.id}, go to this station.`);
     card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover(i); });
     card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') onHover(-1); });
     card.addEventListener('focus', () => { if (card.matches(':focus-visible')) { onHover(i); if (swiping()) centre(i, 'smooth'); } });
