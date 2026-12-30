@@ -176,10 +176,6 @@ html:not(.no-gl) .card .words { display: none; }
   box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 24px -1px rgb(var(--live) / 0.9), 0 5px 12px -3px #000;
 }
 .held .knob { cursor: grabbing; box-shadow: inset 0 1.5px 0 #fff, inset 0 -7px 11px -7px rgb(var(--live)), 0 0 38px 5px rgb(var(--live) / 0.95), 0 12px 20px -5px #000; }
-/* nothing picked yet: ten plain numbers, no knob, so no team looks chosen */
-.idle:not(.held) .knob { opacity: 0; }
-.idle:not(.held) .stop .n { transform: none !important; opacity: 1 !important; }
-.idle:not(.held) .stop::after { transform: none; }
 .step:focus-visible, .stop:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 16px; }
 .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 12px; }
 /* .second: the quieter of two buttons side by side, in the same darker glass */

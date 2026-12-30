@@ -33,7 +33,7 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
 
   let x = 0, v = 0, goal = 0; // where the knob is, how fast, and where it is headed, in teams
   let held = null, live = false, wrap = 0; // a pointer holding it; whether the page follows; which end it is leaving by
-  let face = -1, raf = 0, last = 0, slidAt = -1e9, pad = 8, pitch = 30;
+  let idle = false, face = -1, raf = 0, last = 0, slidAt = -1e9, pad = 8, pitch = 30;
 
   function measure() {
     pad = parseFloat(getComputedStyle(rail).paddingLeft) || 0;
@@ -42,7 +42,8 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
   function paint() {
     const c = mix(x), k = clamp(Math.round(x), 0, N - 1);
     const out = Math.max(0, -x - 0.35, x - (N - 1) - 0.35); // sliding off an end: it shrinks into the arrow
-    const s = wrap ? clamp(1 - out / 0.8, 0, 1) : 1;
+    const none = idle && !held && !live; // nothing picked yet: ten plain numbers and no knob, so no team looks chosen
+    const s = none ? 0 : wrap ? clamp(1 - out / 0.8, 0, 1) : 1;
     const pull = motion ? Math.min(0.3, Math.abs(v) * 0.022) : 0, lift = held ? 1.1 : 1;
     const px = pad + (x + 0.5) * pitch;
     knob.style.transform = `translate3d(${px.toFixed(2)}px, 0, 0) translateX(-50%) scale(${(s * lift * (1 + pull)).toFixed(3)}, ${(s * lift * (1 - pull * 0.55)).toFixed(3)})`;
@@ -91,7 +92,7 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
   }
   const wake = () => { if (!raf) { if (performance.now() - last > 80) last = performance.now() - 16; raf = requestAnimationFrame(tick); } };
 
-  function mark(i) { stops.forEach(({ b }, k) => (k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))); nav.classList.toggle('idle', i < 0); }
+  function mark(i) { stops.forEach(({ b }, k) => (k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))); if (idle !== i < 0) { idle = i < 0; nav.classList.toggle('idle', idle); paint(); } }
   // spring to a team. through: 1 or -1 leaves by that end and comes back in at the other. drive: the page follows the ride
   function to(i, { through = 0, drive = false } = {}) {
     if (held) return;
@@ -118,7 +119,7 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
     ], { duration: 900, delay, easing: 'cubic-bezier(0.3, 0.9, 0.25, 1)', fill: 'backwards' });
     stops.forEach(({ b }, i) => b.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: delay + 330 + Math.abs(i - x) * 34, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1.4)', fill: 'backwards' }));
     // the first time, the knob gives a small tug to show that it slides
-    if (!hinted) { hinted = true; setTimeout(() => { if (!held && !raf && nav.offsetWidth) { v = x > N - 2 ? -7 : 7; wake(); } }, delay + 1250); }
+    if (!hinted) { hinted = true; setTimeout(() => { if (!held && !raf && !idle && nav.offsetWidth) { v = x > N - 2 ? -7 : 7; wake(); } }, delay + 1250); }
   }
 
   // taking hold: the knob at once, anywhere else on the bar after a small sideways move (so a tap is still a tap)
