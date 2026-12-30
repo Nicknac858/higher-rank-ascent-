@@ -76,7 +76,7 @@ html.no-gl .poster { display: block; }
 }
 .veil-side {
   opacity: var(--veil-side);
-  background: linear-gradient(90deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.42) 34%, rgba(0,0,0,0) 58%);
+  background: linear-gradient(90deg, rgba(0,0,2,0.93) 0%, rgba(0,0,2,0.82) 26%, rgba(0,0,2,0.34) 40%, rgba(0,0,2,0) 58%);
 }
 
 /* nav */
@@ -423,6 +423,11 @@ main { position: relative; z-index: 2; }
   font: 400 11px/1.5 var(--mono); letter-spacing: 0.08em; color: var(--mute);
 }
 
+.lede, .svc p, .close p { text-wrap: pretty; }
+.foot { align-items: center; }
+.foot nav { display: flex; gap: 4px; margin: 0 -10px; }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font: 600 14px/1 var(--sans); letter-spacing: 0.005em; color: #e3e9f8; text-underline-offset: 4px; }
+
 /* desktop: title at about half width, above the intro (phones keep the full-width stacked title) */
 @media (min-width: 761px) and (min-aspect-ratio: 9/10) {
   .giant { order: -1; width: fit-content; margin-bottom: clamp(18px, 2.4vw, 36px); }
@@ -457,7 +462,8 @@ main { position: relative; z-index: 2; }
   .veil-side {
     background: linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 30%, rgba(0,0,0,0) 52%);
   }
-  .foot { flex-direction: column; gap: 4px; }
+  .foot { flex-direction: column; align-items: flex-start; gap: 0; }
+  .foot nav { order: -1; }
 }
 
 /* narrow phones: the chevron alone stands for the brand so Tournament and the main action both fit */

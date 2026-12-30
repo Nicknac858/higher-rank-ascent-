@@ -49,9 +49,13 @@ export function buildSlider(nav, { teams, kit, motion, onPick, onStep, onGrab = 
     knob.style.opacity = s.toFixed(2);
     nav.style.setProperty('--live', c);
     nav.style.setProperty('--x', `${(rail.offsetLeft + px).toFixed(1)}px`);
-    stops.forEach(({ n }, i) => {
+    // how far the next number has to step aside to stand clear of the knob, however tight the bar is
+    const clear = Math.max(9, knob.offsetWidth / 2 + 13 - pitch);
+    stops.forEach(({ b, n }, i) => {
       const d = i - x, a = Math.abs(d);
-      const push = Math.sign(d) * 9 * Math.min(1, a) * Math.exp(-Math.max(0, a - 1) * 0.85) * s;
+      const room = i === 0 || i === N - 1 ? Math.min(clear, pitch / 2 + pad - 10) : clear; // the end ones stay off the arrows
+      const push = Math.sign(d) * room * Math.min(1, a) * Math.exp(-Math.max(0, a - 1) * 0.85) * s;
+      b.style.setProperty('--push', `${push.toFixed(2)}px`); // its dot goes with it
       const big = 1 + 0.3 * Math.exp(-Math.pow(a - 1, 2) * 1.6) * s * (held || Math.abs(v) > 0.4 ? 1 : 0.35);
       n.style.transform = `translateX(${push.toFixed(2)}px) scale(${big.toFixed(3)})`;
       n.style.opacity = (1 - s * clamp(1 - (a - 0.45) / 0.35, 0, 1)).toFixed(2);

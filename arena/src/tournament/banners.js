@@ -169,6 +169,7 @@ export function buildBanners({ M, weak }) {
           float strip = step(${((CTA.y) / TEX_H).toFixed(4)}, uv.y) * step(uv.y, ${((CTA.y + CTA.h) / TEX_H).toFixed(4)}) * step(${(CTA.x / BANNER.picW).toFixed(4)}, uv.x) * step(uv.x, ${(1 - CTA.x / BANNER.picW).toFixed(4)});
           float sw = fract(uTime * 0.32 - uOrder * 0.09) * 2.6 - 0.8;
           c *= 1.0 + strip * ((0.12 + 0.55 * breath) * (0.6 - 0.25 * uHot) + 0.5 * uLive * exp(-pow((uv.x + uv.y * 1.6 - sw) * 5.0, 2.0)));
+          c = mix(c, min(c, vec3(0.86)), strip); // never so bright that its glow washes over the black words
           // tapped: a wash of its own light before it flies up
           c += (uKit * 0.8 + 0.25) * uTap * (0.25 + exp(-e * 3.0)) * lit;
           // real LED: separate diodes when close enough to see them
