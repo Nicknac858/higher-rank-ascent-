@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { CROWD_BEAMS, fogUniforms } from '../materials.js';
 
 // standing: extra people on the floor, [x, y, z] of their feet
-export function buildPeople(crowd, standing = []) {
+// walk: the walk-in's lights and clock (walkfx.js); while it runs, people near the walkway have their arms up
+export function buildPeople(crowd, standing = [], walk = null) {
   const src = crowd.geometry.attributes;
   const n = src.position.count;
   const base = [], data = [];
@@ -31,10 +32,11 @@ export function buildPeople(crowd, standing = []) {
   g.instanceCount = base.length / 3;
   const cu = crowd.material.uniforms;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: cu.uTime, uPower: cu.uPower, uMotion: cu.uMotion, uBeams: cu.uBeams, uBeamCols: cu.uBeamCols, uWave: cu.uWave, uWaveOn: cu.uWaveOn, uWaveWidth: cu.uWaveWidth, uWaveColor: cu.uWaveColor, ...fogUniforms },
+    uniforms: { uTime: cu.uTime, uPower: cu.uPower, uMotion: cu.uMotion, uBeams: cu.uBeams, uBeamCols: cu.uBeamCols, uWave: cu.uWave, uWaveOn: cu.uWaveOn, uWaveWidth: cu.uWaveWidth, uWaveColor: cu.uWaveColor, uWalk: walk ? walk.turn : { value: 0 }, uLampPos: { value: walk ? walk.lamps.pos : Array.from({ length: 6 }, () => new THREE.Vector4(0, -100, 0, 1)) }, uLampCol: { value: walk ? walk.lamps.col : Array.from({ length: 6 }, () => new THREE.Vector3()) }, ...fogUniforms },
     vertexShader: /* glsl */ `
       attribute vec3 aBase; attribute vec4 aWho;
-      uniform float uTime, uPower, uMotion, uWave, uWaveOn, uWaveWidth, uFogDensity;
+      uniform float uTime, uPower, uMotion, uWave, uWaveOn, uWaveWidth, uFogDensity, uWalk;
+      uniform vec4 uLampPos[6]; uniform vec3 uLampCol[6];
       uniform vec3 uWaveColor;
       uniform vec4 uBeams[${CROWD_BEAMS}]; uniform vec3 uBeamCols[${CROWD_BEAMS}];
       varying vec2 vP; varying vec4 vWho; varying vec3 vLit; varying vec3 vSide; varying float vFade; varying float vUp; varying float vSun; varying float vBack; varying float vNear;
@@ -47,6 +49,7 @@ export function buildPeople(crowd, standing = []) {
         // about one in seven is on their feet with their arms up; who that is changes slowly
         float wave = 0.5 + 0.5 * sin(t * 0.17 + a * 40.0 + sin(t * 0.07 + b * 20.0) * 2.0);
         vUp = smoothstep(mix(0.84, 0.6, stand), mix(0.95, 0.75, stand), wave);
+        vUp = max(vUp, uWalk * stand * step(0.35, a) * (1.0 - smoothstep(5.0, 8.0, abs(aBase.x))) * smoothstep(12.0, 15.0, aBase.z));
         float low = 0.62 * stand; // legs
         vec2 size = vec2(1.15, 1.5 + low) * tall;
         vec3 toEye = cameraPosition - aBase; toEye.y = 0.0; toEye = normalize(toEye);
@@ -74,6 +77,10 @@ export function buildPeople(crowd, standing = []) {
         }
         float dA = abs(mod(atan(aBase.x, aBase.z) - uWave + 3.14159, 6.28318) - 3.14159);
         vSide += uWaveColor * exp(-dA * dA * uWaveWidth) * uWaveOn * 0.35;
+        for (int i = 0; i < 6; i++) {
+          vec3 d = aBase - uLampPos[i].xyz;
+          vSide += uLampCol[i] * exp(-dot(d, d) / (uLampPos[i].w * uLampPos[i].w));
+        }
         vSide *= mix(1.0, 0.3 + 0.7 * near, vBack);
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float fd = uFogDensity * -mv.z;

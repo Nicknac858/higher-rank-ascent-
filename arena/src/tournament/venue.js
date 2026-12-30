@@ -25,7 +25,8 @@ function laneGap(r, deg) {
   return best;
 }
 
-export function floorCrowd(dense) {
+// lane: how far each side of the walkway to keep clear (the home page fills that strip with 3D figures)
+export function floorCrowd(dense, lane = 2.6) {
   let seed = 20261223;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const out = [];
@@ -34,7 +35,7 @@ export function floorCrowd(dense) {
     const n = Math.floor((Math.PI * 2 * r) / step);
     for (let i = 0; i < n; i++) {
       const deg = ((i + rnd() * 0.7) / n) * 360, rr = r + (rnd() - 0.5) * 0.4;
-      if (laneGap(rr, deg) < (Math.abs(((deg + 180) % 360) - 180) < 20 ? 2.6 : 0.95)) continue;
+      if (laneGap(rr, deg) < (Math.abs(((deg + 180) % 360) - 180) < 20 ? lane : 0.95)) continue;
       // packed at the front, looser at the back
       if (rnd() > 1.04 - 0.045 * (rr - RAIL)) continue;
       out.push([rr * Math.sin(rad(deg)), 0, rr * Math.cos(rad(deg))]);
@@ -43,7 +44,8 @@ export function floorCrowd(dense) {
   return out;
 }
 
-export function buildVenue({ M, strong, far = false }) {
+// lane: 0, or how wide (1 = full) the rails stand down both sides of the walkway from the tunnel to the stage (home page)
+export function buildVenue({ M, strong, far = false, lane = false }) {
   plain = far;
   const root = new THREE.Group();
   const steel = worn(Object.assign(M.chairMetal.clone(), { roughness: 0.42 }), { scale: 2, smudge: 0.5, scratch: 0.6, light: false });
@@ -66,6 +68,10 @@ export function buildVenue({ M, strong, far = false }) {
     const deg = (i / count) * 360;
     if (laneGap(RAIL, deg) < (deg < 15 || deg > 345 ? 2.9 : 1.25)) continue;
     places.push([deg, RAIL]);
+  }
+  if (lane) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const x = s * 2.62 * lane, z = 24.9 - i * 1.24, a = Math.atan2(x, z);
+    places.push([(a * 180) / Math.PI, Math.hypot(x, z), s * Math.PI / 2 - a]);
   }
   put(join([
     at(cyl(0.028, 0.028, 1.2, 10), 0, 1.08, 0, 0, 0, Math.PI / 2),

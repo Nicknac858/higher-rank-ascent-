@@ -10,9 +10,11 @@ import { buildPeople } from './tournament/people.js';
 import { buildVenue, floorCrowd } from './tournament/venue.js';
 import { createReflection } from './reflection.js';
 import { powerAt } from './choreography.js';
+import { buildFigures } from './figures.js';
+import { NARROW } from './walkout.js';
 
 // far: seen from the booth, a long way off: simpler models, no mirror on the deck, monitors stand still
-export async function buildShow({ scene, arena, renderer, quality: q, accent, type, far = false }) {
+export async function buildShow({ scene, arena, renderer, quality: q, accent, type, far = false, walk = null }) {
   await loadStationLight().catch(() => {});
   const weak = far || q.mobile || q.profile === 'light';
   const strong = !far && q.profile !== 'light' && !q.mobile && q.tier >= 2;
@@ -22,9 +24,11 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
   feed.all(20);
   const stage = buildDuoStage({ feed: feed.texture, accent: accent.hex, accentCss: accent.css, materials: arena.M, detail });
   const trophy = buildAscent({ renderer, detail, type });
-  const venue = buildVenue({ M: arena.M, strong, far });
+  const venue = buildVenue({ M: arena.M, strong, far, lane: !!walk && (q.mobile ? NARROW : 1) });
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
-  const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1));
+  const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1, walk ? (q.mobile ? 3.1 : 4.3) : 2.6), walk);
+  const figures = walk ? await buildFigures({ low: weak, narrow: q.mobile ? NARROW : 1 }).catch((e) => { console.warn('figures', e); return null; }) : null;
+  if (figures) scene.add(figures.root);
   scene.add(stage.root, trophy.root, venue.root, people);
   if (far) stage.pods.forEach((p) => p.small.forEach((o) => { o.visible = false; }));
   if (far && q.mobile) stage.fine.forEach((o) => { o.visible = false; });
@@ -86,7 +90,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
   }
 
   return {
-    stage, trophy, venue, people, strong,
+    stage, trophy, venue, people, figures, strong,
     setSize(w, h, k) {
       if (!mirror) return;
       mirror.setSize(w, h, k);

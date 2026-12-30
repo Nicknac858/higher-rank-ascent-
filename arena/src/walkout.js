@@ -8,7 +8,12 @@ import * as THREE from 'three';
 import { DIM } from './dims.js';
 import { merge } from './arena.js';
 import { stripMaterial } from './materials.js';
+import { drawChevrons } from './textures.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { placeCamera } from './choreography.js';
+
+// seconds into the walk, shared by everything that moves with it (-1: not walking)
+export const walkU = { uT: { value: -1 } };
 
 const clamp = THREE.MathUtils.clamp;
 const smooth = (a, b, x) => {
@@ -16,6 +21,9 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const ramp = (start, dur, t) => clamp((t - start) / dur, 0, 1);
+
+// a phone held upright sees a narrow slice of the hall: there the walkway's people, rails and fountains stand closer in
+export const NARROW = 0.66;
 
 // tunnel shape, metres
 export const TUNNEL = {
@@ -33,7 +41,10 @@ export const BARRIER_GAP = Math.asin(1.9 / 24.3);
 // height of the lower bowl's seating surface at radius r (smooth line through the stepped profile)
 const bowlY = (r) => 1.5 + Math.max(0, r - DIM.floorR) * (0.42 / 0.95);
 
-export function buildTunnel(M, accentHex = null) {
+// arches: a frame every so often, each one peaked like the Higher Rank chevron
+const ARCH = { step: 1.15, first: TUNNEL.z0 + 0.95, n: 9, side: 2.2, peak: 2.82 };
+
+export function buildTunnel(M, accentHex = null, floorMat = null) {
   const T = TUNNEL;
   const g = new THREE.Group();
   const strips = [];
@@ -71,38 +82,112 @@ export function buildTunnel(M, accentHex = null) {
   const shell = new THREE.MeshBasicMaterial({ color: 0x020306 });
   g.add(new THREE.Mesh(merge([left, right, slab, cover, back]), shell));
 
-  // floor: dark lacquer so the strips smear a reflection along it
-  const floorMat = new THREE.MeshPhysicalMaterial({ color: 0x030406, metalness: 0.0, roughness: 0.38, clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 0.6 });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(T.halfW * 2, len + 0.4).rotateX(-Math.PI / 2).translate(0, 0.004, zc), floorMat);
-  g.add(floor);
+  const accent = new THREE.Color(accentHex ?? 0x9d00ff);
+  // When each arch comes on: from behind you to the way out, then a pulse of light keeps running the same way.
+  const ARCH_GLSL = /* glsl */ `
+    uniform float uT; uniform vec3 uAccent;
+    float archOn(float k){ float s = uT - max(0.0, 5.0 - k) * 0.15; return s < -0.001 ? 0.0 : 1.0 + 2.2 * exp(-s * 7.0); }
+    float archRun(float k){ float x = fract((k + uT * 11.0) / 7.0); return smoothstep(0.55, 1.0, x) * smoothstep(0.7, 1.4, uT); }
+    vec3 archCol(float k){ return mix(vec3(0.95, 0.12, 0.78), uAccent * 1.2 + vec3(0.02, 0.03, 0.06), smoothstep(0.0, 4.0, k)); }`;
+  const archU = { uT: walkU.uT, uAccent: { value: accent } };
 
-  // ribs: steel portal frames every 1.6 m give the walk its speed
-  const ribs = [];
-  for (let z = T.z0 + 0.9; z < T.z1 - 0.4; z += 1.6) {
-    ribs.push(new THREE.BoxGeometry(0.14, T.h, 0.12).translate(-T.halfW + 0.07, T.h / 2, z));
-    ribs.push(new THREE.BoxGeometry(0.14, T.h, 0.12).translate(T.halfW - 0.07, T.h / 2, z));
-    ribs.push(new THREE.BoxGeometry(T.halfW * 2, 0.14, 0.12).translate(0, T.h - 0.07, z));
+  // floor: the arena's own wet black floor, carried on into the tunnel, so the arches run on beneath you
+  if (floorMat) {
+    const mat = floorMat.clone();
+    mat.uniforms = { ...floorMat.uniforms, uDeck: { value: 1 } };
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(T.halfW * 2, len + 0.4).translate(0, -zc, 0), mat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.004;
+    g.add(floor);
+    g.userData.floor = floor;
   }
-  g.add(new THREE.Mesh(merge(ribs), new THREE.MeshBasicMaterial({ color: 0x0b0f18 })));
 
-  // LED strips run back-to-front (uv.x 0 at the back): they chase toward the arena on the bass hit
-  const runner = (x, y, w, h) => {
-    const s = new THREE.BoxGeometry(w, h, len - 0.2);
-    // uv.x along the length: rebuild from z
-    const pos = s.attributes.position;
-    const uv = s.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, 1 - (pos.getZ(i) / (len - 0.2) + 0.5), uv.getY(i));
-    s.translate(x, y, zc);
-    return s;
-  };
-  const cool = new THREE.Mesh(merge([
-    runner(-T.halfW + 0.03, 0.05, 0.04, 0.04), runner(T.halfW - 0.03, 0.05, 0.04, 0.04),
-  ]), stripMaterial({ color: 0x4f8dff, intensity: 3.4 }));
-  const hot = new THREE.Mesh(merge([
-    runner(-T.halfW + 0.05, T.h - 0.05, 0.05, 0.05), runner(T.halfW - 0.05, T.h - 0.05, 0.05, 0.05),
-  ]), stripMaterial({ color: accentHex ?? 0x9d00ff, intensity: 3.0 }));
-  g.add(cool, hot);
-  strips.push({ mat: cool.material, group: 'tunnel' }, { mat: hot.material, group: 'tunnel' });
+  // walls and ceiling: black acoustic panels, scuffed, lit only by what is in here with them
+  const inside = merge([
+    new THREE.PlaneGeometry(len, T.h).rotateY(Math.PI / 2).translate(-T.halfW + 0.012, T.h / 2, zc),
+    new THREE.PlaneGeometry(len, T.h).rotateY(-Math.PI / 2).translate(T.halfW - 0.012, T.h / 2, zc),
+    new THREE.PlaneGeometry(T.halfW * 2, len).rotateX(Math.PI / 2).translate(0, T.h - 0.012, zc),
+  ]);
+  const wallMat = new THREE.ShaderMaterial({
+    uniforms: { ...archU },
+    vertexShader: 'varying vec3 vW; varying vec3 vN; void main(){ vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vW; varying vec3 vN;
+      ${ARCH_GLSL}
+      float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        bool roof = abs(vN.y) > 0.5;
+        vec2 q = roof ? vec2(vW.z, vW.x) : vec2(vW.z, vW.y);
+        // upright ribs like corrugated steel, a seam at every arch and one along the wall
+        float rib = 0.5 + 0.5 * cos(q.x * 6.28318 / 0.115);
+        float px = fwidth(q.x) / 0.115; rib = mix(rib, 0.5, smoothstep(0.25, 0.7, px));
+        float scuff = 0.55 + 0.45 * vn(q * vec2(1.7, 3.1)) + 0.35 * (vn(q * vec2(11.0, 2.0)) - 0.5);
+        float seam = roof ? 1.0 : smoothstep(0.0, 0.02, abs(vW.y - 1.02)) * 0.7 + 0.3;
+        vec3 alb = vec3(0.024, 0.025, 0.033) * scuff * (0.45 + 0.75 * rib) * seam;
+        vec3 light = vec3(0.0);
+        float ka = (vW.z - ${ARCH.first.toFixed(3)}) / ${ARCH.step.toFixed(3)};
+        for (int i = -1; i <= 2; i++) {
+          float k = floor(ka) + float(i); if (k < 0.0 || k > ${(ARCH.n - 1).toFixed(1)}) continue;
+          float d = abs(ka - k) * ${ARCH.step.toFixed(3)};
+          light += archCol(k) * archOn(k) * (0.75 + 1.1 * archRun(k)) * (0.9 / (0.12 + d * d * 5.0)) * smoothstep(0.03, 0.22, d);
+        }
+        // daylight from the hall, down the tunnel's mouth
+        float m = exp(-(vW.z - ${T.z0.toFixed(2)}) * 0.55);
+        light += vec3(0.75, 0.85, 1.25) * m * smoothstep(0.9, 1.4, uT) * 1.4;
+        // the curtain of sparks burning across it
+        light += vec3(1.0, 0.6, 0.26) * exp(-(vW.z - ${T.z0.toFixed(2)}) * 0.4) * smoothstep(1.55, 1.8, uT) * (1.0 - smoothstep(2.9, 3.3, uT)) * (5.0 + 1.2 * sin(uT * 47.0));
+        gl_FragColor = vec4(alb * light, 1.0);
+      }`,
+  });
+  g.add(new THREE.Mesh(inside, wallMat));
+
+  // between the arches, on both walls: the Higher Rank chevrons, lit in turn as you come level with them
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
+    x.filter = 'blur(26px)'; drawChevrons(x, 116, 96, 280, 320, 3, '#666', 0.34);
+    x.filter = 'none'; drawChevrons(x, 116, 96, 280, 320, 3, '#ffffff', 0.34);
+    const map = new THREE.CanvasTexture(c);
+    map.anisotropy = 16;
+    const signs = [];
+    for (let k = 0; k < ARCH.n - 1; k++) for (const sx of [-1, 1]) {
+      const q = new THREE.PlaneGeometry(0.98, 0.98), e = new Float32Array(4).fill(k + 0.5);
+      q.rotateY(-sx * Math.PI / 2).translate(sx * (T.halfW - 0.03), 1.62, ARCH.first + (k + 0.5) * ARCH.step);
+      q.setAttribute('aK', new THREE.BufferAttribute(e, 1));
+      signs.push(q);
+    }
+    g.add(new THREE.Mesh(mergeGeometries(signs), new THREE.ShaderMaterial({
+      uniforms: { ...archU, map: { value: map } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute float aK; varying vec2 vUv; varying float vK; void main(){ vUv = uv; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vUv; varying float vK; uniform sampler2D map; ${ARCH_GLSL} void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(mix(uAccent * 1.6 + vec3(0.12, 0.02, 0.1), vec3(1.0), m * m * 0.35) * m * archOn(vK) * (0.55 + 1.5 * archRun(vK)), 1.0); }`,
+    })));
+  }
+
+  // the arches themselves: a dark steel frame with a line of light let into its face
+  {
+    const pts = [[-1.6, 0], [-1.6, ARCH.side], [0, ARCH.peak], [1.6, ARCH.side], [1.6, 0]];
+    const steelG = [], ledG = [];
+    for (let k = 0; k < ARCH.n; k++) {
+      const z = ARCH.first + k * ARCH.step;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0), an = Math.atan2(y1 - y0, x1 - x0);
+        const bar = (h, d, dz) => new THREE.BoxGeometry(L + (dz ? 0.03 : 0.1), h, d).rotateZ(an).translate((x0 + x1) / 2, (y0 + y1) / 2, z + dz);
+        steelG.push(bar(0.13, 0.2, 0));
+        const l = bar(0.042, 0.03, 0.1), uv = l.attributes.uv; // the face you see as you walk toward it
+        for (let q = 0; q < uv.count; q++) uv.setXY(q, k, 0);
+        ledG.push(l);
+      }
+    }
+    g.add(new THREE.Mesh(merge(steelG), new THREE.MeshBasicMaterial({ color: 0x05060a })));
+    g.add(new THREE.Mesh(merge(ledG), new THREE.ShaderMaterial({
+      uniforms: { ...archU },
+      vertexShader: 'varying float vK; void main(){ vK = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying float vK; ${ARCH_GLSL} void main(){ float k = floor(vK + 0.5); gl_FragColor = vec4(mix(archCol(k), vec3(1.0, 0.92, 1.0), 0.55 * archRun(k)) * archOn(k) * (2.4 + 3.2 * archRun(k)), 1.0); }`,
+    })));
+  }
 
   // portal frame around the mouth (reveals up the sides and across the top)
   const frame = merge([
@@ -145,11 +230,11 @@ export const WALK = {
 export function walkPower(t) {
   const p = {
     tunnel: ramp(0.0, 0.6, t),
-    portal: t > 0.04 ? 1 : 0,
+    portal: ramp(0.95, 0.35, t),
     haze: 0.25 + 0.75 * ramp(1.6, 1.5, t),
     rings: ramp(1.2, 1.2, t),
     dust: 0.2 + 0.8 * ramp(6.8, 1.2, t),
-    stage: 0.15 + 0.85 * ramp(3.6, 1.0, t),
+    stage: 0.3 + 0.7 * ramp(3.6, 1.0, t),
     desks: ramp(4.2, 0.6, t),
     halo: ramp(WALK.hit2, 0.6, t),
     under: ramp(1.4, 1.0, t),
@@ -178,91 +263,6 @@ export function walkPower(t) {
   return p;
 }
 
-// ---------- photographers' flashes ----------
-// A pit of photographers either side of the walkway just outside the tunnel, plus phone and camera
-// flashes scattered through the stands. Each flash is a single bright burst (~1-2 frames at 30 fps),
-// small on screen: never a full-frame flash.
-export function buildFlashes() {
-  let seed = 4411;
-  const r = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const em = [];
-  // pit: two lines facing the walkway, 1-6 m either side, from the barrier back to the mouth
-  for (let i = 0; i < 46; i++) {
-    const side = i % 2 ? 1 : -1;
-    em.push({ p: [side * (2.3 + r() * 3.6), 0.9 + r() * 1.0, 19.0 + r() * 7.0], size: 0.5 + r() * 0.3, pit: true, times: [] });
-  }
-  // stands: lower and upper bowl, all round
-  for (let i = 0; i < 520; i++) {
-    const up = r() < 0.4;
-    const rr = up ? 44 + r() * 18 : 27 + r() * 17;
-    const y = up ? 13.6 + (rr - 44) * 0.58 : 2.1 + (rr - 27) * 0.44;
-    const a = r() * Math.PI * 2;
-    if (Math.cos(a) > 0 && Math.abs(rr * Math.sin(a)) < 3.2 && !up) continue;
-    em.push({ p: [rr * Math.sin(a), y, rr * Math.cos(a)], size: 0.22 + r() * 0.14, pit: false, times: [] });
-  }
-  // schedules: the pit fires as you come out (densest right at the mouth), the stands build all the way
-  for (const e of em) {
-    if (e.pit) {
-      let t = WALK.mouth - 0.6 + r() * 0.8;
-      while (t < WALK.walkEnd + 1.2) { e.times.push(t); t += 0.25 + r() * 0.9 * (t < WALK.mouth + 1.2 ? 0.6 : 1.4); }
-    } else {
-      let t = 0.8 + r() * 3.0;
-      while (t < WALK.end) { e.times.push(t); t += 1.6 + r() * 5.5; }
-    }
-  }
-  const n = em.length;
-  const pos = new Float32Array(n * 3);
-  const size = new Float32Array(n);
-  em.forEach((e, i) => { pos.set(e.p, i * 3); size[i] = e.size; });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
-  g.setAttribute('aI', new THREE.BufferAttribute(new Float32Array(n), 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 800 } },
-    vertexShader: /* glsl */ `
-      attribute float aSize, aI;
-      uniform float uScale;
-      varying float vI;
-      void main(){
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vI = aI;
-        gl_PointSize = aI > 0.002 ? clamp(aSize * uScale / -mv.z, 2.0, 220.0) : 0.0;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying float vI;
-      void main(){
-        vec2 d = gl_PointCoord - 0.5;
-        float r = length(d);
-        float core = exp(-r * r * 160.0);
-        float glow = exp(-r * 9.0) * 0.35;
-        // four-point star from the flash tube
-        float star = (exp(-abs(d.y) * 90.0) * exp(-abs(d.x) * 5.0) + exp(-abs(d.x) * 90.0) * exp(-abs(d.y) * 5.0)) * 0.55;
-        float k = (core * 6.0 + glow + star) * vI;
-        gl_FragColor = vec4(vec3(0.92, 0.95, 1.0) * k, 1.0);
-      }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const points = new THREE.Points(g, mat);
-  points.frustumCulled = false;
-  points.renderOrder = 6;
-  const ai = g.attributes.aI;
-  function update(t, camera, viewHeight) {
-    mat.uniforms.uScale.value = viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    em.forEach((e, i) => {
-      let k = 0;
-      for (const tf of e.times) {
-        if (tf > t) break;
-        k = Math.max(k, Math.exp(-(t - tf) / 0.035));
-      }
-      ai.array[i] = k < 0.02 ? 0 : k * (e.pit ? 1.0 : 0.7);
-    });
-    ai.needsUpdate = true;
-  }
-  return { points, update };
-}
-
 // ---------- camera ----------
 const _hero = new THREE.PerspectiveCamera();
 const _look = new THREE.Vector3();
@@ -276,7 +276,7 @@ const WALK_Z1 = 19.5;
 const EYE = 1.65;
 
 // walker's position along the walk (eased start, steady stride, slowing as they reach the floor)
-function walkZ(t) {
+export function walkZ(t) {
   const u = clamp(t / WALK.walkEnd, 0, 1);
   const e = u < 0.25 ? 2 * u * u : u < 0.8 ? 0.125 + (u - 0.25) : 0.675 + (1 - Math.pow(1 - (u - 0.8) / 0.2, 2)) * 0.1;
   return THREE.MathUtils.lerp(WALK_Z0, WALK_Z1, e / 0.775);
@@ -288,13 +288,16 @@ export function lockTarget(t, out) {
 }
 
 export function walkCamera(camera, t, { mobile, time = 20 }) {
-  const fovWalk = mobile ? 66 : 50;
+  // wide in the tunnel, so the arches rush by; it settles as the hall opens up
+  const fovWalk = (mobile ? 66 : 50) + (mobile ? 8 : 13) * (1 - smooth(WALK.mouth - 1.4, WALK.mouth + 0.8, t));
   // pose on the walk
   const z = walkZ(t);
   const stride = 1.7; // steps per second
   const going = smooth(0.0, 0.35, t) * (1 - smooth(WALK.walkEnd - 0.5, WALK.walkEnd, t));
   const bob = Math.abs(Math.sin(t * stride * Math.PI)) * 0.045 * going;
   const sway = Math.sin(t * stride * Math.PI * 0.5) * 0.035 * going;
+  // held in the hand: small, slow, never regular
+  const hx = (Math.sin(t * 2.3 + 1.0) + 0.6 * Math.sin(t * 3.9)) * 0.006 * going, hy = (Math.sin(t * 2.9) + 0.6 * Math.sin(t * 4.7 + 2.0)) * 0.005 * going;
   const walkPos = new THREE.Vector3(sway, EYE + bob, z);
   _look.set(sway * 0.4, 3.0, 0);
 
@@ -309,6 +312,8 @@ export function walkCamera(camera, t, { mobile, time = 20 }) {
     camera.lookAt(_look);
     // a touch of roll with the stride
     camera.rotateZ(sway * 0.12);
+    camera.rotateY(hx);
+    camera.rotateX(hy);
   } else {
     const k = smooth(WALK.walkEnd, WALK.craneEnd, t);
     // crane: quadratic curve up and back over the portal to the opening view

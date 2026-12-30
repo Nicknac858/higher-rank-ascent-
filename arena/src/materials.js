@@ -225,6 +225,7 @@ export function floorMaterial() {
       uAccentColor: { value: new THREE.Color(0x2f7dff) },
       uReflPower: { value: 1 },
       uCheap: { value: 0 },
+      uDeck: { value: 0 }, // 1 = polished everywhere, however far from the stage (the walk-in's tunnel)
       uWet: { value: 0 }, // 1 = wet black floor: reflections drawn out into streaks (tournament page)
       uPools: { value: pools },
       uPoolCols: { value: poolCols },
@@ -248,7 +249,7 @@ export function floorMaterial() {
       uniform sampler2D tRefl;
       uniform sampler2D tReflBlur;
       uniform vec3 uCamPos;
-      uniform float uTime, uRings, uReflPower, uCheap, uWet;
+      uniform float uTime, uRings, uReflPower, uCheap, uWet, uDeck;
       uniform vec3 uRingColor;
       uniform vec3 uAccentColor;
       uniform vec4 uPools[${MAX_POOLS}];
@@ -296,6 +297,7 @@ export function floorMaterial() {
         // the polished deck is strongest around the stage; out by the barrier it turns satin
         float deck = mix(0.28, 1.0, smoothstep(22.0, 13.0, r));
         if (uWet > 0.5) deck = mix(1.0, 0.16, smoothstep(16.4, 17.6, r)); // people stand from the barricade out
+        deck = mix(deck, 1.0, uDeck);
         refl = min(refl, vec3(1.6));
         vec3 col = base + refl * mix(0.32, 1.0, fres) * uReflPower * deck * (1.0 - seam * 0.35);
         for (int i = 0; i < ${MAX_POOLS}; i++){

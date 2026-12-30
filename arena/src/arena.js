@@ -721,7 +721,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   }
   root.add(new THREE.Mesh(merge(bowlGeos), M.bowl));
   if (walkout) {
-    const tunnel = buildTunnel(M, ACC);
+    const tunnel = buildTunnel(M, ACC, floorMat);
+    anim.tunnelFloor = tunnel.group.userData.floor;
     root.add(tunnel.group);
     anim.strips.push(...tunnel.strips);
   }
