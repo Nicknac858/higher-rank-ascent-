@@ -124,7 +124,7 @@ function hud(team, seat, kit, scale) {
   c.width = W * scale; c.height = H * scale;
   const g = c.getContext('2d');
   g.scale(scale, scale);
-  const name = team.seats[seat];
+  const name = team.seats[seat] || (team.confirmed ? `Player ${seat + 1}` : null);
   const shade = (y0, y1, a0, a1) => { const l = g.createLinearGradient(0, y0, 0, y1); l.addColorStop(0, `rgba(2,3,10,${a0})`); l.addColorStop(1, `rgba(2,3,10,${a1})`); g.fillStyle = l; g.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0)); };
   g.textBaseline = 'alphabetic';
   if (name) {
@@ -140,7 +140,7 @@ function hud(team, seat, kit, scale) {
     // name plate
     g.fillStyle = kit; g.beginPath(); g.moveTo(44, H - 106); g.lineTo(56, H - 106); g.lineTo(42, H - 40); g.lineTo(30, H - 40); g.fill();
     g.fillStyle = '#fff'; g.font = `800 50px ${DISPLAY}`; g.fillText(name, 74, H - 66);
-    g.font = `600 23px ${DISPLAY}`; g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillText(`Team ${team.id}`, 72, H - 36);
+    g.font = `600 23px ${DISPLAY}`; g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillText(team.seats[seat] ? `Team ${team.id}` : `Team ${team.id}, confirmed`, 72, H - 36);
     // empty kit slots
     for (let i = 0; i < 5; i++) { const x = W - 366 + i * 66; g.fillStyle = 'rgba(10,14,34,0.55)'; g.strokeStyle = i ? 'rgba(255,255,255,0.28)' : '#fff'; g.lineWidth = i ? 1.5 : 3; g.beginPath(); g.roundRect(x, H - 98, 56, 56, 6); g.fill(); g.stroke(); }
   } else {

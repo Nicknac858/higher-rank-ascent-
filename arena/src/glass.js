@@ -460,7 +460,8 @@ export function screenContentMaterial(pane, { depth }) {
             float sw = (along - pos) * 2.6;
             float s1 = (along - pos) * 15.0;
             float s2 = (along - pos - 0.075) * 30.0;
-            gl += vec3(0.72, 0.84, 1.0) * (exp(-sw * sw) * 0.003 + exp(-s1 * s1) * 0.13 + exp(-s2 * s2) * 0.065);
+            // it glints while the window moves, and clears off the words once the window has settled
+            gl += vec3(0.72, 0.84, 1.0) * (exp(-sw * sw) * 0.003 + exp(-s1 * s1) * 0.13 + exp(-s2 * s2) * 0.065) * (1.0 - 0.93 * uFocus);
             // overhead light: a crisp-edged gloss across the top of the glass, brightest at the very top
             float edgeY = 0.80 - 0.10 * cuv.x + 0.02 * sin(cuv.x * 3.1);
             float dy = cuv.y - edgeY;

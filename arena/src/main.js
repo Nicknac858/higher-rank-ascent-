@@ -19,9 +19,13 @@ import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
 import { initWalkout } from './walkout-ui.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
 import { seamAll } from './seam.js';
+import { initContact } from './contact.js';
+import { fillCounts } from './tournament/teams.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
+initContact();
+fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -163,6 +167,10 @@ document.addEventListener('click', (e) => {
   scrollToY(id === '#top' ? 0 : el.getBoundingClientRect().top + window.scrollY);
   try { history.replaceState(null, '', id); } catch (err) { /* sandboxed frame */ }
 });
+
+// Tabbing to a link that has scrolled away (or not arrived yet) brings its part of the show to the front.
+svcEls.forEach((el, i) => el.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) scrollToY((i + 1) * unit); }));
+heroEl.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible') && window.scrollY > unit * 0.2) scrollToY(0); });
 
 // ---------- glass glint: the highlight on glass and gloss follows the pointer ----------
 if (matchMedia('(pointer: fine)').matches) {

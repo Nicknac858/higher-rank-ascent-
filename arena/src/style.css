@@ -185,8 +185,17 @@ html.no-gl .poster { display: block; }
 html.lite .seam-glass, html.lite .seam:hover .seam-glass, html.diag-noblur .seam-glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(12, 12, 30, 0.6); }
 
 /* nav: no bar, just the links on their lines; one glass pane glides under the pointer */
-.menu { position: relative; display: flex; align-items: center; gap: 2px; }
-.menu a { padding: 12px 16px; font: 600 14px/1 var(--sans); letter-spacing: 0.005em; color: var(--body); white-space: nowrap; }
+.menu { position: relative; isolation: isolate; display: flex; align-items: center; gap: 2px; }
+/* the arena's screens pass behind the menu: the air there is darker and out of focus, with no edge to see */
+.menu::before {
+  content: ''; position: absolute; z-index: -1; inset: -40px -60px -34px -190px; pointer-events: none;
+  background: rgba(3, 3, 12, 0.5);
+  -webkit-backdrop-filter: blur(16px) brightness(0.5); backdrop-filter: blur(16px) brightness(0.5);
+  -webkit-mask: linear-gradient(90deg, transparent, rgba(0,0,0,0.35) 90px, #000 180px), linear-gradient(180deg, #000 calc(100% - 44px), transparent);
+  -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, rgba(0,0,0,0.35) 90px, #000 180px), linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-composite: intersect;
+}
+html.lite .menu::before, html.diag-noblur .menu::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(3, 3, 12, 0.86); }
+.menu a { min-height: 44px; padding: 12px 16px; font: 640 15px/1 var(--sans); letter-spacing: 0.005em; color: #e3e9f8; white-space: nowrap; }
 .menu a[aria-current], .menu a.hot, .menu a.cta { color: var(--ink); }
 .menu a.hot { font-weight: 720; }
 .menu-pill {
@@ -422,8 +431,9 @@ main { position: relative; z-index: 2; }
 
 @media (max-width: 760px) {
   .menu a:not(.cta), .menu-pill { display: none; }
-  .menu a.cta { padding: 12px 14px; font-size: 13px; }
-  .menu a.to-tourney { display: inline-block; padding: 12px 16px; font-size: 13px; }
+  .menu a.cta { padding: 12px 14px; font-size: 14px; }
+  .menu::before { inset: -40px -30px -26px -90px; }
+  .menu a.to-tourney { display: inline-flex; padding: 12px 16px; font-size: 14px; }
   .cta.quiet .long { display: none; }
   .cta.quiet .short { display: inline; }
   .menu { gap: 6px; }

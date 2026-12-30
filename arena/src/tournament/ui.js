@@ -2,22 +2,21 @@
 // see-through button laid exactly over it, so it can be pointed at, clicked, tabbed to and read aloud.
 // On phones the buttons sit in a strip that scrolls sideways, and the strip's position is what moves
 // the camera round the banners. Without 3D the same buttons are drawn as a plain list of teams.
-import { TEAMS } from './teams.js';
+import { TEAMS, word } from './teams.js';
 import { TEAM_KITS } from '../gear/esports.js';
 
 const openCount = (team) => team.seats.filter((s) => !s).length;
 export const kitCss = (i) => `#${TEAM_KITS[i % TEAM_KITS.length].toString(16).padStart(6, '0')}`;
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 // what the bar says before a banner is picked out
 export function lineupWords() {
   const n = TEAMS.filter((t) => t.confirmed).length, left = TEAMS.length - n;
-  return { num: String(TEAMS.length), head: 'The lineup', line: `${WORDS[n] || n} confirmed${left ? `, ${(WORDS[left] || String(left)).toLowerCase()} open` : ''}. Pick a banner.` };
+  return { num: String(TEAMS.length), head: 'The lineup', line: `${word(n)} confirmed${left ? `, ${word(left).toLowerCase()} open` : ''}. Pick a banner.` };
 }
 
 export function teamSummary(team) {
-  if (team.confirmed) return 'Both ZB pros confirmed.';
-  const open = openCount(team);
   const names = team.seats.filter(Boolean).join(' + ');
+  if (team.confirmed) return names || 'Confirmed. Names to come.';
+  const open = openCount(team);
   if (open === 2) return 'Two seats open. Invite only.';
   if (open === 1) return `${names} + one seat open.`;
   return names;
@@ -40,7 +39,7 @@ export function buildGrid({ onHover, onPick, onSwipe, onScroll = () => {} }) {
     card.type = 'button';
     const words = el('span', 'words');
     words.ariaHidden = 'true';
-    words.append(el('strong', '', String(team.id).padStart(2, '0')), el('span', '', team.seats.map((s) => s || 'Seat open').join(', ')));
+    words.append(el('strong', '', String(team.id).padStart(2, '0')), el('span', '', team.confirmed && !team.seats.some(Boolean) ? 'Confirmed, names to come' : team.seats.map((s) => s || 'Seat open').join(', ')));
     card.append(words);
     card.setAttribute('aria-label', `Team ${team.id}: ${teamSummary(team)} Go to this station.`);
     card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover(i); });

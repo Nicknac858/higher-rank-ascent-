@@ -1,10 +1,11 @@
 /* Tournament page. Builds on the home page's fonts, nav, glass and buttons (../style.css). */
 body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height: 100vh; height: 100svh; }
 .tourney main { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
-.tourney main button, .tourney main .grid { pointer-events: auto; }
+.tourney main button, .tourney main .grid, .tourney main .btn { pointer-events: auto; }
 .tourney [hidden] { display: none !important; }
 /* the still shown when WebGL can't run: a frame of this page's own stage */
-.tourney .poster { background-image: url('./poster.jpg'); background-position: center; filter: brightness(0.72); }
+.tourney .poster { background-image: url('./poster.jpg'); background-position: center; filter: brightness(0.86); }
+@media (max-aspect-ratio: 9/10) { .tourney .poster { background-image: url('./poster-phone.jpg'); } }
 
 .shade {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
@@ -13,7 +14,10 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
     linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 30%);
 }
 
-.tourney .menu a.back { display: inline-block; }
+.tourney .menu a.back { display: inline-flex; }
+@media (max-width: 460px) { .tourney .brand span { display: none; } }
+/* the headline sits close by: the menu's dark air stops short of it */
+.tourney .menu::before { inset: -40px -60px -8px -44px; -webkit-mask: linear-gradient(90deg, transparent, #000 48px), linear-gradient(180deg, #000 calc(100% - 18px), transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 48px), linear-gradient(180deg, #000 calc(100% - 18px), transparent); mask-composite: intersect; }
 
 /* buttons are the shared light seam + glass (../style.css) */
 .tourney .btn { cursor: pointer; font-family: var(--sans); }
@@ -102,7 +106,7 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .card { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: #fff; font-family: var(--sans); cursor: pointer; pointer-events: auto; }
 .arena-ui:not(.gridding) .card { pointer-events: none; }
 .card:focus-visible { outline: 3px solid #fff; outline-offset: 5px; border-radius: 4px; }
-html:not(.no-gl) .words { display: none; }
+html:not(.no-gl) .card .words { display: none; }
 .grid-bar {
   pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s;
 }
@@ -200,7 +204,7 @@ html:not(.no-gl) .words { display: none; }
 /* a soft pool of dark so the words stay readable over desks and chairs */
 .drop-view::before {
   content: ''; position: absolute; inset: -48px -90px -40px; z-index: -1; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(0,0,0,0.78), rgba(0,0,0,0.5) 55%, rgba(0,0,0,0));
+  background: radial-gradient(closest-side, rgba(2,1,8,0.94), rgba(2,1,8,0.84) 55%, rgba(2,1,8,0));
 }
 .drop-view .big { margin: 0; font-weight: 800; font-stretch: 125%; text-transform: uppercase; text-shadow: 0 2px 30px #000; }
 .drop-view .sub { margin: 0 0 8px; font-size: clamp(16px, 1.4vw, 22px); color: var(--body); text-shadow: 0 2px 14px #000; }
@@ -246,6 +250,9 @@ html:not(.no-gl) .words { display: none; }
   font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: clamp(15px, min(1.45vw, 2.6vh), 26px); line-height: 1.05; letter-spacing: 0.02em;
   color: #f4ecff; max-width: 9.5em; text-align: left; filter: drop-shadow(0 2px 10px #000);
 }
+.drop-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
+.drop-acts .btn { min-height: 52px; }
+.btn.primary.ask .seam-glass { opacity: 1; background: linear-gradient(180deg, #8f5bff, #5a1fe0); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 10px 26px -10px #000; }
 @keyframes badge-pop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: none; } }
 .arena-ui.focus .headline, .arena-ui.focus .deck, .arena-ui.gridding .headline, .arena-ui.gridding .deck { opacity: 0; visibility: hidden; }
 .arena-ui.dropping { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
@@ -304,8 +311,8 @@ html.no-gl .lineup { overflow: auto; inset: 0; }
 html.no-gl .gridding .lineup { pointer-events: auto; }
 html.no-gl .grid li { position: static; height: 76px; }
 html.no-gl .card { background: rgba(6,7,13,0.88); border-right: 4px solid var(--kit); }
-html.no-gl .words { display: flex; align-items: center; gap: 16px; padding: 0 18px; font-size: 16px; }
-html.no-gl .words strong { font-weight: 800; font-stretch: 125%; font-size: 34px; }
+html.no-gl .card .words { display: flex; align-items: center; gap: 16px; padding: 0 18px; font-size: 16px; }
+html.no-gl .card .words strong { font-weight: 800; font-stretch: 125%; font-size: 34px; }
 
 /* narrower PC windows: the headline keeps clear of the logo on its left and the link on its right */
 @media (min-width: 761px) and (max-width: 1420px) and (min-aspect-ratio: 9/10) {

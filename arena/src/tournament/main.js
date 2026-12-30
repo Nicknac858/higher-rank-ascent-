@@ -23,7 +23,8 @@ import { buildWorldFeed } from './screens.js';
 import { buildPeople } from './people.js';
 import { buildVenue, floorCrowd } from './venue.js';
 import { N8AOPostPass } from 'n8ao';
-import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
+import { BOOT_ORDER, TEAMS, TEAM_ANGLE, fillCounts } from './teams.js';
+import { initContact } from '../contact.js';
 import { buildGrid, lineupWords, teamSummary, kitCss } from './ui.js';
 import { buildBanners, ringShot, BANNER } from './banners.js';
 import { DIM } from '../dims.js';
@@ -33,6 +34,8 @@ import { seam, seamAll } from '../seam.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
+initContact();
+fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -268,7 +271,7 @@ function drop() {
   state.hover = -1;
   uiEl.classList.add('dropping');
   dropViewEl.hidden = false;
-  dropViewEl.querySelector('button').focus({ preventScroll: true });
+  dropViewEl.querySelector('.ask').focus({ preventScroll: true });
   scene3d.toTrophy();
 }
 
@@ -295,8 +298,10 @@ $('.drop').addEventListener('click', drop);
 document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', () => openGrid(state.team)));
 document.querySelectorAll('.to-stage').forEach((b) => b.addEventListener('click', backToStage));
 
+let byKey = false; // came in with the keyboard: hand it the first button once the stage is up
 function showStageUI() {
   uiEl.hidden = false;
+  if (byKey) { byKey = false; $('.open-grid').focus({ preventScroll: true }); }
 }
 
 function fallback(reason) {
@@ -587,8 +592,9 @@ async function boot() {
   let clock = 0; // seconds since the scene first rendered
   let secondPulse = false;
   let diveFor = DIVE;
-  function enter() {
+  function enter(e) {
     if (state.mode !== 'gate') return;
+    byKey = !!e && e.detail === 0 && e.isTrusted;
     state.mode = MOTION ? 'dive' : 'stage';
     state.enteredAt = clock;
     gateEl.classList.add('gone');

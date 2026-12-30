@@ -1,0 +1,19 @@
+// Cloudflare hosting for the tournament site (tournament.higherrankmedia.com).
+// Cloudflare builds the branch claude/cloudflare-live only. This file goes live when that branch gets it.
+{
+  "name": "higher-rank-ascent",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "send_email": [{ "name": "EMAIL", "destination_address": "N.Young@HigherRankMedia.com" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}

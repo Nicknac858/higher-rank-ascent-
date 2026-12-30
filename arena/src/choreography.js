@@ -139,7 +139,7 @@ const PATHS = {
   },
   mobile: {
     enter: [1.6, -0.12, -14.0, 1.45, 0.05, -0.04],
-    focus: [0.0, 0.27, -10.5, 0.0, 0.0, 0.0],
+    focus: [0.0, 0.3, -8.7, 0.0, 0.0, 0.0],
     exit: [-1.6, 0.5, -13.0, -1.45, -0.05, 0.04],
   },
 };
@@ -179,7 +179,7 @@ export function placeScreen(screen, i, T, camera, { mobile, velocity, motion, dt
     return s;
   }
   // v2.2: the first pane (the prize) rests higher and further off, so the real cup on the stage is in clear view
-  const focus = i === 0 ? (mobile ? [0.0, 0.5, -12.5, 0.0, 0.0, 0.0] : [0.56, 0.1, -10.2, -0.18, 0.0, 0.0]) : path.focus;
+  const focus = i === 0 ? (mobile ? [0.0, 0.5, -10.4, 0.0, 0.0, 0.0] : [0.56, 0.1, -10.2, -0.18, 0.0, 0.0]) : path.focus;
   let a = focus;
   let b = focus;
   let kx = 0;

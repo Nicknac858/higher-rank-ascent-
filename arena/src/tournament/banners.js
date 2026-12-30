@@ -105,12 +105,12 @@ function faceTexture(team, i, scale) {
     g.fillStyle = kit;
     g.beginPath(); g.moveTo(50, PH + 250); g.lineTo(W - 40, PH + 250); g.lineTo(W - 50, PH + 264); g.lineTo(40, PH + 264); g.fill();
     // who, then where they stand
-    const free = team.seats.filter((x) => !x).length;
-    const lines = free === 2 ? ['2 seats', 'open'] : team.seats.map((x) => x || '1 seat open');
+    const free = team.confirmed ? 0 : team.seats.filter((x) => !x).length, named = team.seats.some(Boolean);
+    const lines = free === 2 ? ['2 seats', 'open'] : named ? team.seats.map((x) => x || '1 seat open') : ['Team', 'confirmed'];
     g.font = `800 ${free === 2 ? 104 : 88}px ${DISPLAY}`; g.fillStyle = '#fff';
     lines.forEach((t, k) => g.fillText(t, W / 2, PH + 372 + k * 102, W - 70));
     g.font = `700 54px ${DISPLAY}`; g.fillStyle = team.confirmed ? '#fff' : '#dfe6ff';
-    g.fillText(team.confirmed ? 'Confirmed' : 'Invite only', W / 2, PH + 566);
+    g.fillText(!team.confirmed ? 'Invite only' : named ? 'Confirmed' : 'Names to come', W / 2, PH + 566);
     // the strip: solid team colour, words cut out of it in black
     const cy = H - CTA.y - CTA.h;
     g.fillStyle = kit; g.beginPath(); g.roundRect(CTA.x, cy, W - 2 * CTA.x, CTA.h, 16); g.fill();

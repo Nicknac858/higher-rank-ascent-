@@ -29,11 +29,10 @@ export function initWalkout() {
   video.load();
 
   let state = 'idle';
-  let watchdog = 0;
   function finish(fast) {
     if (state === 'done' || state === 'out') return;
     state = 'out';
-    clearTimeout(watchdog);
+    clearInterval(watchdog);
     try { sessionStorage.setItem('hr-walked', '1'); } catch (e) { /* ignore */ }
     emit('resume');
     html.classList.add('wo-in', 'wo-out');
@@ -70,11 +69,20 @@ export function initWalkout() {
   html.classList.add('wo-playing');
   emit('pause');
   video.muted = true;
-  video.addEventListener('playing', () => clearTimeout(watchdog), { once: true });
-  // a slow connection shouldn't hold anyone at the door
-  // (a busy page can hear about 'playing' late: only a video that has not moved counts as stuck)
-  const stuck = () => { if (state === 'playing' && video.currentTime === 0) finish(true); };
-  watchdog = setTimeout(() => setTimeout(stuck, 1500), 5000);
+  // A slow connection shouldn't hold anyone at the door, or halfway down the tunnel. Watch the picture
+  // itself: if it has not moved for a while, go on to the site. Time while the page is hidden or too busy
+  // to run this doesn't count against the video.
+  let at = 0, still = 0, seen = performance.now(), live = 0;
+  const watchdog = setInterval(() => {
+    const now = performance.now(), dt = Math.min(500, now - seen);
+    seen = now;
+    if (document.hidden) return;
+    if (state === 'live') { live += dt; if (live > 12000) finish(true); return; } // the 3D stopped mid-walk
+    if (state !== 'playing') return;
+    if (video.currentTime !== at) { at = video.currentTime; still = 0; return; }
+    still += dt;
+    if (still > (at === 0 ? 6000 : 2500)) finish(true);
+  }, 250);
   video.play().catch(() => finish(true));
   skip.addEventListener('click', leave);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') leave(); });

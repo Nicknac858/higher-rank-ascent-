@@ -1,0 +1,2 @@
+# Same short address the Vercel site has. /tournament and /command are served by Cloudflare from the .html files.
+/command-center /command 200
