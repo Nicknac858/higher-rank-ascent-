@@ -129,7 +129,7 @@ export function initWalkout() {
     const go = () => { clearInterval(wait); if (state === 'playing' && url === film) video.play().catch(() => fail(url)); };
     const wait = setInterval(() => {
       const t = performance.now() - t0, b = video.buffered, got = b.length ? b.end(b.length - 1) : 0;
-      if (video.readyState === 4 || got > 2 || t > 1600 || (t > 500 && video.readyState === 0)) go();
+      if (video.readyState === 4 || got > 1.4 || t > 1200 || (t > 500 && video.readyState === 0)) go();
     }, 40);
   }
   // a light film that won't start after all: the plain one. If that won't either, straight in to the site
