@@ -21,6 +21,7 @@ import { GrainEffect, SharpenEffect, edgeSmoothing } from './effects.js';
 import { TemporalPass, SPINS } from './temporal.js';
 import { seamAll } from './seam.js';
 import { initContact } from './contact.js';
+import { initMusic } from './music.js';
 import { fillCounts } from './tournament/teams.js';
 import still from './tournament/gate.webp?url';
 import stillPhone from './tournament/gate-phone.webp?url';
@@ -28,6 +29,7 @@ import stillPhone from './tournament/gate-phone.webp?url';
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
 initContact();
+initMusic(document.querySelector('.music'));
 fillCounts();
 
 const params = new URLSearchParams(location.search);
