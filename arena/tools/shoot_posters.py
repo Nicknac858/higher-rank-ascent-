@@ -1,5 +1,5 @@
 """The sharp stills the home and tournament pages show when a machine cannot draw them live: today's 3D at twice the
-size, every edge built up over many frames. Slow without a graphics card (about 5 minutes a picture).
+size, every edge built up over many frames. The home ones are taken at the moment the opening film ends (30.2). Slow without a graphics card (about 5 minutes a picture).
 usage: python3 -I tools/shoot_posters.py <dist> <out folder> [home,tournament,home-phone,tournament-phone]"""
 import sys, os, io, time, base64, subprocess, socket
 from PIL import Image
@@ -10,9 +10,9 @@ s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.clos
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(port), '--bind', '127.0.0.1', '--directory', dist], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.8)
 PC, PHONE = dict(viewport={'width': 1280, 'height': 720}), dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=3)
-SHOTS = [('home', 'index.html?test&q=high&dpr=2', PC, '{ T: 0, frames: N }', 18, (2560, 1440)),
+SHOTS = [('home', 'index.html?test&q=high&dpr=2', PC, '{ T: 0, time: 29.9, elapsed: 30, frames: N }', 18, (2560, 1440)),
          ('tournament', 'tournament.html?test&q=high&nopics&dpr=2', PC, '{ seq: 9, frames: N }', 18, (2560, 1440)),
-         ('home-phone', 'index.html?test&dpr=4', PHONE, '{ T: 0, frames: N }', 3, (1170, 2532)),
+         ('home-phone', 'index.html?test&dpr=4', PHONE, '{ T: 0, time: 30.15, elapsed: 30, frames: N }', 3, (1170, 2532)),
          ('tournament-phone', 'tournament.html?test&nopics&dpr=4', PHONE, '{ seq: 9, frames: N }', 3, (1170, 2532))]
 try:
     with sync_playwright() as p:

@@ -1,7 +1,7 @@
 // The opening is its own small script, so the film is on screen before the site's 3D (a hundred times bigger)
-// has even been read. Then everything else.
+// has even been asked for. Everything else is fetched once the film has what it needs.
 import './style.css';
-import { initWalkout } from './walkout-ui.js';
+import { initWalkout, filmSafe } from './walkout-ui.js';
 
 initWalkout();
-import('./main.js');
+filmSafe().then(() => import('./main.js'));

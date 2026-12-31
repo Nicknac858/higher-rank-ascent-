@@ -15,7 +15,7 @@ import { detectQuality, Governor, floorStep } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
 import { buildWalkFx } from './walkfx.js';
-import { walkoutState, filmRolling, filmOver, filmSteady } from './walkout-ui.js';
+import { walkoutState, filmOver } from './walkout-ui.js';
 import { warmScene, warmPasses, warmTextures, breathe } from './warm.js';
 import { setPace, hopeless, remembered, remember } from './pace.js';
 import { GrainEffect, SharpenEffect, edgeSmoothing } from './effects.js';
@@ -169,12 +169,9 @@ if (MOTION && !TEST) {
 
 // ---------- walkout intro ----------
 let walkoutPaused = false;
-// the intro's second half is live: seconds into the walk, handed over by the video (walkout-ui.js)
-let walk = null;
 document.addEventListener('hr-walkout', (e) => {
   if (e.detail === 'pause') walkoutPaused = true;
   if (e.detail === 'resume') walkoutPaused = false;
-  if (typeof e.detail === 'object') { walk = e.detail; walkoutPaused = false; }
   if (e.detail === 'done') { walkoutPaused = false; lenis?.start(); window.scrollTo(0, 0); }
 });
 if (walkoutState() === 'playing') { walkoutPaused = true; lenis?.stop(); window.scrollTo(0, 0); }
@@ -300,6 +297,7 @@ function updateDOM(T, elapsed = 99) {
     el.style.opacity = text.toFixed(3);
     const title = svcTitles[i];
     if (title) { if (text > 0.6) title.classList.add('lit'); else if (text < 0.02) title.classList.remove('lit'); }
+    el.classList.toggle('off', text < 0.01); // its moving lights rest while nobody sees them
     el.style.pointerEvents = text > 0.5 ? 'auto' : 'none'; // so the arena tab can be clicked once it shows
     el.style.transform = mobile ? `translate3d(0, ${y.toFixed(1)}px, 0)` : `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0)`;
   });
@@ -314,7 +312,20 @@ function updateDOM(T, elapsed = 99) {
   }
 }
 
+// While the arena is being built the still stands in for it, and the page scrolls and answers as usual
+let standIn = true;
+let touched = 0; // the last time someone scrolled or pointed
+['scroll', 'wheel', 'touchmove', 'pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { touched = performance.now(); }, { passive: true }));
+function standInLoop(now) {
+  if (!standIn) return;
+  requestAnimationFrame(standInLoop);
+  if (walkoutPaused) return;
+  lenis?.raf(now);
+  updateDOM(window.scrollY / unit, 12.9); // a moment when the light across the title rests
+}
+
 function fallback(reason) {
+  standIn = false;
   html.classList.add('no-gl');
   html.dataset.fallback = reason;
   html.classList.remove('waiting');
@@ -329,21 +340,34 @@ function fallback(reason) {
 const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
 async function boot() {
+  if (params.has('nogl')) return fallback('forced');
+  if (remembered().rest && !TEST) { html.classList.add('still-mode', 'lite'); return fallback('too-slow'); }
+
+  if (!TEST) requestAnimationFrame(standInLoop);
+  // built in steps, and never while someone is scrolling (up to four seconds of patience in all)
+  let patience = 4000;
+  const pause = async () => {
+    if (TEST) return;
+    await breathe();
+    while (patience > 0 && performance.now() - touched < 160) { patience -= 40; await new Promise((r) => setTimeout(r, 40)); }
+  };
+  // The opening film has the machine to itself (see walkout-ui.js); then the title gets to land. Until then nothing
+  // here may touch the graphics card, not even to read its name.
+  const FILM = walkoutState() !== 'done';
+  if (FILM) {
+    await filmOver();
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+
   const q = detectQuality(params);
   // offline renders: ?dpr=N fixes the render resolution
   if (TEST && params.get('dpr')) q.dpr = +params.get('dpr');
   if (q.profile === 'light') html.classList.add('lite');
-  if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
-  if (remembered().rest && !TEST) { html.classList.add('still-mode'); return fallback('too-slow'); }
 
-  // the opening film is on: let it get moving first, then build the arena behind it in small steps
-  const FILM = walkoutState() === 'playing';
-  const pause = async () => { if (FILM) { await breathe(); await filmSteady(); } };
-  if (FILM) await (q.old ? filmOver() : filmRolling()); // an old PC can play the film or build an arena, not both
   // still nothing to see after a second: the picture of the place, not a black page (after the film it is up already)
-  else if (!TEST) setTimeout(() => { if (!html.classList.contains('gl-ready') && !html.classList.contains('no-gl')) html.classList.add('waiting'); }, 1000);
+  if (!FILM && !TEST) setTimeout(() => { if (!html.classList.contains('gl-ready') && !html.classList.contains('no-gl')) html.classList.add('waiting'); }, 1000);
   performance.mark('hr:boot');
   const canvas = document.getElementById('gl');
   let renderer;
@@ -531,7 +555,6 @@ async function boot() {
     resting = true;
     remember({ rest: 1 });
     cancelAnimationFrame(raf);
-    if (walk) { walk.over(); walk = null; }
     html.classList.add('still-mode', 'lite');
     html.classList.remove('gl-ready');
     fallback('too-slow');
@@ -584,14 +607,14 @@ async function boot() {
     if (k * free > 0) { l.position.set(0, 2.2, z); l.color.setRGB(1, 0.6, 0.28); l.intensity = 34 * k * free; } else { l.position.copy(lampHome); l.color.copy(lampColor); }
   }
 
-  function renderFrame({ T, time, elapsed, dt, walk = null }) {
+  function renderFrame({ T, time, elapsed, dt, walk = null, match = 0 }) {
     const mobile = camera.aspect < 0.9 || mobileMQ.matches;
     // walk: seconds into the walkout intro (offline video render only)
     const power = walk === null ? powerAt(elapsed, !MOTION) : Object.assign(walkPower(walk), { lockT: walk });
     pointer.x = damp(pointer.x, pointer.tx, 2.5, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.5, dt);
     const focusDist = walk === null
-      ? placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION })
+      ? placeCamera(camera, MOTION ? T : 0, { mobile, time, pointer, motion: MOTION, match })
       : walkCamera(camera, walk, { mobile, time });
     if (portalStart && MOTION && walk === null) {
       // Command Center: rise out of the seats and tip up into the rafters, the lens opening as it goes
@@ -649,9 +672,11 @@ async function boot() {
     statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\npace ${html.dataset.probe || "-"}ms · ${html.dataset.pace || '-'}${gov.eased ? ' · eased' : ''}\nbuild ${__BUILD__}`;
   }
 
-  let walkFrames = 0;
   const liveAt = performance.now();
-  let ahead = null; // the film's clock starts at 20: taking over from it, the arena keeps its time, so nobody jumps
+  // Taking over from the still: the arena starts at the moment and in the framing the still was taken in, so nothing
+  // jumps as one fades into the other; then the view eases out to fit the window.
+  const STILL_TIME = 30.2;
+  let clock = 0, takeover = null;
   let last = performance.now();
   function loop(now) {
     raf = requestAnimationFrame(loop);
@@ -663,24 +688,23 @@ async function boot() {
     if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
     lenis?.raf(now);
     if (startTime === null) {
-      startTime = html.classList.contains('waiting') ? now - 30000 : now; // taking over from the still: the lights are on
-      if (html.classList.contains('waiting')) setTimeout(() => html.classList.remove('waiting'), 1500);
+      startTime = now;
+      if (html.classList.contains('waiting')) {
+        startTime = now - 30000; // the lights are on
+        clock = STILL_TIME - now / 1000;
+        takeover = now;
+        taa?.reset();
+        setTimeout(() => html.classList.remove('waiting'), 1500);
+      }
     }
+    const settle = takeover === null ? 1 : Math.min(1, Math.max(0, (now - takeover - 900) / 2800));
     const targetT = window.scrollY / unit;
     camT = MOTION ? damp(camT, targetT, 5.0, dt) : targetT;
     velocity = damp(velocity, (camT - prevT) / dt, 8, dt);
     prevT = camT;
-    let step = null;
-    if (walk) {
-      if (!walkFrames) taa?.reset(); // a new shot
-      step = walk.at();
-      if (step >= WALK.end) { walk.over(); walk = null; step = null; }
-      else { if (ahead === null) ahead = 20 + step - now / 1000; pointer.x = pointer.y = 0; startTime = Math.min(startTime, now - 30000); }
-    }
-    renderFrame({ T: camT, time: now / 1000 + (ahead ?? 0), elapsed: (now - startTime) / 1000, dt, walk: step });
-    if (walk?.shown && ++walkFrames === 3) walk.shown();
+    renderFrame({ T: camT, time: now / 1000 + clock, elapsed: (now - startTime) / 1000, dt, match: 1 - settle * settle * (3 - 2 * settle) });
     updateDOM(camT, (now - startTime) / 1000);
-    if (!walk && !tourneyReady && now - liveAt > 2500) prefetchTourney(); // settled in: have the next page ready
+    if (!tourneyReady && now - liveAt > 2500) prefetchTourney(); // settled in: have the next page ready
     gov.sample(dtMs, now);
     updateStats(dtMs, now);
   }
@@ -708,14 +732,13 @@ async function boot() {
   const into = composer.inputBuffer;
   await Promise.all([warmScene(renderer, into, scene, camera), warmScene(renderer, into, glassScene, camera), warmScene(renderer, into, contentScene, camera), warmPasses(renderer, composer, camera)]);
   await pause();
-  for (const s of [scene, glassScene, contentScene]) await warmTextures(renderer, s, { calm: FILM });
+  for (const s of [scene, glassScene, contentScene]) await warmTextures(renderer, s, { calm: true });
   screens.forEach((s) => { s.mesh.visible = false; });
   syncContent();
   if (!TEST) {
     // whole frames behind the film (or before the first one shows): the last uploads happen where nobody sees
-    // them. One as the walk will need it, one as the page rests, one with the glass windows in view.
+    // them. One with the glass windows in view, one as the page rests.
     const t = performance.now() / 1000;
-    if (FILM && q.profile !== 'light') { renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60, walk: 5 }); await pause(); }
     renderFrame({ T: 1, time: t, elapsed: 30, dt: 1 / 60 });
     await pause();
     renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60 });
@@ -757,6 +780,9 @@ async function boot() {
     return;
   }
   html.classList.add('gl-ready');
+  standIn = false;
+  camT = prevT = window.scrollY / unit; // someone may have scrolled on while it was being built
+  pointer.x = pointer.y = 0;
   if (location.hash === '#bench') { runBench(); return; }
   raf = requestAnimationFrame(loop);
 
