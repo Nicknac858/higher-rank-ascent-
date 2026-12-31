@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset, DepthOfFieldEffect,
+  VignetteEffect,  DepthOfFieldEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { fogUniforms } from '../materials.js';
@@ -13,7 +13,8 @@ import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
 import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
-import { GrainEffect, SharpenEffect } from '../effects.js';
+import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
+import { TemporalPass, SPINS } from '../temporal.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildAscent } from './ascent.js';
@@ -440,10 +441,13 @@ async function boot() {
   const dof = (q.profile === 'full' && !q.mobile && q.tier >= 2 && !params.has('nodof')) || params.has('dof')
     ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: q.ultra ? 0.75 : 0.5 })
     : null;
+  const taa = q.taa ? new TemporalPass(camera, { type: bufferType, spins: SPINS }) : null;
+  if (taa) composer.addPass(taa.settle);
   if (dof) composer.addPass(new EffectPass(camera, dof));
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
-  if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
-  const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
+  if (q.smaa && !taa) composer.addPass(new EffectPass(camera, edgeSmoothing()));
+  if (taa) composer.addPass(taa);
+  const finish = new EffectPass(camera, new SharpenEffect(taa ? { amount: 1, ring: 0.18 } : { amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
   finish.dithering = true;
   composer.addPass(finish);
 
@@ -729,6 +733,11 @@ async function boot() {
     if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
     if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, reflHide);
     if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
+    if (taa) {
+      if (posing) taa.reset(); // each team picture is its own still
+      taa.blend = surge > 0.05 ? 0.3 : 0.1; // the Drop in's lightning is quick: let it through
+      taa.begin([trophy.turn(), arena.anim.halo.rotation.y]);
+    }
     composer.render(dt);
     venue.update({ time, power: lit, motion: MOTION });
     if (state.mode === 'grid' && !set.tall && !rig.busy(elapsed)) for (let i = 0; i < 10; i++) grid.fit(i, banners.rect(i, camera, innerWidth, innerHeight));

@@ -6,7 +6,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset, ChromaticAberrationEffect,
+  VignetteEffect,  ChromaticAberrationEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { buildShow } from '../show.js';
@@ -15,7 +15,7 @@ import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
 import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
-import { GrainEffect, SharpenEffect } from '../effects.js';
+import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
 import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
@@ -184,7 +184,7 @@ async function boot() {
   // the main site's lens: a touch of colour fringing toward the edges of the frame
   const ca = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.00022, 0.00014), radialModulation: true, modulationOffset: 0.45 });
   composer.addPass(new EffectPass(camera, bloom, tone, vignette, ca));
-  if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  if (q.smaa) composer.addPass(new EffectPass(camera, edgeSmoothing()));
   const sharpBase = q.mobile ? 0.3 : 0.45;
   const sharpen = new SharpenEffect({ amount: sharpBase });
   const finish = new EffectPass(camera, sharpen, new GrainEffect({ amount: 0.02, haze: 1 }));

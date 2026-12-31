@@ -4,7 +4,6 @@ import Lenis from 'lenis';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
   VignetteEffect, ChromaticAberrationEffect, BlendFunction,
-  SMAAEffect, SMAAPreset,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
 import { buildShow } from './show.js';
@@ -18,7 +17,8 @@ import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
 import { buildWalkFx } from './walkfx.js';
 import { initWalkout } from './walkout-ui.js';
-import { GrainEffect, SharpenEffect } from './effects.js';
+import { GrainEffect, SharpenEffect, edgeSmoothing } from './effects.js';
+import { TemporalPass, SPINS } from './temporal.js';
 import { seamAll } from './seam.js';
 import { initContact } from './contact.js';
 import { fillCounts } from './tournament/teams.js';
@@ -424,6 +424,9 @@ async function boot() {
     ao.setQualityMode(q.ultra ? 'High' : 'Medium');
     composer.addPass(ao);
   }
+  // the crystals and the hanging screens turn; the smoothing follows them
+  const taa = q.taa ? new TemporalPass(camera, { type: bufferType, spins: SPINS }) : null;
+  if (taa) composer.addPass(taa.settle);
   composer.addPass(glassPass);
   // Diagnostics via the URL hash (the only part of the URL the artifact host passes through), e.g.
   // #crack-nosmaa. crack: frame behind the glass in magenta; nosmaa / nosharp: drop those passes;
@@ -439,11 +442,12 @@ async function boot() {
   const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.62 });
   const ca = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.00022, 0.00014), radialModulation: true, modulationOffset: 0.45 });
   const grain = new GrainEffect({ amount: 0.02, haze: 1 });
-  const sharpen = new SharpenEffect({ amount: q.mobile ? 0.35 : 0.6 });
+  const sharpen = new SharpenEffect(taa ? { amount: 1, ring: 0.18 } : { amount: q.mobile ? 0.35 : 0.6 });
   const effects = q.tier >= 2 && q.profile === 'full' ? [ca, bloom, tone, vignette] : [bloom, tone, vignette];
   const mainPass = new EffectPass(camera, ...effects);
   composer.addPass(mainPass);
-  if (q.smaa && !DIAG.has('nosmaa')) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  if (q.smaa && !taa && !DIAG.has('nosmaa')) composer.addPass(new EffectPass(camera, edgeSmoothing()));
+  if (taa) composer.addPass(taa);
   composer.addPass(contentPass);
   const finishPass = DIAG.has('nosharp') ? new EffectPass(camera, grain) : new EffectPass(camera, sharpen, grain);
   finishPass.dithering = true;
@@ -543,6 +547,10 @@ async function boot() {
     reflFrame++;
     if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) { reflection.update(scene, camera, arena.floor, reflSkip); }
     show.reflect(camera);
+    if (taa) {
+      taa.blend = walk === null ? 0.09 : 0.35; // sparks and flashes live for a few frames: let them through
+      taa.begin([show.trophy.turn(), arena.anim.halo.rotation.y]);
+    }
     composer.render(dt);
   }
 
@@ -626,6 +634,7 @@ async function boot() {
       keys: KEYS, prize: PRIZE, // for trying camera places by hand
       renderAt({ T = 0, time = 12, elapsed = 12, frames = 2, vel = 0 } = {}) {
         velocity = vel;
+        taa?.reset();
         for (let i = 0; i < frames; i++) renderFrame({ T, time: time + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
         updateDOM(T, elapsed);
         return true;

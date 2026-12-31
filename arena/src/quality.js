@@ -90,6 +90,8 @@ export function detectQuality(params) {
   if ((p.light && !forced) || forced === 'light') {
     Object.assign(q, { tier: 2, profile: 'light', ultra: false, startStep: 0, lastStep: 4, msaa: 0, smaa: true, cheap: true, refl: 0.3, reflEvery: 2, reflHide: true, bloomScale: 0.5, washes: 0, crowd: 14000, dust: 260, realSpots: 2, targetMs: 36 });
   }
+  // smooth edges built up over several frames (temporal.js): every PC. Phones have the pixels and multisampling
+  q.taa = !mobile && forced !== 'film' && params.get('taa') !== '0';
   // film: offline video renders, no frame budget
   if (forced === 'film') {
     Object.assign(q, { profile: 'film', crowd: 40000, dust: 520, msaa: 4, refl: 0.8, spots: 16, washes: 12, realSpots: 4, trussSegs: 128 });
