@@ -1,10 +1,8 @@
-import './style.css';
 import * as THREE from 'three';
 import Lenis from 'lenis';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
   VignetteEffect, ChromaticAberrationEffect, BlendFunction,
-  SMAAEffect, SMAAPreset,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
 import { buildShow } from './show.js';
@@ -17,11 +15,15 @@ import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
 import { buildWalkFx } from './walkfx.js';
-import { initWalkout } from './walkout-ui.js';
-import { GrainEffect, SharpenEffect } from './effects.js';
+import { walkoutState, filmRolling } from './walkout-ui.js';
+import { warmScene, warmPasses, warmTextures, breathe } from './warm.js';
+import { GrainEffect, SharpenEffect, edgeSmoothing } from './effects.js';
+import { TemporalPass, SPINS } from './temporal.js';
 import { seamAll } from './seam.js';
 import { initContact } from './contact.js';
 import { fillCounts } from './tournament/teams.js';
+import still from './tournament/gate.webp?url';
+import stillPhone from './tournament/gate-phone.webp?url';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
@@ -82,6 +84,27 @@ function goPortal(e) {
   lenis?.stop();
   portalTimer = setTimeout(() => { location.href = PORTAL_URL; }, PORTAL_MS);
 }
+// The tournament page: fetched while this one rests, so the click goes straight in. Its page says what it needs.
+let tourneyReady = false;
+async function prefetchTourney() {
+  if (tourneyReady || navigator.connection?.saveData) return;
+  tourneyReady = true;
+  try {
+    const page = await (await fetch('./tournament.html', { priority: 'low' })).text();
+    const need = [...page.matchAll(/(?:src|href)="(\.?\/?assets\/[^"]+)"/g)].map((m) => m[1]);
+    need.push(innerWidth / innerHeight < 0.9 ? stillPhone : still);
+    for (const href of new Set(need)) {
+      const l = document.createElement('link');
+      l.rel = 'prefetch'; l.href = href;
+      document.head.appendChild(l);
+    }
+  } catch (e) { tourneyReady = false; }
+}
+document.querySelectorAll('a[href*="tournament.html"]').forEach((a) => {
+  a.addEventListener('pointerenter', prefetchTourney, { once: true });
+  a.addEventListener('focus', prefetchTourney, { once: true });
+  a.addEventListener('touchstart', prefetchTourney, { once: true, passive: true });
+});
 document.querySelectorAll('a.to-command').forEach((a) => {
   a.addEventListener('click', goPortal);
   a.addEventListener('pointerenter', prefetchPortal, { once: true });
@@ -152,7 +175,7 @@ document.addEventListener('hr-walkout', (e) => {
   if (typeof e.detail === 'object') { walk = e.detail; walkoutPaused = false; }
   if (e.detail === 'done') { walkoutPaused = false; lenis?.start(); window.scrollTo(0, 0); }
 });
-if (initWalkout()) { lenis?.stop(); window.scrollTo(0, 0); }
+if (walkoutState() === 'playing') { walkoutPaused = true; lenis?.stop(); window.scrollTo(0, 0); }
 function scrollToY(y) {
   if (lenis) lenis.scrollTo(y, { duration: 1.8 });
   else window.scrollTo({ top: y, behavior: MOTION ? 'smooth' : 'auto' });
@@ -311,6 +334,11 @@ async function boot() {
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
 
+  // the opening film is on: let it get moving first, then build the arena behind it in small steps
+  const FILM = walkoutState() === 'playing';
+  const pause = () => (FILM ? breathe() : null);
+  if (FILM) await filmRolling();
+  performance.mark('hr:boot');
   const canvas = document.getElementById('gl');
   let renderer;
   try {
@@ -321,6 +349,7 @@ async function boot() {
   } catch (e) {
     return fallback('renderer-failed');
   }
+  renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -331,7 +360,9 @@ async function boot() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(fogUniforms.uFogColor.value.getHex(), fogUniforms.uFogDensity.value);
   scene.background = fogUniforms.uFogColor.value.clone();
+  await pause();
   scene.environment = buildEnvironment(renderer);
+  await pause();
 
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 420);
   camera.layers.enable(1);
@@ -345,17 +376,22 @@ async function boot() {
     new Promise((r) => setTimeout(r, 2500)),
   ]).catch(() => {});
 
+  performance.mark('hr:fonts');
   setAccent(ACCENT ? ACCENT.css : null);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, walkout: TEST && q.profile === 'film' }); // the tunnel exists only for the intro video
   scene.add(arena.root);
   // the same stage, people and trophy as the tournament page
   // sparks, photographers and their flashes for the walk-in; turn: how far the front rows face the walkway
+  performance.mark('hr:arena');
+  await pause();
   const fx = buildWalkFx({ mobile: q.mobile });
   fx.turn = { value: 0 };
   fx.root.visible = false;
   scene.add(fx.root);
-  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType, walk: fx });
+  performance.mark('hr:fx');
+  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType, walk: fx, pause });
 
+  performance.mark('hr:show');
   const SW = 4.8;
   const SH = 2.7;
   // glass panes live in their own scene, drawn by the glass pass over a frosted copy of the frame
@@ -424,6 +460,9 @@ async function boot() {
     ao.setQualityMode(q.ultra ? 'High' : 'Medium');
     composer.addPass(ao);
   }
+  // the crystals and the hanging screens turn; the smoothing follows them
+  const taa = q.taa ? new TemporalPass(camera, { type: bufferType, spins: SPINS }) : null;
+  if (taa) composer.addPass(taa.settle);
   composer.addPass(glassPass);
   // Diagnostics via the URL hash (the only part of the URL the artifact host passes through), e.g.
   // #crack-nosmaa. crack: frame behind the glass in magenta; nosmaa / nosharp: drop those passes;
@@ -439,11 +478,12 @@ async function boot() {
   const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.62 });
   const ca = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.00022, 0.00014), radialModulation: true, modulationOffset: 0.45 });
   const grain = new GrainEffect({ amount: 0.02, haze: 1 });
-  const sharpen = new SharpenEffect({ amount: q.mobile ? 0.35 : 0.6 });
+  const sharpen = new SharpenEffect(taa ? { amount: 1, ring: 0.18 } : { amount: q.mobile ? 0.35 : 0.6 });
   const effects = q.tier >= 2 && q.profile === 'full' ? [ca, bloom, tone, vignette] : [bloom, tone, vignette];
   const mainPass = new EffectPass(camera, ...effects);
   composer.addPass(mainPass);
-  if (q.smaa && !DIAG.has('nosmaa')) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+  if (q.smaa && !taa && !DIAG.has('nosmaa')) composer.addPass(new EffectPass(camera, edgeSmoothing()));
+  if (taa) composer.addPass(taa);
   composer.addPass(contentPass);
   const finishPass = DIAG.has('nosharp') ? new EffectPass(camera, grain) : new EffectPass(camera, sharpen, grain);
   finishPass.dithering = true;
@@ -543,6 +583,10 @@ async function boot() {
     reflFrame++;
     if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) { reflection.update(scene, camera, arena.floor, reflSkip); }
     show.reflect(camera);
+    if (taa) {
+      taa.blend = walk === null ? 0.09 : 0.35; // sparks and flashes live for a few frames: let them through
+      taa.begin([show.trophy.turn(), arena.anim.halo.rotation.y]);
+    }
     composer.render(dt);
   }
 
@@ -565,6 +609,8 @@ async function boot() {
     statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
   }
 
+  let walkFrames = 0;
+  const liveAt = performance.now();
   let ahead = null; // the film's clock starts at 20: taking over from it, the arena keeps its time, so nobody jumps
   let raf = 0;
   let last = performance.now();
@@ -584,12 +630,15 @@ async function boot() {
     prevT = camT;
     let step = null;
     if (walk) {
+      if (!walkFrames) taa?.reset(); // a new shot
       step = walk.at();
       if (step >= WALK.end) { walk.over(); walk = null; step = null; }
       else { if (ahead === null) ahead = 20 + step - now / 1000; pointer.x = pointer.y = 0; startTime = Math.min(startTime, now - 30000); }
     }
     renderFrame({ T: camT, time: now / 1000 + (ahead ?? 0), elapsed: (now - startTime) / 1000, dt, walk: step });
+    if (walk?.shown && ++walkFrames === 3) walk.shown();
     updateDOM(camT, (now - startTime) / 1000);
+    if (!walk && !tourneyReady && now - liveAt > 2500) prefetchTourney(); // settled in: have the next page ready
     gov.sample(dtMs, now);
     updateStats(dtMs, now);
   }
@@ -606,18 +655,31 @@ async function boot() {
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
 
+  performance.mark('hr:composer');
+  await pause();
   // compile everything before the first visible frame so the power-up doesn't stutter
   screens.forEach((s) => { s.mesh.visible = true; });
   placeCamera(camera, 0, { mobile: camera.aspect < 0.9 || mobileMQ.matches, time: 0, pointer, motion: MOTION });
   camera.updateMatrixWorld();
-  try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile lazily */ }
-  screens.forEach((s) => { s.mesh.visible = true; });
-  try { await renderer.compileAsync(glassScene, camera); } catch (e) { /* compile lazily */ }
   syncContent();
-  try { await renderer.compileAsync(contentScene, camera); } catch (e) { /* compile lazily */ }
+  const into = composer.inputBuffer;
+  await Promise.all([warmScene(renderer, into, scene, camera), warmScene(renderer, into, glassScene, camera), warmScene(renderer, into, contentScene, camera), warmPasses(renderer, composer, camera)]);
+  await pause();
+  for (const s of [scene, glassScene, contentScene]) await warmTextures(renderer, s, { calm: FILM });
   screens.forEach((s) => { s.mesh.visible = false; });
   syncContent();
+  if (!TEST) {
+    // whole frames behind the film (or before the first one shows): the last uploads happen where nobody sees
+    // them. One as the walk will need it, one as the page rests, one with the glass windows in view.
+    const t = performance.now() / 1000;
+    if (FILM && q.profile !== 'light') { renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60, walk: 5 }); await pause(); }
+    renderFrame({ T: 1, time: t, elapsed: 30, dt: 1 / 60 });
+    await pause();
+    renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60 });
+    await pause();
+  }
 
+  performance.mark('hr:compiled');
   if (TEST) {
     html.classList.add('gl-ready', 'test');
     window.__hr = {
@@ -626,6 +688,7 @@ async function boot() {
       keys: KEYS, prize: PRIZE, // for trying camera places by hand
       renderAt({ T = 0, time = 12, elapsed = 12, frames = 2, vel = 0 } = {}) {
         velocity = vel;
+        taa?.reset();
         for (let i = 0; i < frames; i++) renderFrame({ T, time: time + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
         updateDOM(T, elapsed);
         return true;

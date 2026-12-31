@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/assets/*.mp4"]
   },
   // Mail from the contact form: put this line back once Email Service is set up (README, "Going live", step 1).
   // Until then the form says it could not send and hands the visitor their message to email.

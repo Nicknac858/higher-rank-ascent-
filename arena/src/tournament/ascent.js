@@ -246,6 +246,7 @@ export function buildAscent({ renderer, detail = 1, type = THREE.HalfFloatType }
       u.tEnv.value = next.texture; plateMat.envMap = pm.fromCubemap(next.texture).texture; plateMat.needsUpdate = true;
       pm.dispose(); env.dispose(); env = next;
     },
+    turn: () => u.uSpin.value, // how far the crystals have turned
     pulse(time) { shockAt = time; },
     // where the lightning jumps: from blade tip to blade tip, or in to the spire
     sample(from, to) {

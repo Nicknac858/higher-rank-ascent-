@@ -119,8 +119,7 @@ function faceTexture(team, i, scale) {
     g.fillText('See the desk', W / 2, cy + CTA.h / 2 + 23, W - 2 * CTA.x - 40);
     tex.needsUpdate = true;
   }
-  draw(null);
-  return { tex, draw, kit };
+  return { tex, draw, kit, blank: true };
 }
 
 export function buildBanners({ M, weak }) {
@@ -204,7 +203,9 @@ export function buildBanners({ M, weak }) {
   const v = new THREE.Vector3();
   return {
     root,
-    picture(i, source) { items[i].art.draw(source); },
+    // paint a banner: its picture, or the team's colour until there is one
+    picture(i, source) { items[i].art.draw(source); items[i].art.blank = false; return items[i].art.tex; },
+    bare: (i) => items[i].art.blank,
     layout(isTall) { tall = isTall; },
     open(on, now) { if (want !== on) { want = on; opened = now; } },
     tap(i) { items[i].tap = 1; },

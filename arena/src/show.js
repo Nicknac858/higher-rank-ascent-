@@ -12,9 +12,10 @@ import { createReflection } from './reflection.js';
 import { powerAt } from './choreography.js';
 import { buildFigures } from './figures.js';
 import { NARROW } from './walkout.js';
+import { warmScene, lookRound } from './warm.js';
 
 // far: seen from the booth, a long way off: simpler models, no mirror on the deck, monitors stand still
-export async function buildShow({ scene, arena, renderer, quality: q, accent, type, far = false, walk = null }) {
+export async function buildShow({ scene, arena, renderer, quality: q, accent, type, far = false, walk = null, pause = () => null }) {
   await loadStationLight().catch(() => {});
   const weak = far || q.mobile || q.profile === 'light';
   const strong = !far && q.profile !== 'light' && !q.mobile && q.tier >= 2;
@@ -22,9 +23,13 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
 
   const feed = buildWorldFeed(renderer, { width: weak ? 640 : 1024, steps: 44, every: weak ? 8 : 3 });
   feed.all(20);
+  await pause();
   const stage = buildDuoStage({ feed: feed.texture, accent: accent.hex, accentCss: accent.css, materials: arena.M, detail });
+  await pause();
   const trophy = buildAscent({ renderer, detail, type });
+  await pause();
   const venue = buildVenue({ M: arena.M, strong, far, lane: !!walk && (q.mobile ? NARROW : 1) });
+  await pause();
   arena.anim.crowd.material.uniforms.uPeople.value = 1;
   const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1, walk ? (q.mobile ? 3.1 : 4.3) : 2.6), walk);
   const figures = walk ? await buildFigures({ low: weak, narrow: q.mobile ? NARROW : 1 }).catch((e) => { console.warn('figures', e); return null; }) : null;
@@ -72,7 +77,10 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
     trophy.root.visible = arena.anim.pedestalBeam.visible = false;
     scene.updateMatrixWorld(true);
     renderer.shadowMap.needsUpdate = true;
-    eye.update(renderer, scene);
+    await warmScene(renderer, rt, scene, cam);
+    await pause();
+    await lookRound(renderer, eye, scene, pause);
+    await pause();
     trophy.root.visible = arena.anim.pedestalBeam.visible = true;
     trophy.reflectHall(rt.texture);
     rt.dispose();
