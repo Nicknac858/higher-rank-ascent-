@@ -37,9 +37,31 @@ export async function contact(request, env) {
   return reply(200, { ok: true });
 }
 
+// The opening film. iPhones only play video from a server that can send part of a file, and Cloudflare's plain
+// file hosting always sends all of it.
+export async function film(request, env) {
+  const ask = new Headers(request.headers), range = /^bytes=(\d*)-(\d*)$/.exec(ask.get('range') || '');
+  ask.delete('range');
+  const whole = await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers: ask }));
+  if (whole.status !== 200) return whole;
+  const head = new Headers(whole.headers), size = Number(head.get('content-length'));
+  head.set('accept-ranges', 'bytes');
+  head.set('cache-control', 'public, max-age=31536000, immutable');
+  if (!range || (!range[1] && !range[2]) || request.headers.has('if-range') || request.method !== 'GET') return new Response(whole.body, { status: 200, headers: head });
+  // no length given: read it
+  const all = size ? null : await whole.arrayBuffer(), total = size || all.byteLength;
+  let from = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2])), to = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+  if (from >= total || from > to) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
+  head.set('content-range', `bytes ${from}-${to}/${total}`);
+  head.set('content-length', String(to - from + 1));
+  const body = from === 0 && to === total - 1 ? all || whole.body : (all || await whole.arrayBuffer()).slice(from, to + 1);
+  return new Response(body, { status: 206, headers: head });
+}
+
 export default {
   fetch(request, env) {
     if (new URL(request.url).pathname === '/api/contact') return contact(request, env);
+    if (/^\/assets\/[\w.-]+\.mp4$/.test(new URL(request.url).pathname)) return film(request, env);
     return env.ASSETS.fetch(request);
   },
 };

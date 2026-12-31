@@ -1,2 +1,6 @@
 /*
   X-Robots-Tag: noindex, nofollow
+
+# built files carry their own fingerprint in the name: a browser never has to ask about them again
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

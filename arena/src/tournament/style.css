@@ -7,6 +7,26 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .tourney .poster { background-image: url('./poster.jpg'); background-position: center; filter: brightness(0.86); }
 @media (max-aspect-ratio: 9/10) { .tourney .poster { background-image: url('./poster-phone.jpg'); } }
 
+/* while the 3D loads: the arena from the very place its camera starts, drifting in. The live picture fades up over it */
+.still {
+  position: fixed; left: 0; top: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 0; overflow: hidden;
+  background: #000 url('./gate.webp') center / cover no-repeat;
+  animation: still-in 7s cubic-bezier(0.2, 0.5, 0.4, 1) both;
+}
+@media (max-aspect-ratio: 9/10) { .still { background-image: url('./gate-phone.webp'); } }
+@keyframes still-in { from { transform: none; } to { transform: scale(1.05); } }
+html.gl-ready .still { visibility: hidden; transition: visibility 0s 1.2s; }
+html.no-gl .still { display: none; }
+html.auto-in #gl { transition-duration: 0.4s; }
+html.auto-in .gate { display: none; }
+/* a long wait (first visit, slow line) says so: a line of light running along the foot */
+.still::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, #c9a0ff 45%, #fff 50%, #c9a0ff 55%, transparent) -60vw 0 / 60vw 100% no-repeat;
+  animation: still-wait 1.5s 1.2s linear infinite;
+}
+@keyframes still-wait { from { opacity: 1; background-position: -60vw 0; } to { opacity: 1; background-position: 100vw 0; } }
+
 .shade {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background:
@@ -313,6 +333,7 @@ html:not(.no-gl) .card .words { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .still, .still::after { animation: none; }
   .drop-view .big, .badge-halo, .drop-view .sub, .chev path, .btn.visit .seam-glass, .team-nav::after { animation: none !important; }
   .gate, .headline, .deck, .grid-bar, .arena-ui.dropping { transition: none; }
 }

@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset, DepthOfFieldEffect,
+  VignetteEffect,  DepthOfFieldEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { fogUniforms } from '../materials.js';
@@ -13,7 +13,10 @@ import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
 import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
-import { GrainEffect, SharpenEffect } from '../effects.js';
+import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
+import { TemporalPass, SPINS } from '../temporal.js';
+import { warmScene, warmPasses, warmTextures, breathe } from '../warm.js';
+import { TEAM_PICTURES, picturesFit } from './pictures.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildAscent } from './ascent.js';
@@ -320,6 +323,7 @@ async function boot() {
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
 
+  performance.mark('hr:boot');
   const canvas = document.getElementById('gl');
   let renderer;
   try {
@@ -327,6 +331,7 @@ async function boot() {
   } catch (e) {
     return fallback('renderer-failed');
   }
+  renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -349,6 +354,7 @@ async function boot() {
   ]).catch(() => {});
   await loadStationLight().catch(() => {}); // without it the stage still draws, just flatter
 
+  performance.mark('hr:fonts');
   setAccent(ACCENT.css);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, tickerItems: ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'ONE TROPHY', 'INVITE ONLY'] });
   scene.add(arena.root);
@@ -356,6 +362,7 @@ async function boot() {
   const strongCard = q.profile === 'full' && !q.mobile && q.tier >= 2;
   const feed = buildWorldFeed(renderer, { width: q.mobile || !strongCard ? 960 : 2048, steps: weak ? 44 : q.ultra ? 96 : 72, every: weak ? 4 : 1 });
   feed.all(20);
+  performance.mark('hr:arena');
   const stage = buildDuoStage({ feed: feed.texture, accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
   // v2.2: the championship cup (the owner's proposal trophy). ?reactor=1-4 still shows the earlier Reactor takes.
@@ -418,6 +425,7 @@ async function boot() {
   }
   floorU.uTexMatrix.value = reflection.textureMatrix;
 
+  performance.mark('hr:stage');
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
   if (strong && !params.has('noao')) {
@@ -440,10 +448,13 @@ async function boot() {
   const dof = (q.profile === 'full' && !q.mobile && q.tier >= 2 && !params.has('nodof')) || params.has('dof')
     ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: q.ultra ? 0.75 : 0.5 })
     : null;
+  const taa = q.taa ? new TemporalPass(camera, { type: bufferType, spins: SPINS }) : null;
+  if (taa) composer.addPass(taa.settle);
   if (dof) composer.addPass(new EffectPass(camera, dof));
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
-  if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
-  const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
+  if (q.smaa && !taa) composer.addPass(new EffectPass(camera, edgeSmoothing()));
+  if (taa) composer.addPass(taa);
+  const finish = new EffectPass(camera, new SharpenEffect(taa ? { amount: 1, ring: 0.18 } : { amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
   finish.dithering = true;
   composer.addPass(finish);
 
@@ -729,6 +740,11 @@ async function boot() {
     if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
     if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, reflHide);
     if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
+    if (taa) {
+      if (posing) taa.reset(); // each team picture is its own still
+      taa.blend = surge > 0.05 ? 0.3 : 0.1; // the Drop in's lightning is quick: let it through
+      taa.begin([trophy.turn(), arena.anim.halo.rotation.y]);
+    }
     composer.render(dt);
     venue.update({ time, power: lit, motion: MOTION });
     if (state.mode === 'grid' && !set.tall && !rig.busy(elapsed)) for (let i = 0; i < 10; i++) grid.fit(i, banners.rect(i, camera, innerWidth, innerHeight));
@@ -755,11 +771,13 @@ async function boot() {
     last = now;
     const dt = Math.min(0.1, Math.max(0.001, dtMs / 1000));
     if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
-    if (start === null) start = now;
+    if (start === null) start = now - (AUTO_ENTER && MOTION ? 2200 : 0); // coming straight in, the house lights are already up
     const elapsed = (now - start) / 1000;
     renderFrame({ time: now / 1000, elapsed, dt });
     if (AUTO_ENTER && state.mode === 'gate' && elapsed > 0.5) enter();
-    gov.sample(dtMs, now);
+    // the dive is short: no change of resolution in the middle of it
+    if (state.mode !== 'dive') gov.sample(dtMs, now);
+    if (!hanging && (state.mode === 'grid' || state.seq > 4.6 || (state.mode === 'gate' && elapsed > 4))) hangPictures();
     if (statsEl && dtMs > 0) {
       fps = fps * 0.94 + (1000 / dtMs) * 0.06;
       if (now - statsAt > 400) {
@@ -783,6 +801,7 @@ async function boot() {
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
 
+  performance.mark('hr:composer');
   // v4: the silver mirrors this arena. One look round from the cup's place with every light on, taken
   // before the first frame is shown.
   if (trophy.reflectHall) {
@@ -797,6 +816,7 @@ async function boot() {
     arena.anim.pedestalBeam.visible = false;
     scene.updateMatrixWorld(true);
     renderer.shadowMap.needsUpdate = true;
+    await warmScene(renderer, rt, scene, camera);
     eye.update(renderer, scene);
     trophy.root.visible = true;
     arena.anim.pedestalBeam.visible = true;
@@ -805,13 +825,18 @@ async function boot() {
     rt.dispose();
   }
 
+  performance.mark('hr:mirror');
   // compile before the first visible frame so the dive doesn't stutter
   rig.apply(camera, 0, { time: 0, pointer, motion: false });
-  try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile lazily */ }
+  await Promise.all([warmScene(renderer, composer.inputBuffer, scene, camera), warmPasses(renderer, composer, camera)]);
+  await warmTextures(renderer, scene, { skip: banners.root });
 
-  // the ten pictures on the grid are taken here, by this page, of this stage: every light on, one small
-  // frame each, behind the still that shows while the page loads
-  if (!params.has('nopics')) {
+  performance.mark('hr:compiled');
+  // The ten pictures on the lineup's banners are photographs of this stage, taken by this code: every light
+  // on, one small frame each. tools/bake_pictures.py takes them ahead of time so nobody waits for them at
+  // the door. If the teams have changed since, they are taken here, before the page shows.
+  const BAKE = params.has('bake');
+  if (BAKE || (!picturesFit(TEAMS) && !params.has('nopics'))) {
     const PW = BANNER.picW, PH = BANNER.picH;
     posing = true;
     renderer.setPixelRatio(1);
@@ -832,6 +857,8 @@ async function boot() {
         reflFrame = 0;
         renderFrame({ time: 40 + p.i * 3, elapsed: 60, dt: 0.001 });
         banners.picture(p.i, canvas);
+        if (BAKE) window.__teams = JSON.stringify(TEAMS);
+        if (BAKE) (window.__baked ||= [])[p.i] = canvas.toDataURL('image/png');
         shotCount++;
         await new Promise((r) => setTimeout(r));
       }
@@ -847,7 +874,33 @@ async function boot() {
     rig.go(set.gate, 0);
     resize(true);
   }
+  // hang the ready-made pictures, one a frame, once there is nothing better to do
+  const hung = shotCount === 10 ? Promise.resolve() : null;
+  let hanging = hung;
+  function hangPictures() {
+    if (hanging) return hanging;
+    const load = (i) => { const im = new Image(); im.src = TEAM_PICTURES[i]; return im.decode().then(() => im); };
+    const pics = TEAMS.map((_, i) => params.has('nopics') ? Promise.reject(new Error('off')) : load(i));
+    pics.forEach((p) => p.catch(() => {}));
+    hanging = (async () => {
+      for (const i of [4, 5, 3, 6, 2, 7, 1, 8, 0, 9]) {
+        const pic = await pics[i].catch(() => null);
+        if (!pic && !banners.bare(i)) continue;
+        renderer.initTexture(banners.picture(i, pic));
+        if (pic) shotCount++;
+        if (!TEST) await breathe();
+      }
+    })();
+    return hanging;
+  }
+  if (TEST) await hangPictures();
+  // one frame before anyone is looking: the last of the uploads happen here
+  if (!TEST) {
+    renderFrame({ time: 2.2, elapsed: 2.2, dt: 1 / 60 });
+    await breathe();
+  }
 
+  performance.mark('hr:pictures');
   html.classList.add('gl-ready');
   if (TEST) {
     // deterministic frames for screenshots: enter at 6 s, then look `seq` seconds into the visit
@@ -863,7 +916,7 @@ async function boot() {
         return { tris: Math.round(tris) };
       },
       drop() { $('.drop').click(); },
-      open(i) { openTeam(i, { focus: false }); }, lean(on) { setLean(on); }, under, openGrid, pictures: () => shotCount, settle(on) { banners.settle(on); veil = on ? 0.12 : 1; },
+      open(i) { openTeam(i, { focus: false }); }, lean(on) { setLean(on); }, under, openGrid, pictures: () => shotCount, picturesFit: picturesFit(TEAMS), settle(on) { banners.settle(on); veil = on ? 0.12 : 1; },
       place: () => camera.position.toArray(),
       strike(i) { sparks.strikePod(stage.pods[i % stage.pods.length]); },
       stepSparks(seconds) { for (let t = 0; t < seconds; t += 1 / 60) sparks.update({ dt: 1 / 60, camera, rate: 0, motion: MOTION }); },

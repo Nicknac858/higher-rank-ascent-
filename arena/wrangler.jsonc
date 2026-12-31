@@ -3,11 +3,14 @@
 // never bring this file over there. No mail here: the contact form says it could not send.
 {
   "name": "higher-rank-review",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/assets/*.mp4"]
   },
   "workers_dev": true,
   "preview_urls": false

@@ -53,6 +53,9 @@ a { color: inherit; }
 }
 .skip:focus { top: 12px; }
 
+/* from page to page the picture dissolves instead of blinking to black */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+
 #gl {
   position: fixed; left: 0; top: 0;
   width: 100%; height: 100vh; height: 100lvh;
