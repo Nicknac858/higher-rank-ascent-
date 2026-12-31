@@ -84,9 +84,11 @@ export function buildTunnel(M, accentHex = null, floorMat = null) {
 
   const accent = new THREE.Color(accentHex ?? 0x9d00ff);
   // When each arch comes on: from behind you to the way out, then a pulse of light keeps running the same way.
+  // Each one rises over half a second and overlaps the next, one sweep of light. Switched on in single frames,
+  // one after another, they read as a stutter in the first second (owner and friends, every device, 2026-12-31).
   const ARCH_GLSL = /* glsl */ `
     uniform float uT; uniform vec3 uAccent;
-    float archOn(float k){ float s = uT - max(0.0, 5.0 - k) * 0.15; return s < -0.001 ? 0.0 : 1.0 + 2.2 * exp(-s * 7.0); }
+    float archOn(float k){ float s = clamp((uT - 0.04 - max(0.0, 5.0 - k) * 0.11) / 0.46, 0.0, 1.0); return s * s * (3.0 - 2.0 * s); }
     float archRun(float k){ float x = fract((k + uT * 11.0) / 7.0); return smoothstep(0.55, 1.0, x) * smoothstep(0.7, 1.4, uT); }
     vec3 archCol(float k){ return mix(vec3(0.95, 0.12, 0.78), uAccent * 1.2 + vec3(0.02, 0.03, 0.06), smoothstep(0.0, 4.0, k)); }`;
   const archU = { uT: walkU.uT, uAccent: { value: accent } };

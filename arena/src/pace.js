@@ -55,8 +55,6 @@ export async function setPace({ renderer, gov, q, draw, pause, resize }) {
   // where the last page of this visit ended up counts too: it had longer to find out
   const step = Math.min(gov.lastStep, Math.max(v.step, known.step || 0));
   if (step !== gov.step || gov.eased) { gov.step = step; resize(true); }
-  // on the slow side: the opening film plays to its end instead of handing over halfway
-  if (gov.eased || v.step > at + 1) document.documentElement.classList.add('film-on');
   addEventListener('pagehide', () => remember({ step: gov.step, ease: gov.eased }));
   return true;
 }

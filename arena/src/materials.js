@@ -129,7 +129,7 @@ export function stripMaterial({ color = 0x2f7dff, intensity = 3.0, segments = 0,
       varying float vDist;
       ${FOG}
       void main(){
-        float t = mix(vUv.x, vUv.y, uRevealV);
+        float t = clamp(mix(vUv.x, vUv.y, uRevealV), 0.0, 1.0); // multisampled edges read a hair past the end, which counted as lit
         float on = smoothstep(0.0, 0.015, uPower * 1.03 - t);
         float seg = uSegments > 0.0 ? 0.55 + 0.45 * smoothstep(0.2, 0.5, abs(fract(vUv.x * uSegments - uTime * uSpeed) - 0.5) * 2.0) : 1.0;
         float pulse = 0.88 + 0.12 * sin(uTime * 1.3 + vUv.x * 6.2831);
