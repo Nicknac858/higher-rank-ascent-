@@ -54,6 +54,23 @@ a { color: inherit; }
 .skip:focus { top: 12px; }
 
 /* from page to page the picture dissolves instead of blinking to black */
+
+/* music on and off: four bars that move with it, or lie flat under a stroke */
+.music { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: #e3e9f8; cursor: pointer; }
+.music .bars { display: flex; align-items: center; gap: 3px; height: 16px; opacity: 0.72; transition: opacity 0.3s; }
+.music i { width: 2.5px; height: 16px; border-radius: 2px; background: currentColor; transform: scaleY(0.45); transition: transform 0.35s ease; }
+.music i:nth-child(2) { transform: scaleY(1); } .music i:nth-child(3) { transform: scaleY(0.7); }
+.music::after { content: ''; position: absolute; left: 50%; top: 50%; width: 27px; height: 2px; margin: -1px 0 0 -13.5px; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 1.5px #05060f; opacity: 0.85; transform: rotate(-38deg); transition: transform 0.3s ease, opacity 0.2s; }
+.music.on .bars { opacity: 1; }
+.music.on::after { opacity: 0; transform: rotate(-38deg) scaleX(0); }
+.music.on i { transform: scaleY(0.6); background: linear-gradient(#ff2bd6, #c04bff 45%, #5b8dff); animation: music-bar 1.2s ease-in-out infinite alternate; }
+.music.on i:nth-child(1) { animation-duration: 0.6s; } .music.on i:nth-child(2) { animation-duration: 0.9s; animation-delay: -0.5s; } .music.on i:nth-child(4) { animation-duration: 0.75s; animation-delay: -0.3s; }
+@keyframes music-bar { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@media (hover: hover) { .music:hover .bars, .music:hover::after { opacity: 1; } .music.on:hover::after { opacity: 0; } }
+.music:focus-visible { outline: 2px solid #c9a0ff; outline-offset: -2px; }
+@media (max-width: 760px), (max-aspect-ratio: 9/10) { .menu { gap: 2px; } }
+@media (prefers-reduced-motion: reduce) { .music.on i { animation: none; } .music.on i:nth-child(odd) { transform: scaleY(1); } }
+
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 
 #gl {
