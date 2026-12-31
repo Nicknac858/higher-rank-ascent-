@@ -1,24 +1,28 @@
 // The frame-rate governor and the device levels, on simulated screens and graphics cards.
 // usage: node tools/check_governor.mjs
 import { Governor, STEPS, plan } from '../src/quality.js';
+import { judge } from '../src/pace.js';
 let ok = true;
 const check = (name, cond, detail = '') => { ok = ok && !!cond; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ` ${detail}`}`); };
 
 // a screen that shows a frame only on its refresh, and a card whose cost follows the pixel count
-function run({ hz, cost, seconds = 60, start = 0, last, target = 18.5, from = 0, gov = null }) {
+function run({ hz, cost, seconds = 60, start = 0, last, target = 18.5, from = 0, gov = null, net = null }) {
   gov ??= new Governor(() => {}, target, start, last);
+  const state = { eased: 0, rest: 0 };
+  if (net) { gov.ease = () => { state.eased = t; }; gov.rest = () => { state.rest = t; }; }
   const tick = 1000 / hz;
   let t = from, sum = 0, n = 0;
   const seen = [];
   while (t < from + seconds * 1000) {
-    const c = cost(STEPS[gov.step].res, t);
+    if (state.rest) break;
+    const c = cost(STEPS[gov.step].res, t, state.eased);
     const dt = Math.max(1, Math.ceil(c / tick - 1e-6)) * tick;
     t += dt;
     gov.sample(dt, t);
     if (!seen.length || seen.at(-1)[1] !== gov.step) seen.push([Math.round(t), gov.step]);
     if (t > from + seconds * 500) { sum += dt; n++; }
   }
-  return { gov, fps: (1000 * n) / sum, step: gov.step, seen, end: t };
+  return { gov, fps: (1000 * n) / sum, step: gov.step, seen, end: t, ...state };
 }
 const px = (full, fixed = 0) => (res) => fixed + full * res * res; // ms at full resolution
 
@@ -38,7 +42,7 @@ r = run({ hz: 60, cost: () => 33.3, seconds: 14 });
 check('a phone held at 30 fps by its battery saver keeps its sharpness', r.step === 0, JSON.stringify(r.seen));
 r = run({ hz: 60, cost: px(17.6), seconds: 240 });
 check('on the edge it does not flicker between levels', r.seen.length < 14, `${r.seen.length} ${JSON.stringify(r.seen)}`);
-r = run({ hz: 60, cost: px(60), target: 36 });
+r = run({ hz: 60, cost: px(60), target: 27 });
 check('built-in graphics still aim for about 30 fps', r.fps >= 28, `${r.fps}`);
 
 // device levels
@@ -62,4 +66,40 @@ q = ph('Apple GPU', 3);
 check('iPhone: may reach over 80%, starts a little lower', share(q, 3) > 0.8 && q.startStep === 1, JSON.stringify(q));
 q = ph('Adreno (TM) 618', 2.75);
 check('older phone starts no heavier than v4 did', q.dpr * STEPS[q.startStep].res <= 1.76, JSON.stringify(q));
+
+// the names cards go by: old ones and built-in graphics must never get the version meant for gaming PCs
+const D = ' Direct3D11 vs_5_0 ps_5_0, D3D11)';
+const NAMES = {
+  old: ['Intel, Intel(R) HD Graphics 4000 (0x0166)', 'Intel, Intel(R) HD Graphics (0x0102)', 'Intel, Intel(R) HD Graphics Family (0x0A16)', 'Intel, Intel(R) HD Graphics 4600', 'Intel, Mobile Intel(R) 4 Series Express Chipset Family', 'AMD, AMD Radeon(TM) R5 Graphics (0x9874)', 'AMD, AMD Radeon R4 Graphics', 'AMD, AMD Radeon HD 6450', 'AMD, AMD Radeon(TM) HD 8510G', 'NVIDIA, NVIDIA GeForce GT 710', 'NVIDIA, NVIDIA GeForce GT 630M', 'NVIDIA, NVIDIA GeForce 210', 'NVIDIA, NVIDIA GeForce 9500 GT', 'NVIDIA, NVIDIA Quadro K600'],
+  light: ['Intel, Intel(R) HD Graphics 530 (0x1912)', 'Intel, Intel(R) HD Graphics 620', 'Intel, Intel(R) UHD Graphics 630', 'Intel, Intel(R) Iris(R) Xe Graphics (0x9A49)', 'AMD, AMD Radeon(TM) Graphics (0x1638)', 'AMD, AMD Radeon(TM) Vega 8 Graphics (0x15D8)', 'AMD, AMD Radeon(TM) RX Vega 10 Graphics', 'AMD, AMD Radeon Vega 3 Graphics', 'AMD, AMD Radeon(TM) 780M (0x15BF)', 'AMD, AMD Radeon 680M (0x1681)', 'AMD, AMD Radeon(TM) 890M Graphics', 'AMD, AMD Radeon R7 Graphics', 'AMD, AMD Radeon Graphics'],
+  full: ['NVIDIA, NVIDIA GeForce GTX 1050', 'NVIDIA, NVIDIA GeForce GTX 750 Ti', 'NVIDIA, NVIDIA GeForce MX250', 'NVIDIA, NVIDIA GeForce RTX 3060', 'NVIDIA, NVIDIA GeForce GT 1030', 'AMD, AMD Radeon RX 580', 'AMD, AMD Radeon RX 6600', 'AMD, AMD Radeon RX Vega 56', 'AMD, Radeon RX Vega 64', 'AMD, AMD Radeon RX 5500M', 'AMD, AMD Radeon RX 6600M', 'AMD, AMD Radeon R9 390', 'AMD, AMD Radeon R7 370', 'Intel, Intel(R) Arc(TM) A750 Graphics', 'NVIDIA, NVIDIA Quadro RTX 4000', 'NVIDIA, NVIDIA Quadro P600', 'Apple, ANGLE Metal Renderer: Apple M1, Unspecified'],
+  ultra: ['NVIDIA, NVIDIA GeForce RTX 4080', 'AMD, AMD Radeon RX 7900 XTX', 'NVIDIA, NVIDIA GeForce RTX 3080', 'AMD, AMD Radeon RX 6800 XT', 'NVIDIA, NVIDIA GeForce RTX 5070 Ti', 'Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified'],
+};
+for (const [want, list] of Object.entries(NAMES)) {
+  const wrong = list.filter((g) => { const p = pc(`ANGLE (${g}${D}`, 1920, 950, 1); return (p.old ? 'old' : p.light ? 'light' : p.ultra ? 'ultra' : 'full') !== want; });
+  check(`${list.length} cards that should get the ${want} version do`, !wrong.length, wrong.join(' | '));
+}
+
+// the test before the page shows, then the governor: every speed of machine ends up smooth or on the still
+const cut = (res) => 0.12 + 0.88 * res * res;
+const rows = [];
+for (const light of [false, true]) for (const full of [2, 5, 8, 12, 16, 20, 25, 30, 40, 55, 75, 100, 140, 200, 300, 500, 800]) {
+  const startStep = 0, lastStep = light ? 4 : 3, target = light ? 27 : 18.5;
+  const v = judge({ ms: full, at: startStep, startStep, lastStep, light });
+  if (v.rest) { rows.push([light, full, 'still at once', 0]); continue; }
+  const gov = new Governor(() => {}, target, v.step, v.ease ? 5 : lastStep);
+  if (v.ease) gov.eased = true;
+  const o = run({ hz: 60, seconds: 40, gov, net: true, cost: (res, t, less) => full * cut(res) * (v.ease || less ? 0.78 : 1) });
+  rows.push([light, full, o.rest ? 'still' : `step ${o.step}${gov.eased ? ' eased' : ''}`, o.rest ? 0 : o.fps, o.rest]);
+}
+const slow = rows.filter((x) => x[2].startsWith('step') && x[3] < 25);
+check('no machine, however slow, is left on a slide show', !slow.length, JSON.stringify(slow));
+check('a machine that is quick enough loses nothing', rows.filter((x) => x[1] <= 16).every((x) => x[2] === 'step 0' && x[3] > 59), JSON.stringify(rows.filter((x) => x[1] <= 16)));
+check('a hopeless one gets the still before the page shows', rows.filter((x) => x[1] >= 300).every((x) => x[2] === 'still at once'), JSON.stringify(rows.filter((x) => x[1] >= 300)));
+if (process.argv.includes('-v')) rows.forEach((x) => console.log(x[0] ? 'light' : 'full ', String(x[1]).padStart(4), 'ms at full ->', x[2].padEnd(14), x[3] ? `${x[3].toFixed(0)} fps` : '', x[4] ? `after ${(x[4] / 1000).toFixed(1)} s` : ''));
+// an app hogging the machine for a moment must not cost anyone the live arena
+r = run({ hz: 60, net: true, cost: (res, t) => (t > 9000 && t < 9500 ? 160 : 9 * res * res) });
+check('half a second of trouble changes nothing', !r.rest && !r.eased && r.step === 0, JSON.stringify([r.rest, r.eased, r.seen]));
+r = run({ hz: 60, net: true, cost: (res, t) => (t > 9000 ? 120 : 9 * res * res) });
+check('a machine that breaks down for good is on the still within ten seconds', r.rest > 9000 && r.rest < 19000, `${r.rest}`);
 process.exit(ok ? 0 : 1);

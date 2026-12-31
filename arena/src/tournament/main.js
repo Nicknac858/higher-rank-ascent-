@@ -17,6 +17,7 @@ import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
 import { TemporalPass, SPINS } from '../temporal.js';
 import { warmScene, warmPasses, warmTextures, breathe } from '../warm.js';
 import { TEAM_PICTURES, picturesFit } from './pictures.js';
+import { setPace, hopeless, remembered, remember } from '../pace.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
 import { buildAscent } from './ascent.js';
@@ -42,6 +43,7 @@ fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const NET = !TEST && params.get('pace') !== '0'; // ?pace=0: no self-test, no still (for checks on machines without a graphics card)
 // which take on the Reactor trophy: 2 = Atom, the owner's pick (12 Dec). ?reactor=1-4 still shows the
 // others; REVIEW_TROPHY puts the switcher back for a review build
 const REACTOR = Math.min(REACTOR_NAMES.length, Math.max(1, Number(params.get('reactor')) || 2));
@@ -322,6 +324,7 @@ async function boot() {
   if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
+  if (remembered().rest && !TEST) return fallback('too-slow');
 
   performance.mark('hr:boot');
   const canvas = document.getElementById('gl');
@@ -330,6 +333,12 @@ async function boot() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
   } catch (e) {
     return fallback('renderer-failed');
+  }
+  if (NET && hopeless(renderer, q)) {
+    remember({ rest: 1 });
+    renderer.dispose(); renderer.forceContextLoss();
+    html.classList.add('lite'); gateEl.classList.add('gone');
+    return fallback('too-slow');
   }
   renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
@@ -428,9 +437,10 @@ async function boot() {
   performance.mark('hr:stage');
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  let ao = null;
   if (strong && !params.has('noao')) {
     // corner shading measured on the live picture: where chair legs meet the deck, under monitors, in seams
-    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    ao = new N8AOPostPass(scene, camera, 4, 4);
     ao.configuration.aoRadius = 0.55;
     ao.configuration.distanceFalloff = 0.6;
     ao.configuration.intensity = 2.6;
@@ -450,7 +460,8 @@ async function boot() {
     : null;
   const taa = q.taa ? new TemporalPass(camera, { type: bufferType, spins: SPINS }) : null;
   if (taa) composer.addPass(taa.settle);
-  if (dof) composer.addPass(new EffectPass(camera, dof));
+  const lensPass = dof ? new EffectPass(camera, dof) : null;
+  if (lensPass) composer.addPass(lensPass);
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
   if (q.smaa && !taa) composer.addPass(new EffectPass(camera, edgeSmoothing()));
   if (taa) composer.addPass(taa);
@@ -470,6 +481,7 @@ async function boot() {
   let trophyIdle = 1.5;
   const struck = new Array(stage.pods.length).fill(false);
 
+  let raf = 0;
   // ---------- sizing ----------
   let viewH = innerHeight;
   let lastW = 0;
@@ -477,7 +489,32 @@ async function boot() {
   let pendingResize = 0;
   let set = shots(innerWidth / innerHeight);
   const rig = createRig();
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill } : {});
+  // near this machine's limit, and past it: as on the home page (main.js)
+  let eased = false, resting = false;
+  function easeOff() {
+    eased = true;
+    q.reflEvery = 6;
+    if (ao) ao.enabled = false;
+    if (lensPass) lensPass.enabled = false;
+    if (composer.multisampling) composer.multisampling = 0;
+    arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
+    arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uCheap.value = 1; });
+    floorU.uCheap.value = 1;
+  }
+  function toStill() {
+    if (resting || remembered().insist) return;
+    resting = true;
+    remember({ rest: 1 });
+    cancelAnimationFrame(raf);
+    html.classList.add('lite');
+    html.classList.remove('gl-ready');
+    gateEl.classList.add('gone');
+    skipEl.hidden = true;
+    fallback('too-slow');
+    setTimeout(() => { renderer.dispose(); renderer.forceContextLoss(); }, 1200);
+  }
   const shotFor = () => {
     if (state.mode === 'gate') return set.gate;
     if (state.mode === 'team') return (state.lean ? set.lean : set.team)(stage.pods[state.team].angle);
@@ -648,7 +685,7 @@ async function boot() {
     }
     const lens = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
     const focusDist = lens.dist;
-    if (MOTION) feed.update(time);
+    if (MOTION && !eased) feed.update(time);
 
     // "Drop in": a burst from the trophy that every station answers
     const dropT = state.dropAt === null ? -1 : elapsed - state.dropAt;
@@ -737,7 +774,7 @@ async function boot() {
     scene.updateMatrixWorld();
     reflFrame++;
     // shadows follow the turning trophy; on lighter devices the slow turn doesn't need every frame
-    if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
+    if ((strong && !eased) || reflFrame % (eased ? 40 : 3) === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
     if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, reflHide);
     if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
     if (taa) {
@@ -762,7 +799,6 @@ async function boot() {
   let fps = 60;
   let statsAt = 0;
 
-  let raf = 0;
   let last = performance.now();
   let start = null;
   function loop(now) {
@@ -783,20 +819,21 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\npace ${html.dataset.probe || "-"}ms · ${html.dataset.pace || '-'}${gov.eased ? ' · eased' : ''}\nbuild ${__BUILD__}`;
       }
     }
   }
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    if (resting) return;
     cancelAnimationFrame(raf);
     html.classList.remove('gl-ready');
     gateEl.classList.add('gone');
     fallback('context-lost');
   });
   document.addEventListener('visibilitychange', () => {
-    if (TEST) return;
+    if (TEST || resting) return;
     if (document.hidden) cancelAnimationFrame(raf);
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
@@ -898,6 +935,10 @@ async function boot() {
   if (!TEST) {
     renderFrame({ time: 2.2, elapsed: 2.2, dt: 1 / 60 });
     await breathe();
+    const ready = await setPace({ renderer, gov, q, resize, draw: (i) => renderFrame({ time: 2.2 + i / 60, elapsed: 2.2, dt: 1 / 60 }) });
+    if (!ready) return toStill();
+    pendingResize = 0;
+    renderFrame({ time: 2.2, elapsed: 2.2, dt: 1 / 60 });
   }
 
   performance.mark('hr:pictures');
