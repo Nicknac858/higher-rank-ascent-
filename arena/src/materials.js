@@ -135,7 +135,7 @@ export function stripMaterial({ color = 0x2f7dff, intensity = 3.0, segments = 0,
         float pulse = 0.88 + 0.12 * sin(uTime * 1.3 + vUv.x * 6.2831);
         vec3 col = uColor * uIntensity * on * seg * pulse;
         // fresh light flashes brighter right at the chase head
-        col += uColor * uIntensity * 2.0 * smoothstep(0.03, 0.0, abs(uPower * 1.03 - t)) * step(uPower, 0.999);
+        col += uColor * uIntensity * 2.0 * smoothstep(0.03, 0.0, abs(uPower * 1.03 - t)) * step(uPower, 0.999) * step(0.0005, uPower);
         float fogK = 1.0 - fogFactor(vDist) * 0.85;
         gl_FragColor = vec4(col * fogK + uFogColor * (1.0 - fogK), 1.0);
       }
@@ -225,6 +225,8 @@ export function floorMaterial() {
       uAccentColor: { value: new THREE.Color(0x2f7dff) },
       uReflPower: { value: 1 },
       uCheap: { value: 0 },
+      uDeck: { value: 0 }, // 1 = polished everywhere, however far from the stage (the walk-in's tunnel)
+      uWet: { value: 0 }, // 1 = wet black floor: reflections drawn out into streaks (tournament page)
       uPools: { value: pools },
       uPoolCols: { value: poolCols },
       ...fogUniforms,
@@ -247,7 +249,7 @@ export function floorMaterial() {
       uniform sampler2D tRefl;
       uniform sampler2D tReflBlur;
       uniform vec3 uCamPos;
-      uniform float uTime, uRings, uReflPower, uCheap;
+      uniform float uTime, uRings, uReflPower, uCheap, uWet, uDeck;
       uniform vec3 uRingColor;
       uniform vec3 uAccentColor;
       uniform vec4 uPools[${MAX_POOLS}];
@@ -269,6 +271,22 @@ export function floorMaterial() {
         vec3 blurred = texture2DProj(tReflBlur, ruv).rgb;
         float rough = smoothstep(0.3, 0.75, n1);
         vec3 refl = mix(sharp, blurred, clamp(0.55 + 0.42 * rough, 0.0, 1.0));
+        if (uWet > 0.5) {
+          vec2 wuv = vRefl.xy / vRefl.w;
+          wuv += (vec2(vnoise2(p * 2.1), vnoise2(p * 2.1 + 9.7)) - 0.5) * vec2(0.006, 0.022);
+          // black vinyl laid over the hall floor: shiny where it is clean, dull where it has been walked on
+          float walk = smoothstep(0.28, 0.72, 0.6 * vnoise2(p * 0.42 + 3.0) + 0.4 * vnoise2(p * 1.9));
+          float len = mix(0.02, 0.085, walk);
+          vec3 acc = vec3(0.0); float ws = 0.0;
+          float jit = (hash12(gl_FragCoord.xy) - 0.5) * 0.4;
+          for (int i = 0; i < 9; i++) {
+            float k = (float(i) + jit) / 8.0 * 2.0 - 1.0;
+            float w = exp(-k * k * 2.0);
+            acc += mix(texture2D(tRefl, wuv + vec2(0.0, k * len)).rgb, texture2D(tReflBlur, wuv + vec2(0.0, k * len)).rgb, 0.3 + 0.6 * walk) * w;
+            ws += w;
+          }
+          refl = acc / ws * mix(1.25, 0.4, walk);
+        }
         vec3 V = normalize(uCamPos - vWorld);
         float ndv = clamp(V.y, 0.0, 1.0);
         float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
@@ -278,6 +296,8 @@ export function floorMaterial() {
         base *= 1.0 - seam * 0.5;
         // the polished deck is strongest around the stage; out by the barrier it turns satin
         float deck = mix(0.28, 1.0, smoothstep(22.0, 13.0, r));
+        if (uWet > 0.5) deck = mix(1.0, 0.16, smoothstep(16.4, 17.6, r)); // people stand from the barricade out
+        deck = mix(deck, 1.0, uDeck);
         refl = min(refl, vec3(1.6));
         vec3 col = base + refl * mix(0.32, 1.0, fres) * uReflPower * deck * (1.0 - seam * 0.35);
         for (int i = 0; i < ${MAX_POOLS}; i++){
@@ -289,9 +309,9 @@ export function floorMaterial() {
         float ang = atan(p.y, p.x) / 6.28318 + 0.5;
         float chase = smoothstep(0.0, 0.01, uRings * 1.02 - ang);
         float ring1 = 1.0 - smoothstep(0.025, 0.07, abs(r - 9.4));
-        float ring2 = (1.0 - smoothstep(0.015, 0.05, abs(r - 12.4))) * step(0.45, fract(ang * 96.0));
+        float ring2 = (1.0 - smoothstep(0.015, 0.05, abs(r - 12.4))) * step(0.45, fract(ang * 96.0)) * (1.0 - uWet);
         float ring3 = 1.0 - smoothstep(0.02, 0.06, abs(r - 25.9));
-        col += (uRingColor * (ring1 * 3.2 + ring3 * 1.6) + uAccentColor * ring2 * 1.6) * chase;
+        col += (uRingColor * (ring1 * mix(3.2, 1.5, uWet) + ring3 * 1.6) + uAccentColor * ring2 * 1.6) * chase;
         col += uRingColor * exp(-abs(r - 9.4) * 1.6) * 0.035 * uRings;
         gl_FragColor = vec4(applyFog(col, vDist), 1.0);
       }
@@ -327,11 +347,12 @@ export function crowdMaterial() {
       uBeams: { value: beams },
       uBeamCols: { value: beamCols },
       uMotion: { value: 1 },
+      uPeople: { value: 0 }, // 1 = figures stand here (tournament page): only phones and flashes stay as lights
       ...fogUniforms,
     },
     vertexShader: /* glsl */ `
       attribute vec4 aData;
-      uniform float uTime, uPower, uScale, uWave, uWaveOn, uWaveWidth, uFogDensity, uMotion;
+      uniform float uTime, uPower, uScale, uWave, uWaveOn, uWaveWidth, uFogDensity, uMotion, uPeople;
       uniform vec3 uWaveColor, uAccent;
       uniform vec4 uBeams[${CROWD_BEAMS}];
       uniform vec3 uBeamCols[${CROWD_BEAMS}];
@@ -411,13 +432,18 @@ export function crowdMaterial() {
         col += uWaveColor * wave * 2.0;
         a = max(a, wave);
         a *= step(aData.w, uPower);
+        if (uPeople > 0.5 && kind < 1.5) {
+          if (kind < 0.16) { a *= step(0.75, fract(aData.w * 57.0)) * 0.7; }
+          else if (kind < 0.62) { a *= kind < 0.52 ? 0.12 : step(1.5, col.r); }
+          else a = 0.0;
+        }
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float dist = -mv.z;
         float fd = uFogDensity * dist;
         float fog = exp(-fd * fd * 1.6);
-        float s = aData.z * uScale / max(dist, 0.1);
+        float s = aData.z * (uPeople > 0.5 ? 0.55 : 1.0) * uScale / max(dist, 0.1);
         gl_PointSize = clamp(s, 1.0, 10.0);
         vAlpha = a * min(1.0, s * s) * fog;
         vColor = col;

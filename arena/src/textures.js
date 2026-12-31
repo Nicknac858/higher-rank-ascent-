@@ -376,24 +376,18 @@ export function makeScreenTexture(kind, scale = 1) {
   const g = c.getContext('2d');
   g.scale(scale, scale);
 
-  // transparent background: this is the content layer of a glass pane, the frosted glass shows through
+  // the content layer of a glass pane: smoked enough that the arena's screens behind it don't fight the words
   const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, 'rgba(10,30,90,0.10)');
-  bg.addColorStop(1, 'rgba(0,6,20,0.22)');
+  bg.addColorStop(0, 'rgba(9,13,42,0.72)');
+  bg.addColorStop(1, 'rgba(3,4,16,0.82)');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
-
-  // fine grid
-  g.strokeStyle = 'rgba(80,140,255,0.08)';
-  g.lineWidth = 1;
-  for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
-  for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
 
   // corner brackets
   g.strokeStyle = BLUE_HI;
   g.lineWidth = 4;
-  const m = 34;
-  const L = 46;
+  const m = 30;
+  const L = 42;
   for (const [x, y, sx, sy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) {
     g.beginPath();
     g.moveTo(x, y + sy * L);
@@ -401,89 +395,59 @@ export function makeScreenTexture(kind, scale = 1) {
     g.lineTo(x + sx * L, y);
     g.stroke();
   }
-
-  // stop tag (pane order on the page: the prize, the players, the backers = kinds 2, 1, 0)
-  font(g, 500, 22, MONO);
-  spacing(g, 5);
-  g.fillStyle = BLUE_HI;
-  g.textBaseline = 'alphabetic';
-  g.fillText(['03  /  WHO IS BEHIND IT', '02  /  WHO IS PLAYING', '01  /  WHAT IS AT STAKE'][kind], 74, 96);
-  spacing(g, 0);
-
   g.lineCap = 'round';
   g.lineJoin = 'round';
+  g.textBaseline = 'middle';
+  // everything here has to be read on a window a third of the screen wide, or a phone: nothing under 32 px
+  const X = 70, FULL = W - 2 * X, GAP = 20, HALF = (FULL - GAP) / 2;
+  const word = (text, x, y, size, max, color = WHITE, align = 'left') => {
+    g.textAlign = align;
+    g.fillStyle = color;
+    fitText(g, text, max, 800, size, DISPLAY, 'expanded');
+    g.fillText(text, x, y);
+    g.textAlign = 'left';
+  };
 
   if (kind === 0) {
-    // The backers: one presenting plate and four partner slots (open slots are drawn dashed).
-    const slotBox = (x, y, w, h, sp, big) => {
+    // The backers: the presenting plate, then the four partner places (open ones are drawn dashed).
+    const place = (x, y, w, h, sp, big) => {
       const open = !sp.name;
-      g.fillStyle = open ? 'rgba(20,50,120,0.28)' : 'rgba(47,125,255,0.5)';
+      g.fillStyle = open ? 'rgba(24,42,110,0.42)' : 'rgba(47,125,255,0.6)';
       g.fillRect(x, y, w, h);
-      g.strokeStyle = open ? 'rgba(140,198,255,0.55)' : WHITE;
-      g.lineWidth = open ? 2 : 4;
-      g.setLineDash(open ? [12, 10] : []);
-      g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      g.strokeStyle = open ? 'rgba(150,196,255,0.7)' : WHITE;
+      g.lineWidth = open ? 3 : 5;
+      g.setLineDash(open ? [14, 11] : []);
+      g.strokeRect(x + 2, y + 2, w - 4, h - 4);
       g.setLineDash([]);
-      g.textBaseline = 'middle';
-      font(g, 500, big ? 20 : 16, MONO);
-      spacing(g, 3);
-      g.fillStyle = BLUE_HI;
-      g.fillText(sp.tier.toUpperCase(), x + 22, y + (big ? 34 : 28));
-      spacing(g, 0);
-      g.fillStyle = open ? 'rgba(238,244,255,0.7)' : WHITE;
-      const label = (sp.name || sp.open || '').toUpperCase();
-      fitText(g, label, w - 44, 800, big ? 54 : 26, DISPLAY, 'expanded');
-      g.fillText(label, x + 22, y + h - (big ? 52 : 34));
+      word(sp.tier, x + 28, y + (big ? 54 : 48), big ? 40 : 34, w - 56, open ? '#a9d0ff' : '#e2efff');
+      word(sp.name || sp.open || '', x + 28, y + h - (big ? 82 : 54), big ? 112 : 46, w - 56);
     };
-    slotBox(470, 140, 710, 150, SPONSORS[0], true);
-    SPONSORS.slice(1, 5).forEach((sp, i) => slotBox(470 + (i % 2) * 362, 306 + Math.floor(i / 2) * 118, 348, 104, sp, false));
+    place(X, 66, FULL, 226, SPONSORS[0], true);
+    SPONSORS.slice(1, 5).forEach((sp, i) => place(X + (i % 2) * (HALF + GAP), 312 + Math.floor(i / 2) * 174, HALF, 156, sp, false));
   } else if (kind === 1) {
     // The players: ten duos in two columns; a team lights up when both seats are confirmed.
+    const sure = TEAMS.filter((t) => t.confirmed).length;
+    word(`${sure} in, ${TEAMS.length - sure} open`, X, 106, 84, FULL);
     TEAMS.forEach((t, i) => {
-      const col = i < 5 ? 0 : 1;
-      const row = i % 5;
-      const x = 500 + col * 346;
-      const y = 140 + row * 80;
-      g.fillStyle = t.confirmed ? 'rgba(47,125,255,0.6)' : 'rgba(20,50,120,0.3)';
-      g.fillRect(x, y, 330, 66);
-      g.strokeStyle = t.confirmed ? WHITE : 'rgba(140,198,255,0.45)';
-      g.lineWidth = t.confirmed ? 3 : 2;
-      g.setLineDash(t.confirmed ? [] : [10, 8]);
-      g.strokeRect(x + 1, y + 1, 328, 64);
+      const x = X + (i < 5 ? 0 : HALF + GAP), y = 176 + (i % 5) * 98;
+      g.fillStyle = t.confirmed ? 'rgba(47,125,255,0.66)' : 'rgba(24,42,110,0.42)';
+      g.fillRect(x, y, HALF, 84);
+      g.strokeStyle = t.confirmed ? WHITE : 'rgba(150,196,255,0.6)';
+      g.lineWidth = t.confirmed ? 4 : 3;
+      g.setLineDash(t.confirmed ? [] : [12, 9]);
+      g.strokeRect(x + 2, y + 2, HALF - 4, 80);
       g.setLineDash([]);
-      g.textBaseline = 'middle';
-      g.fillStyle = t.confirmed ? WHITE : 'rgba(238,244,255,0.65)';
-      font(g, 800, 30, DISPLAY, 'expanded');
-      g.fillText(`TEAM ${String(t.id).padStart(2, '0')}`, x + 20, y + 34);
-      font(g, 500, 15, MONO);
-      spacing(g, 2);
-      g.fillStyle = BLUE_HI;
-      g.fillText(t.confirmed ? 'CONFIRMED' : 'OPEN', x + 222, y + 34);
-      spacing(g, 0);
+      word(`Team ${t.id}`, x + 24, y + 44, 46, 250);
+      word(t.confirmed ? 'Confirmed' : 'Open', x + HALF - 24, y + 44, 34, 250, t.confirmed ? '#e2efff' : '#a9d0ff', 'right');
     });
   } else {
-    // The prize: the rank mark, large, over a plinth line.
-    drawChevrons(g, 690, 120, 300, 400, 3, BLUE_HI, 0.3);
-    g.fillStyle = 'rgba(47,125,255,0.7)';
-    g.fillRect(640, 536, 400, 12);
-    g.fillStyle = WHITE;
-    g.fillRect(690, 520, 300, 10);
+    // The prize: the trophy itself stands beside this window, so it carries only what it takes to win it.
+    [['10', 'teams'], ['20', 'players'], ['1', 'trophy']].forEach(([n, what], i) => {
+      const y = 146 + i * 218;
+      word(n, X + 330, y, 200, 330, i === 2 ? '#e7a6ff' : WHITE, 'right');
+      word(what, X + 390, y + 14, 122, 740, '#dbe8ff');
+    });
   }
-
-  // lower third
-  const title = ['THE BACKERS', 'THE PLAYERS', 'THE PRIZE'][kind];
-  const lt = g.createLinearGradient(0, H - 190, 0, H);
-  lt.addColorStop(0, 'rgba(0,4,14,0)');
-  lt.addColorStop(0.3, 'rgba(0,4,14,0.62)');
-  lt.addColorStop(1, 'rgba(0,4,14,0.8)');
-  g.fillStyle = lt;
-  g.fillRect(0, H - 190, W, 190);
-  g.fillStyle = ACCENT;
-  g.fillRect(74, H - 112, 10, 74);
-  g.fillStyle = WHITE;
-  g.textBaseline = 'middle';
-  fitText(g, title, W - 220, 800, 64, DISPLAY, 'expanded');
-  g.fillText(title, 108, H - 74);
 
   const t = finish(c, { mipmaps: true, premultiply: true });
   t.anisotropy = 16; // the panes turn edge-on; three clamps this to what the GPU supports

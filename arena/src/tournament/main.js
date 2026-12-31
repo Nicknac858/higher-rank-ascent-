@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
-  VignetteEffect, SMAAEffect, SMAAPreset,
+  VignetteEffect, SMAAEffect, SMAAPreset, DepthOfFieldEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
 import { fogUniforms } from '../materials.js';
@@ -16,14 +16,26 @@ import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect } from '../effects.js';
 import { buildDuoStage } from './stage.js';
 import { buildTrophy, REACTOR_NAMES } from './trophy.js';
+import { buildAscent } from './ascent.js';
 import { buildSparks } from './sparks.js';
-import { BOOT_ORDER, TEAMS, TEAM_ANGLE } from './teams.js';
-import { buildGrid, teamSummary } from './ui.js';
+import { deckMaterial, loadStationLight, showLights } from './real.js';
+import { buildWorldFeed } from './screens.js';
+import { buildPeople } from './people.js';
+import { buildVenue, floorCrowd } from './venue.js';
+import { N8AOPostPass } from 'n8ao';
+import { BOOT_ORDER, TEAMS, TEAM_ANGLE, fillCounts } from './teams.js';
+import { initContact } from '../contact.js';
+import { buildGrid, lineupWords, teamSummary, kitCss } from './ui.js';
+import { buildBanners, ringShot, BANNER } from './banners.js';
+import { DIM } from '../dims.js';
 import { shots, createRig } from './camera.js';
+import { buildSlider } from './slider.js';
 import { seam, seamAll } from '../seam.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
+initContact();
+fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -63,52 +75,155 @@ const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 
 // ---------- page state (works with or without WebGL) ----------
 const state = {
-  mode: 'gate', // gate | dive | stage | team | drop
+  mode: 'gate', // gate | dive | stage | grid | team | drop
   enteredAt: null,
   seq: 0, // seconds since the visitor entered
   hover: -1,
   team: -1,
+  pin: -1, // the banner picked with the slider or its arrows; pointing at another only borrows the light
+  last: 0, // the desk visited most recently: scrolling back in returns to it
+  lean: false, // leaning in over the keyboard
   dropAt: null,
 };
 const teamEl = $('.team-view');
 const dropViewEl = $('.drop-view');
 // the 3D scene plugs its camera moves in here once it is running
-const scene3d = { toTeam() {}, toStage() {}, toTrophy() {} };
+const scene3d = { toTeam() {}, toStage() {}, toTrophy() {}, toGrid() {}, turnTo() {}, tapped() {}, scrub() {} };
+const barEl = $('.grid-bar');
 
 // v2.1: the teams in the order they sit round the stage (by angle), so "next" is the neighbouring desk
 const RING = TEAMS.map((_, i) => i).sort((a, b) => TEAM_ANGLE[a] - TEAM_ANGLE[b]);
 const neighbour = (i, dir) => RING[(RING.indexOf(i) + dir + RING.length) % RING.length];
-function openTeam(i, { focus = true } = {}) {
-  const hop = state.mode === 'team'; // already at a desk: a short move to the neighbour
-  state.mode = 'team';
-  state.team = i;
-  state.hover = -1;
-  uiEl.classList.add('focus');
+const leanEl = teamEl.querySelector('.lean');
+// at a desk: sliding flies the camera round the stage, letting go drops in at that desk
+const deskSlider = buildSlider(teamEl.querySelector('.team-nav'), {
+  teams: TEAMS, kit: kitCss, motion: MOTION,
+  onPick: (i) => openTeam(i, { focus: false }),
+  onStep: (dir) => stepTeam(dir),
+  onSlide: (f, held) => { if (held && state.mode === 'team') scene3d.scrub(f); },
+  onCross: (i) => { if (state.mode === 'team') teamBar(i); },
+  onDrop: (i) => { if (state.mode === 'team') openTeam(i, { focus: false, land: true }); },
+});
+// at the lineup: on a phone it walks the camera along the banners, on a computer it picks one out
+const lineSlider = buildSlider(barEl.querySelector('.team-nav'), {
+  teams: TEAMS, kit: kitCss, motion: MOTION,
+  onPick: (i) => choose(i),
+  onStep: (dir) => { const i = (state.pin >= 0 ? state.pin : state.last) + dir; if (i < 0 || i > 9) lineSlider.bump(dir); else choose(i); },
+  onSlide: (f) => grid.scrub(f),
+  onCross: (i) => { if (!grid.swiping()) { state.pin = state.last = i; spotlight(i); } },
+  onDrop: (i) => { state.pin = state.last = i; if (!grid.swiping()) spotlight(i); },
+  onRest: () => grid.settle(),
+});
+function choose(i) {
+  if (state.mode !== 'grid') return;
+  state.pin = state.last = i;
+  if (grid.swiping()) lineSlider.to(i, { drive: true });
+  else spotlight(i);
+}
+// say which banner is picked out, or what the lineup is
+function lineupBar(i) {
+  const t = TEAMS[i], w = t ? { num: String(t.id).padStart(2, '0'), head: `Team ${t.id}`, line: teamSummary(t) } : lineupWords();
+  barEl.style.setProperty('--kit', t ? kitCss(i) : ACCENT.css);
+  barEl.querySelector('.who-num').textContent = w.num;
+  barEl.querySelector('h3').textContent = w.head;
+  barEl.querySelector('.grid-line').textContent = w.line;
+  barEl.classList.toggle('picked', i >= 0);
+  lineSlider.mark(i);
+  if (!grid?.swiping() && !lineSlider.busy) lineSlider.to(i < 0 ? state.last : i);
+}
+function spotlight(i) {
+  if (state.mode !== 'grid') return;
+  state.hover = i;
+  lineupBar(i);
+  scene3d.turnTo(i);
+}
+function pick(i, opts) { scene3d.tapped(i); openTeam(i, opts); }
+barEl.querySelector('.visit').addEventListener('click', () => pick(state.hover >= 0 ? state.hover : state.last));
+function teamBar(i) {
+  state.team = state.last = i;
+  teamEl.style.setProperty('--kit', kitCss(i));
+  teamEl.querySelector('.who-num').textContent = String(TEAMS[i].id).padStart(2, '0');
   teamEl.querySelector('h3').textContent = `Team ${TEAMS[i].id}`;
-  teamEl.querySelector('p').textContent = teamSummary(TEAMS[i]);
+  teamEl.querySelector('.who p').textContent = teamSummary(TEAMS[i]);
+  teamEl.classList.toggle('open-seat', TEAMS[i].seats.some((s) => !s) && !TEAMS[i].confirmed); // a free seat asks for you
   teamEl.querySelector('.team-prev .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, -1)].id}`;
   teamEl.querySelector('.team-next .team-nav-name').textContent = `Team ${TEAMS[neighbour(i, 1)].id}`;
-  teamEl.hidden = false;
-  if (focus) teamEl.querySelector('.back-grid').focus({ preventScroll: true });
-  scene3d.toTeam(i, hop);
+  deskSlider.mark(i);
 }
+function openTeam(i, { focus = true, land = false, through = 0 } = {}) {
+  const hop = state.mode === 'team'; // already at a desk: travel round the stage
+  if (hop && state.team === i && !land) return;
+  const fromStage = state.mode === 'stage';
+  if (!hop) state.lean = false;
+  state.mode = 'team';
+  state.hover = -1;
+  uiEl.classList.remove('gridding');
+  uiEl.classList.add('focus');
+  teamBar(i);
+  const shown = !teamEl.hidden;
+  teamEl.hidden = false;
+  if (shown) deskSlider.to(i, { through }); else { deskSlider.follow(i); if (fromStage) deskSlider.open(700); }
+  showLean();
+  if (MOTION && !land) teamEl.querySelector('.who').animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: hop ? 260 : 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
+  if (focus) teamEl.querySelector('.back-grid').focus({ preventScroll: true });
+  scene3d.toTeam(i, hop, false, land);
+}
+function showLean() {
+  relabel(leanEl, state.lean ? 'Step back' : 'Lean in');
+  teamEl.classList.toggle('leaning', state.lean);
+}
+// the shared button wraps its words; change the words without touching its light
+function relabel(b, text) {
+  const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+  let n = w.nextNode();
+  while (n && !n.data.trim()) n = w.nextNode();
+  if (n) n.data = text; else b.append(text);
+}
+function setLean(on) {
+  if (state.mode !== 'team' || state.lean === on) return;
+  state.lean = on;
+  showLean();
+  scene3d.toTeam(state.team, false, true);
+}
+leanEl.addEventListener('click', () => setLean(!state.lean));
 // step to the neighbouring team; the camera travels round the stage from desk to desk
 let teamStepAt = -1e9;
 function stepTeam(dir) {
   if (state.mode !== 'team') return false;
   const now = performance.now();
-  if (now - teamStepAt < 700) return false;
+  if (now - teamStepAt < 380) return false; // the camera can be redirected mid-move, so this only stops key repeat
   teamStepAt = now;
-  teamEl.classList.add('toured');
-  openTeam(neighbour(state.team, dir), { focus: false });
+  const i = neighbour(state.team, dir);
+  openTeam(i, { focus: false, through: Math.abs(i - state.team) === 9 ? dir : 0 });
   return true;
 }
 const grid = buildGrid({
-  onHover: (i) => { state.hover = i; },
-  onPick: (i) => openTeam(i),
+  onHover: (i) => spotlight(i < 0 && !grid.swiping() ? state.pin : i),
+  onPick: (i) => pick(i),
+  onScroll: (f) => lineSlider.follow(f),
+  onSwipe: (i) => { if (state.mode === 'grid') { state.last = i; spotlight(i); } },
 });
-teamEl.querySelector('.team-prev').addEventListener('click', () => stepTeam(-1));
-teamEl.querySelector('.team-next').addEventListener('click', () => stepTeam(1));
+// the lineup (called grid in this code) is its own place, above the stage: opened by its button, by scrolling on, or on the way back from a desk
+function openGrid(from = -1) {
+  if (state.mode !== 'stage' && state.mode !== 'team') return;
+  state.mode = 'grid';
+  state.team = -1;
+  state.lean = false;
+  state.hover = -1;
+  teamEl.hidden = true;
+  uiEl.classList.remove('focus');
+  uiEl.classList.add('gridding');
+  if (from >= 0) state.last = from;
+  state.pin = -1;
+  grid.centre(state.last);
+  lineSlider.follow(state.last);
+  if (from < 0) lineSlider.open(650);
+  scene3d.toGrid();
+  spotlight(grid.swiping() ? state.last : -1); // on a phone one banner is always the one in front
+  (from >= 0 ? grid.cards[from] : $('.grid-bar .to-stage')).focus({ preventScroll: true });
+}
+lineupBar(-1);
+$('.open-grid').addEventListener('click', () => openGrid());
 addEventListener('keydown', (e) => {
   if (state.mode !== 'team' || e.altKey || e.ctrlKey || e.metaKey) return;
   const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -120,19 +235,27 @@ addEventListener('keydown', (e) => {
   let at = 0;
   let stepped = false;
   addEventListener('wheel', (e) => {
-    if (state.mode !== 'team' || e.ctrlKey) return;
+    if (e.ctrlKey || state.mode === 'drop' || state.mode === 'dive') return;
     const now = performance.now();
     if (now - at > 220) { sum = 0; stepped = false; }
     at = now;
     if (stepped) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     sum += e.deltaMode === 1 ? d * 32 : d;
-    if (Math.abs(sum) >= 40) { stepTeam(Math.sign(sum)); stepped = true; sum = 0; }
+    if (Math.abs(sum) < 40) return;
+    // one path all the way: the entrance, the stage, the grid, then desk after desk round it
+    const dir = Math.sign(sum);
+    if (state.mode === 'gate') { if (dir > 0) gateEl.click(); }
+    else if (state.mode === 'stage') { if (dir > 0 && !uiEl.hidden) openGrid(); }
+    else if (state.mode === 'grid') { if (dir > 0) openTeam(state.hover >= 0 ? state.hover : state.last, { focus: false }); else backToStage(); }
+    else stepTeam(dir);
+    stepped = true;
+    sum = 0;
   }, { passive: true });
   // touch: swipe left = next desk to the right, swipe right = the one to the left
   let t0 = null;
   addEventListener('touchstart', (e) => {
-    const onUi = e.target instanceof Element && e.target.closest('a, button');
+    const onUi = e.target instanceof Element && e.target.closest('a, button, .team-nav');
     t0 = state.mode === 'team' && e.touches.length === 1 && !onUi ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   }, { passive: true });
   addEventListener('touchend', (e) => {
@@ -149,32 +272,37 @@ function drop() {
   state.hover = -1;
   uiEl.classList.add('dropping');
   dropViewEl.hidden = false;
-  dropViewEl.querySelector('button').focus({ preventScroll: true });
+  dropViewEl.querySelector('.ask').focus({ preventScroll: true });
   scene3d.toTrophy();
 }
 
-function backToGrid() {
-  if (state.mode !== 'team' && state.mode !== 'drop') return;
+function backToStage() {
+  if (state.mode !== 'grid' && state.mode !== 'drop') return;
   const from = state.mode;
-  const team = state.team;
   state.mode = 'stage';
-  state.team = -1;
+  state.hover = -1;
   state.dropAt = null;
-  uiEl.classList.remove('focus', 'dropping');
-  teamEl.hidden = true;
+  uiEl.classList.remove('focus', 'dropping', 'gridding');
   dropViewEl.hidden = true;
   scene3d.toStage();
   // hand keyboard focus back to where the visitor came from
-  const el = from === 'drop' ? $('.drop') : document.querySelectorAll('.card')[team];
-  el?.focus({ preventScroll: true });
-  state.hover = -1;
+  $(from === 'drop' ? '.drop' : '.open-grid').focus({ preventScroll: true });
+}
+// one level at a time: keyboard close-up, desk, grid, stage
+function goBack() {
+  if (state.lean) setLean(false);
+  else if (state.mode === 'team') openGrid(state.team);
+  else backToStage();
 }
 
 $('.drop').addEventListener('click', drop);
-document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', backToGrid));
+document.querySelectorAll('.back-grid').forEach((b) => b.addEventListener('click', () => openGrid(state.team)));
+document.querySelectorAll('.to-stage').forEach((b) => b.addEventListener('click', backToStage));
 
+let byKey = false; // came in with the keyboard: hand it the first button once the stage is up
 function showStageUI() {
   uiEl.hidden = false;
+  if (byKey) { byKey = false; $('.open-grid').focus({ preventScroll: true }); }
 }
 
 function fallback(reason) {
@@ -183,7 +311,6 @@ function fallback(reason) {
   state.mode = 'stage';
   showStageUI();
   uiEl.classList.add('show-head');
-  grid.update({ draw: 99, camera: new THREE.PerspectiveCamera(), anchors: TEAMS.map(() => new THREE.Vector3()), hot: -1 });
 }
 
 async function boot() {
@@ -220,20 +347,37 @@ async function boot() {
     ]),
     new Promise((r) => setTimeout(r, 2500)),
   ]).catch(() => {});
+  await loadStationLight().catch(() => {}); // without it the stage still draws, just flatter
 
   setAccent(ACCENT.css);
   const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, tickerItems: ['HIGHER RANK', 'ZERO BUILD', 'DUOS', 'ONE TROPHY', 'INVITE ONLY'] });
   scene.add(arena.root);
-  const stage = buildDuoStage({ accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
+  const weak = q.mobile || q.profile === 'light';
+  const strongCard = q.profile === 'full' && !q.mobile && q.tier >= 2;
+  const feed = buildWorldFeed(renderer, { width: q.mobile || !strongCard ? 960 : 2048, steps: weak ? 44 : q.ultra ? 96 : 72, every: weak ? 4 : 1 });
+  feed.all(20);
+  const stage = buildDuoStage({ feed: feed.texture, accent: ACCENT.hex, accentCss: ACCENT.css, materials: arena.M, detail: q.mobile || q.profile === 'light' ? 0 : 1 });
   scene.add(stage.root);
-  const trophy = buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: q.mobile || q.profile === 'light' ? 0 : 1, variant: REACTOR });
+  // v2.2: the championship cup (the owner's proposal trophy). ?reactor=1-4 still shows the earlier Reactor takes.
+  const trophyDetail = q.mobile || q.profile === 'light' ? 0 : 1;
+  const trophy = params.has('reactor')
+    ? buildTrophy({ accent: ACCENT.hex, accentCss: ACCENT.css, detail: trophyDetail, variant: REACTOR })
+    : buildAscent({ renderer, detail: trophyDetail, type: bufferType });
   scene.add(trophy.root);
   let ignited = false;
-  const sparks = buildSparks({ accent: ACCENT.hex, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
+  // v2.2: the lightning is electric blue, like the light inside the crystal
+  const sparks = buildSparks({ accent: params.has('reactor') ? ACCENT.hex : 0x4da6ff, pods: stage.pods, lite: q.profile === 'light' || q.mobile });
   scene.add(sparks.root);
-  // a satin stage top, so the centre light spreads instead of showing as a hot dot
-  arena.M.stageTop.roughness = 0.55;
-  arena.M.stageTop.clearcoatRoughness = 0.42;
+  // v4: strong = a real graphics card. It gets both shadow lights, calculated corner shading and a
+  // finer mirror; phones and built-in graphics get one shadow light and the shading baked in Blender.
+  const strong = q.profile === 'full' && !q.mobile && q.tier >= 2;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const deckMat = deckMaterial({ taps: strong ? 15 : 9 });
+  arena.stageTop.material = deckMat;
+  arena.stageTop.receiveShadow = true;
+  const show = showLights(scene, { strong, mobile: q.mobile });
 
   // stage lighting so the desks and chairs read: a soft key from the house side and a
   // violet glow from the centre of the stage, where the trophy stands
@@ -243,10 +387,28 @@ async function boot() {
   core.position.set(0, 3.6, 0);
   const back = new THREE.DirectionalLight(0x7f9bff, 0);
   back.position.set(-9, 8, -12);
-  scene.add(key, core, back);
+  // light bounced round the hall: just enough that nothing facing the stands is pure black
+  const bounce = new THREE.HemisphereLight(0x5a6cb8, 0x2a1840, 0);
+  scene.add(key, core, back, bounce);
+  trophy.root.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.castShadow = true; } });
+  // the arena's three roaming beams used to flood the deck grey: they pass over it now
+  const roam = arena.anim.spots.map((x) => x.light);
+
+  const banners = buildBanners({ M: arena.M, weak });
+  scene.add(banners.root);
+  const venue = buildVenue({ M: arena.M, strong });
+  scene.add(venue.root);
+  const people = buildPeople(arena.anim.crowd, floorCrowd(weak ? 0 : q.ultra ? 2 : 1));
+  arena.anim.crowd.material.uniforms.uPeople.value = 1;
+  scene.add(people);
 
   const reflection = createReflection(renderer, { type: bufferType });
   const floorU = arena.floor.material.uniforms;
+  floorU.uWet.value = 1;
+  floorU.uReflPower.value = 0.7;
+  const deckMirror = createReflection(renderer, { type: bufferType });
+  const deckU = deckMat.userData.u;
+  deckU.uTexMatrix.value = deckMirror.textureMatrix;
   const reflHide = [...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh)];
   if (q.cheap) {
     arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
@@ -258,16 +420,32 @@ async function boot() {
 
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  if (strong && !params.has('noao')) {
+    // corner shading measured on the live picture: where chair legs meet the deck, under monitors, in seams
+    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    ao.configuration.aoRadius = 0.55;
+    ao.configuration.distanceFalloff = 0.6;
+    ao.configuration.intensity = 2.6;
+    ao.configuration.halfRes = true;
+    ao.configuration.gammaCorrection = false;
+    ao.configuration.transparencyAware = false;
+    ao.setQualityMode(q.ultra ? 'High' : 'Medium');
+    composer.addPass(ao);
+  }
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.85, radius: 0.6, levels: 7, resolutionScale: q.bloomScale });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.64 });
+  // v2.2: a camera's shallow focus on capable graphics cards: whatever the shot is about stays sharp,
+  // the far stands and anything right in front of the lens go soft. Off on phones and built-in graphics.
+  const dof = (q.profile === 'full' && !q.mobile && q.tier >= 2 && !params.has('nodof')) || params.has('dof')
+    ? new DepthOfFieldEffect(camera, { worldFocusDistance: 16, worldFocusRange: 38, bokehScale: 2.4, resolutionScale: q.ultra ? 0.75 : 0.5 })
+    : null;
+  if (dof) composer.addPass(new EffectPass(camera, dof));
   composer.addPass(new EffectPass(camera, bloom, tone, vignette));
   if (q.smaa) composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
   const finish = new EffectPass(camera, new SharpenEffect({ amount: q.mobile ? 0.35 : 0.55 }), new GrainEffect({ amount: 0.02, haze: 0.6 }));
   finish.dithering = true;
   composer.addPass(finish);
-
-  const anchors = stage.pods.map((p) => p.anchor);
 
   // arcs off the trophy itself: from a ring into the core, or from a ring out to a desk
   const from = new THREE.Vector3();
@@ -288,20 +466,52 @@ async function boot() {
   let pendingResize = 0;
   let set = shots(innerWidth / innerHeight);
   const rig = createRig();
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
   const shotFor = () => {
     if (state.mode === 'gate') return set.gate;
-    if (state.mode === 'team') return set.team(stage.pods[state.team].angle);
+    if (state.mode === 'team') return (state.lean ? set.lean : set.team)(stage.pods[state.team].angle);
+    if (state.mode === 'grid') return set.tall ? ringShot(grid.place()) : set.grid;
     return state.mode === 'drop' ? set.trophy : set.stage;
   };
-  // from the grid: 1.5 s. From a neighbouring desk: a shorter glide round the stage.
-  scene3d.toTeam = (i, hop = false) => rig.go(set.team(stage.pods[i].angle), clock, MOTION ? (hop ? 1.05 : 1.5) : 0);
-  scene3d.toStage = () => rig.go(set.stage, clock, MOTION ? 1.3 : 0);
+  // the slider in hand: the camera pulls out over the chairs and rides round the ring with it
+  const ride = { on: false, f: 0, to: 0 };
+  const ringAngle = (f) => { const k = Math.min(8, Math.floor(f)); return THREE.MathUtils.degToRad(TEAM_ANGLE[k] + (TEAM_ANGLE[k + 1] - TEAM_ANGLE[k]) * (f - k)); };
+  scene3d.scrub = (f) => {
+    if (!MOTION) return;
+    ride.to = f;
+    if (ride.on) return;
+    ride.on = true; ride.f = f;
+    rig.leanTo(null);
+    rig.go(set.ride(ringAngle(f)), clock, 0.5);
+  };
+  scene3d.toTeam = (i, hop = false, lean = false, land = false) => {
+    ride.on = false;
+    const next = (state.lean ? set.lean : set.team)(stage.pods[i].angle);
+    rig.leanTo(null);
+    if (!MOTION) return rig.go(next, clock, 0);
+    if (lean) return rig.go(next, clock, 1.15);
+    if (land) return rig.go(next, clock, 1.05);
+    if (!hop) return rig.go(next, clock, 1.9, { swing: 0.12 });
+    // desk to desk: up and out over the chairs, further the longer the trip
+    const far = rig.angleTo(next, clock);
+    return rig.go(next, clock, 1.1 + 0.42 * far, { rise: 0.45 + 1.0 * far, out: 0.6 + 2.0 * far });
+  };
+  scene3d.toStage = () => { rig.leanTo(null); rig.go(set.stage, clock, MOTION ? 1.7 : 0); };
+  let follow = 0; // on a phone the camera follows the thumb once it has arrived
+  scene3d.toGrid = () => {
+    rig.leanTo(null);
+    const next = shotFor();
+    follow = clock + (MOTION ? 1.9 : 0);
+    rig.go(next, clock, MOTION ? 1.9 : 0, set.tall ? { out: 2 } : {});
+  };
+  scene3d.tapped = (i) => banners.tap(i);
+  // a banner is being pointed at: glance that way
+  scene3d.turnTo = (i) => { if (MOTION && !set.tall) rig.leanTo(i < 0 ? null : (i - 4.5) * 0.16); };
   scene3d.toTrophy = () => {
     state.dropAt = clock;
     secondPulse = false;
     trophy.pulse(performance.now() / 1000);
-    rig.go(set.trophy, clock, MOTION ? 1.3 : 0, { dip: 0.6, swing: 0.5 });
+    rig.go(set.trophy, clock, MOTION ? 1.3 : 0, { rise: -0.6, swing: 0.3 });
   };
 
   function resize(force = false) {
@@ -318,13 +528,55 @@ async function boot() {
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
+    deckMirror.setSize(w * dpr, h * dpr, (q.ultra ? 0.85 : strong ? 0.6 : q.refl) * gov.current.refl);
+    deckU.tRefl.value = deckMirror.sharp;
+    deckU.tReflBlur.value = deckMirror.blurred;
     viewH = h * dpr;
     set = shots(w / h);
+    banners.layout(set.tall);
     rig.retarget(shotFor());
   }
   resize(true);
   rig.go(set.gate, 0);
   addEventListener('resize', () => { pendingResize = Math.max(pendingResize, 1); });
+
+  // ---------- the stage itself is the menu: point at a desk to light it, click to go there ----------
+  const ray = new THREE.Raycaster();
+  const local = new THREE.Ray();
+  const inv = new THREE.Matrix4();
+  const hit = new THREE.Vector3();
+  const deskBox = new THREE.Box3(new THREE.Vector3(-1.12, 0, -0.45), new THREE.Vector3(1.12, 1.5, 1.75));
+  const cupBox = new THREE.Box3(new THREE.Vector3(-1.25, DIM.stageH, -1.25), new THREE.Vector3(1.25, 5.7, 1.25));
+  function under(x, y) { // team index, 'cup' or -1
+    ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera);
+    let best = -1, d = 1e9;
+    if (ray.ray.intersectBox(cupBox, hit)) { best = 'cup'; d = hit.distanceTo(camera.position); }
+    stage.pods.forEach((p) => {
+      local.copy(ray.ray).applyMatrix4(inv.copy(p.group.matrixWorld).invert());
+      if (!local.intersectBox(deskBox, hit)) return;
+      const k = hit.applyMatrix4(p.group.matrixWorld).distanceTo(camera.position);
+      if (k < d) { d = k; best = p.i; }
+    });
+    return best;
+  }
+  let moved = null, over = -1;
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') moved = [e.clientX, e.clientY]; }, { passive: true });
+  canvas.addEventListener('pointerleave', () => { moved = null; point(-1); });
+  function point(k) {
+    if (k === over) return;
+    over = k;
+    canvas.style.cursor = k === -1 ? '' : 'pointer';
+    if (state.mode === 'stage') { state.hover = typeof k === 'number' ? k : -1; if (MOTION) rig.leanTo(state.hover < 0 ? null : stage.pods[state.hover].angle * 0.4); }
+    else if (state.mode === 'team') state.hover = typeof k === 'number' && k !== state.team ? k : -1;
+  }
+  canvas.addEventListener('click', (e) => {
+    if (state.mode !== 'stage' && state.mode !== 'team') return;
+    if (uiEl.hidden) return;
+    const k = under(e.clientX, e.clientY);
+    if (state.mode === 'team' && k === state.team) return setLean(!state.lean);
+    if (typeof k === 'number' && k >= 0) return openTeam(k, { focus: false });
+    if (k === 'cup' && state.mode === 'stage') drop();
+  });
 
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   if (matchMedia('(pointer: fine)').matches && MOTION) {
@@ -334,18 +586,22 @@ async function boot() {
     }, { passive: true });
   }
 
+  let shotCount = 0;
+  let posing = false; // taking the teams' pictures
+
   // ---------- entering ----------
   let clock = 0; // seconds since the scene first rendered
   let secondPulse = false;
   let diveFor = DIVE;
-  function enter() {
+  function enter(e) {
     if (state.mode !== 'gate') return;
+    byKey = !!e && e.detail === 0 && e.isTrusted;
     state.mode = MOTION ? 'dive' : 'stage';
     state.enteredAt = clock;
     gateEl.classList.add('gone');
     skipEl.hidden = !MOTION;
     diveFor = set.tall ? 2.0 : DIVE; // a shorter flight on phones
-    rig.go(set.stage, clock, MOTION ? diveFor : 0, { dip: set.tall ? 3 : 4.2, swing: -0.62 });
+    rig.go(set.stage, clock, MOTION ? diveFor : 0, { rise: set.tall ? -3 : -4.2, swing: -0.62 });
     if (!MOTION) { state.enteredAt = clock - 60; showStageUI(); uiEl.classList.add('show-head'); }
   }
   function skip() {
@@ -355,13 +611,14 @@ async function boot() {
   }
   gateEl.addEventListener('click', enter);
   skipEl.addEventListener('click', skip);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { skip(); backToGrid(); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { skip(); goBack(); } });
 
   // ---------- frame ----------
   function renderFrame({ time, elapsed, dt }) {
     clock = elapsed;
     pointer.x = damp(pointer.x, pointer.tx, 2.5, dt);
     pointer.y = damp(pointer.y, pointer.ty, 2.5, dt);
+    if (moved && !rig.busy(elapsed)) { point(under(moved[0], moved[1])); moved = null; }
     const seq = state.enteredAt === null ? -1 : elapsed - state.enteredAt;
     state.seq = seq;
     const motion = MOTION ? 1 : 0;
@@ -369,10 +626,18 @@ async function boot() {
 
     if (state.mode === 'dive' && seq >= diveFor) state.mode = 'stage';
     skipEl.hidden = state.mode !== 'dive';
-    if (seq >= 2.2 && uiEl.hidden) showStageUI();
-    if (seq >= 3.4) uiEl.classList.add('show-head');
+    if (seq >= 2.2 && uiEl.hidden && !posing) showStageUI();
+    if (seq >= 3.4 && !posing) uiEl.classList.add('show-head');
 
-    const focusDist = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
+    if (state.mode === 'grid' && set.tall && elapsed >= follow) rig.go(ringShot(grid.place()), elapsed, 0);
+    if (ride.on && state.mode !== 'team') ride.on = false;
+    if (ride.on) {
+      ride.f = damp(ride.f, ride.to, 13, dt);
+      rig.steer(set.ride(ringAngle(ride.f)), elapsed);
+    }
+    const lens = rig.apply(camera, elapsed, { time, pointer, motion: MOTION });
+    const focusDist = lens.dist;
+    if (MOTION) feed.update(time);
 
     // "Drop in": a burst from the trophy that every station answers
     const dropT = state.dropAt === null ? -1 : elapsed - state.dropAt;
@@ -397,10 +662,21 @@ async function boot() {
       p.hot = Math.max(damp(p.hot, lit ? 1 : 0, 9, dt), wave);
     });
     stage.update({ time, motion });
-    const lit = clamp01(elapsed - 0.8) * (0.35 + 0.65 * clamp01((seq - 0.8) / 1.8));
-    key.intensity = 0.9 * lit;
-    back.intensity = 0.8 * lit;
-    core.intensity = (34 - 24 * rise) * lit;
+    banners.open(state.mode === 'grid', elapsed);
+    banners.update({ now: elapsed, dt, time, hot: state.mode === 'grid' ? state.hover : -1, motion: MOTION, facing: set.tall ? ringShot(grid.place()).th : null });
+    const lit = clamp01(elapsed - 0.8) * (0.62 + 0.38 * clamp01((seq - 0.8) / 1.8));
+    // front-of-house wash: a low light from the stands, always over the viewer's shoulder, so the side
+    // of a chair or desk that faces the camera has shape instead of going black
+    {
+      const az = Math.atan2(camera.position.x, camera.position.z) + 0.75;
+      key.position.set(Math.sin(az) * 16, 7.5, Math.cos(az) * 16);
+    }
+    key.intensity = 1.1 * lit;
+    back.intensity = 0.22 * lit;
+    core.intensity = (22 - 17 * rise) * lit;
+    bounce.intensity = 1.5 * lit;
+    show.key.intensity = 1500 * lit;
+    show.back.intensity = 1300 * lit;
 
     // the trophy rises out of the pedestal, then the stone catches light
     const ignite = seq < 0 ? 0 : clamp01((seq - 3.1) / 0.7);
@@ -409,8 +685,8 @@ async function boot() {
     trophy.faceName(camera, dt, motion);
 
     // ambient crackle: a hint from the stands, busy during the power-up, then calm
-    const rate = seq < 0 ? (elapsed > 1.8 ? 0.9 : 0) : seq < 4.8 ? 8 : state.mode === 'team' ? 1.5 : 4;
-    if (MOTION) {
+    const rate = posing ? 0 : seq < 0 ? (elapsed > 1.8 ? 0.9 : 0) : seq < 4.8 ? 8 : state.mode === 'team' ? (state.lean ? 0 : 0.35) : 4;
+    if (MOTION && !posing) {
       if (seq >= 3.15 && seq < 4.0 && Math.random() < dt * 16) trophyArc(null, { width: 0.07 });
       if (surge > 0.25 && Math.random() < dt * 22 * surge) {
         trophyArc(Math.random() < 0.6 ? stage.pods[(Math.random() * 10) | 0].strikes.corners[(Math.random() * 4) | 0] : null, { width: 0.075, amp: 0.1, sparks: 18 });
@@ -418,24 +694,47 @@ async function boot() {
       trophyIdle -= dt;
       if (seq > 4.5 && trophyIdle <= 0) { trophyArc(null, { width: 0.035, amp: 0.3, sparks: 4 }); trophyIdle = (0.5 + Math.random() * 1.1) / trophy.arcRate; }
     }
-    sparks.update({ dt, camera, rate, hot: state.mode === 'team' ? state.team : state.hover, motion: MOTION });
+    sparks.update({ dt, camera, rate, hot: state.mode === 'team' ? -1 : state.hover, motion: MOTION });
 
     const power = powerAt(elapsed, !MOTION);
     arena.update({ time, power, motion, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= 0.3; });
+    arena.anim.haloLight.intensity *= 0.3; // it washed the whole deck blue
+    arena.anim.beams.forEach((b) => { if (b.kind === 'wash') b.beam.material.uniforms.uIntensity.value *= 0.45; }); // they greyed the barricades and cases behind them
+    roam.forEach((l) => { l.intensity *= 0.16; });
+    floorU.uPoolCols.value.forEach((c) => c.multiplyScalar(0.12));
+    // the banners get the room to themselves: the beams in front of them sink while they hang
+    veil = damp(veil, state.mode === 'grid' ? 0.12 : 1, MOTION ? 2.6 : 99, dt);
+    if (veil < 0.99) {
+      arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uIntensity.value *= veil; });
+      arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uIntensity.value *= veil; });
+    }
     // on a tall screen the hanging screens would cover the headline: they rise out on the way in
     const clear = !set.tall || seq < 0 ? 0 : MOTION ? clamp01((seq - 0.2) / 1.8) : 1;
     arena.anim.halo.position.y = 9 * clear * clear * (3 - 2 * clear);
     // the rig's centre column flares as the trophy arrives, then stays soft behind it
-    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= 0.16 + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge;
+    arena.anim.pedestalBeam.material.uniforms.uIntensity.value *= (params.has("reactor") ? 0.16 : 0.03) + 0.9 * Math.sin(Math.PI * clamp01((seq - 2.0) / 2.2)) + 0.8 * surge; // v2.2: almost off behind the cup, so nothing veils it
+    if (dof) {
+      // each shot carries its own lens: deep on the wide stage, shallow at a desk, very shallow leaning in
+      const wide = lens.fr > 30;
+      dof.cocMaterial.worldFocusDistance = wide ? focusDist : lens.fd;
+      dof.cocMaterial.worldFocusRange = lens.fr;
+      dof.bokehScale = lens.bk;
+    }
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (set.tall ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    // shadows follow the turning trophy; on lighter devices the slow turn doesn't need every frame
+    if (strong || reflFrame % 3 === 0 || reflFrame < 3) renderer.shadowMap.needsUpdate = true;
+    if (reflFrame % q.reflEvery === 0 || reflFrame < 3) reflection.update(scene, camera, arena.floor, reflHide);
+    if (reflFrame % q.reflEvery === q.reflEvery - 1 || reflFrame < 3) deckMirror.update(scene, camera, arena.stageTop, reflHide);
     composer.render(dt);
-    if (!uiEl.hidden) grid.update({ draw: seq - 2.5, camera, anchors, hot: state.hover });
+    venue.update({ time, power: lit, motion: MOTION });
+    if (state.mode === 'grid' && !set.tall && !rig.busy(elapsed)) for (let i = 0; i < 10; i++) grid.fit(i, banners.rect(i, camera, innerWidth, innerHeight));
   }
   let reflFrame = 0;
+  let veil = 1;
 
   // #stats shows frame rate and render resolution for tuning
   let statsEl = null;
@@ -466,7 +765,7 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
       }
     }
   }
@@ -484,9 +783,70 @@ async function boot() {
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
 
+  // v4: the silver mirrors this arena. One look round from the cup's place with every light on, taken
+  // before the first frame is shown.
+  if (trophy.reflectHall) {
+    const rt = new THREE.WebGLCubeRenderTarget(trophy.hallSize, { type: bufferType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const eye = new THREE.CubeCamera(0.2, 200, rt);
+    eye.position.set(0, 3.4, 0);
+    arena.update({ time: 3, power: powerAt(60, true), motion: 1, camera, viewHeight: 512, pixelRatio: 1 });
+    stage.pods.forEach((p) => { p.power = 1; });
+    stage.update({ time: 3, motion: 0 });
+    key.intensity = 0.1; back.intensity = 0.22; show.key.intensity = 1500; show.back.intensity = 1300;
+    trophy.root.visible = false;
+    arena.anim.pedestalBeam.visible = false;
+    scene.updateMatrixWorld(true);
+    renderer.shadowMap.needsUpdate = true;
+    eye.update(renderer, scene);
+    trophy.root.visible = true;
+    arena.anim.pedestalBeam.visible = true;
+    stage.pods.forEach((p) => { p.power = 0; });
+    trophy.reflectHall(rt.texture);
+    rt.dispose();
+  }
+
   // compile before the first visible frame so the dive doesn't stutter
   rig.apply(camera, 0, { time: 0, pointer, motion: false });
   try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile lazily */ }
+
+  // the ten pictures on the grid are taken here, by this page, of this stage: every light on, one small
+  // frame each, behind the still that shows while the page loads
+  if (!params.has('nopics')) {
+    const PW = BANNER.picW, PH = BANNER.picH;
+    posing = true;
+    renderer.setPixelRatio(1);
+    composer.setSize(PW, PH, false);
+    camera.aspect = PW / PH;
+    deckMirror.setSize(PW, PH, 0.5);
+    reflection.setSize(PW, PH, 0.4);
+    deckU.tRefl.value = deckMirror.sharp; deckU.tReflBlur.value = deckMirror.blurred;
+    floorU.tRefl.value = reflection.sharp; floorU.tReflBlur.value = reflection.blurred;
+    viewH = PH;
+    ignited = true;
+    struck.fill(true);
+    state.enteredAt = -60;
+    try {
+      const poses = shots(PW / PH);
+      for (const p of stage.pods) {
+        rig.go(poses.portrait(p.angle), 60, 0);
+        reflFrame = 0;
+        renderFrame({ time: 40 + p.i * 3, elapsed: 60, dt: 0.001 });
+        banners.picture(p.i, canvas);
+        shotCount++;
+        await new Promise((r) => setTimeout(r));
+      }
+    } catch (e) { console.warn('team pictures', e); }
+    posing = false;
+    state.enteredAt = null;
+    ignited = false;
+    struck.fill(false);
+    stage.pods.forEach((p) => { p.power = 0; p.hot = 0; });
+    clock = 0;
+    reflFrame = 0;
+    skipEl.hidden = true;
+    rig.go(set.gate, 0);
+    resize(true);
+  }
 
   html.classList.add('gl-ready');
   if (TEST) {
@@ -494,14 +854,17 @@ async function boot() {
     window.__hr = {
       quality: q,
       state,
-      view(name, angle) { rig.go(name === 'team' ? set.team(angle) : set[name], clock, 0); },
+      view(name, angle) { rig.go(typeof set[name] === 'function' ? set[name](angle) : set[name], clock, 0); },
+      shot(th, r, y, look, fov = 40) { rig.go({ th, r, y, lx: look[0], ly: look[1], lz: look[2], fov, lift: 0 }, clock, 0); },
       sparks: () => sparks.stats(),
       trophy() {
         let tris = 0;
-        trophy.root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+        trophy.root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
         return { tris: Math.round(tris) };
       },
       drop() { $('.drop').click(); },
+      open(i) { openTeam(i, { focus: false }); }, lean(on) { setLean(on); }, under, openGrid, pictures: () => shotCount, settle(on) { banners.settle(on); veil = on ? 0.12 : 1; },
+      place: () => camera.position.toArray(),
       strike(i) { sparks.strikePod(stage.pods[i % stage.pods.length]); },
       stepSparks(seconds) { for (let t = 0; t < seconds; t += 1 / 60) sparks.update({ dt: 1 / 60, camera, rate: 0, motion: MOTION }); },
       renderAt({ seq = -1, frames = 2, warm = 0 } = {}) {

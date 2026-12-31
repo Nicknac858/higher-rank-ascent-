@@ -90,7 +90,7 @@ try:
             if has:
                 for key in ['live-content', 'logistics']:
                     pg.evaluate(f"__hr.close({{ instant: true }}); __hr.renderAt({{ t: 50, frames: 1 }}); __hr.open('{key}')")
-                    samples = pg.evaluate('''(() => { const out = []; for (let i = 0; i <= 120; i++) { __hr.renderAt({ t: 51 + i / 60, frames: 1 }); const s = __hr.cameraState(); out.push([s.eye, s.quat, s.k]); } return out; })()''')
+                    samples = pg.evaluate('''(() => { const out = []; const keep = __hr.composer.render, noR = window.__noRefl; __hr.composer.render = () => {}; window.__noRefl = true; const fu = __hr.feeds.update; __hr.feeds.update = (t, o) => fu(t, { ...o, budget: 0 }); for (let i = 0; i <= 120; i++) { __hr.renderAt({ t: 51 + i / 60, frames: 1 }); const s = __hr.cameraState(); out.push([s.eye, s.quat, s.k]); } __hr.composer.render = keep; window.__noRefl = noR; __hr.feeds.update = fu; return out; })()''')
                     import math
                     steps, turns = [], []
                     for a, b_ in zip(samples, samples[1:]):

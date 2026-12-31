@@ -155,3 +155,22 @@ Reduced motion: no tilt, sweep, sheen or pill animation.
   branch is the repo default, which has no `arena/` folder). Update it once the owner approves a new version.
 - `<meta name="robots" content="noindex">` keeps the concept (placeholder footage) out of search results;
   remove it at launch.
+
+## Version 5: putting it live (only on the owner's word)
+
+The live site is built by Cloudflare from the branch `claude/cloudflare-live`. Version 5 lives on `claude/v5-fixes`.
+
+1. **Contact form mail, once.** Cloudflare dashboard > Compute > Email Service: add `N.Young@HigherRankMedia.com` as a
+   destination address and confirm the email it sends. Then Email Sending > Onboard Domain with the subdomain
+   `notify.higherrankmedia.com`. This adds records on that subdomain only; the mailbox itself is not touched.
+   Sending to a confirmed address works on the free plan. Until this is done the form tells the visitor it did
+   not send, and hands them their message to copy or email.
+2. **Search engines.** Delete the `noindex` line in `index.html`, `tournament.html` and `command.html`.
+3. Bring `claude/v5-fixes` into `claude/cloudflare-live`. `wrangler.jsonc` and `worker/` come with it.
+4. Send one test message from the form on the live address and check it arrives.
+
+Player names, sponsors: `src/tournament/teams.js`, `src/sponsors.js`. The counts on every page follow.
+
+Checks: `node tools/check_governor.mjs`, `python3 -I tools/check_v5.py dist`, and `check_teamnav`, `check_trophy`,
+`check_seam`, `check_intro`, `check_desks <dist> 3`. Stills for devices without 3D: `tools/shoot_stills.py`.
+Quality levels to try by hand: `?q=ultra`, `?q=high`, `?q=light`; `#stats` shows the frame rate.

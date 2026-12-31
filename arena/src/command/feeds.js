@@ -45,7 +45,7 @@ export function switcherAt(t) {
   return { pgm: 1, pvw: 2, into: 0, left: 1, cut: 0 };
 }
 
-export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType }) {
+export function createFeeds({ renderer, scene, arena, quality, type = THREE.HalfFloatType, people = null }) {
   const lite = quality.mobile || quality.profile === 'light';
   const lightProfile = quality.profile === 'light';
   // phones 320 wide; built-in graphics 480 (fill is cheap at this size, draw calls are what cost)
@@ -54,6 +54,7 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
   const samples = lite ? 0 : 4;
   const feeds = CAMS.map((c) => {
     const cam = new THREE.PerspectiveCamera(c.fov, 16 / 9, 0.3, 380);
+    cam.layers.enable(1); // the people in the stands
     const rt = new THREE.WebGLRenderTarget(W, H, { type, samples, depthBuffer: true });
     // mipmapped: a 640-wide picture on a monitor a few hundred pixels across stays clean, no shimmer
     rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -91,6 +92,8 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
     const was = cheap.map((u) => u.value);
     cheap.forEach((u) => { u.value = 1; });
     hazes.forEach((h) => { h.visible = false; });
+    arena.anim.dust.visible = false;
+    if (people && lite) people.visible = f.id === 5; // phones and built-in graphics: figures only in the crowd shot
 
     renderer.setRenderTarget(f.rt);
     renderer.clear();
@@ -98,6 +101,8 @@ export function createFeeds({ renderer, scene, arena, quality, type = THREE.Half
 
     cheap.forEach((u, i) => { u.value = was[i]; });
     hazes.forEach((h) => { h.visible = true; });
+    arena.anim.dust.visible = true;
+    if (people) people.visible = true;
 
     crowdU.uScale.value = scale;
     flareU.uScale.value = fscale;

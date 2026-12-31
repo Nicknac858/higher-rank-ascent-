@@ -9,6 +9,7 @@ import {
   VignetteEffect, SMAAEffect, SMAAPreset, ChromaticAberrationEffect,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from '../arena.js';
+import { buildShow } from '../show.js';
 import { fogUniforms } from '../materials.js';
 import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
@@ -24,9 +25,11 @@ import { buildDesks } from './desks.js';
 import { initBriefs } from './briefs.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 import { seamAll } from '../seam.js';
+import { initContact } from '../contact.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
+initContact();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -56,7 +59,7 @@ function shot(aspect) {
   if (tall) return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.8, 2.5), look: new THREE.Vector3(0, 7.2, 0), fov: 72 };
   // narrow landscape windows widen the lens so the console wings stay in frame
   const fov = Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(46)) / Math.max(aspect, 0.9))));
-  return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.86, 2.95), look: new THREE.Vector3(0, 7.4, 0), fov: Math.min(fov, 68) };
+  return { tall, eye: new THREE.Vector3(0, ROOM.tierH + 1.5, 2.3), look: new THREE.Vector3(0, 7.6, 0), fov: Math.min(fov, 68) };
 }
 
 async function boot() {
@@ -97,8 +100,10 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT.css);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false });
   scene.add(arena.root);
+  // the tournament's own stage, people and trophy, seen through the glass and on the camera feeds
+  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType, far: true });
   // the booth is its own scene, drawn over the arena: the arena's lights (a blue rim light that
   // ignores walls) stay outside, and the room's lights and reflections stay inside
   const room = buildRoom({ accent: ACCENT.hex, renderer, light: q.profile === 'light' });
@@ -106,7 +111,7 @@ async function boot() {
   roomScene.add(room.root);
   roomScene.environment = room.env;
   // live camera feeds of the arena for the booth's monitors, and the equipment that shows them
-  const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType });
+  const feeds = createFeeds({ renderer, scene, arena, quality: q, type: bufferType, people: show.people });
   const stations = buildStations({ room, feeds, quality: q, accentCss: ACCENT.css });
   // air, light and weight: shafts, haze at the glass, dust in and out of focus, contact shadows
   const depth = buildDepth({ room, placed: stations.placed, quality: q, accent: ACCENT.hex });
@@ -154,6 +159,9 @@ async function boot() {
   const floorU = arena.floor.material.uniforms;
   const reflHide = [];
   if (q.reflHide) reflHide.push(...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh));
+  // phones: from up here the floor only mirrors the rig's light. People, desks and barricades in it were most
+  // of what a phone had to draw and could not be made out.
+  if (q.mobile) reflHide.push(show.stage.root, show.venue.root, show.people);
   if (q.cheap) {
     arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
     arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
@@ -189,14 +197,10 @@ async function boot() {
   let lastH = 0;
   let pendingResize = 0;
   let view = shot(innerWidth / innerHeight);
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
-  // At 60 Hz a frame can never come in under 16.7 ms, so the shared governor's "fast" mark (12 ms)
-  // is never reached and a step down would last the whole visit. Here, keeping up with the screen
-  // counts as fast, so resolution comes back once the frame rate does.
-  gov.fastMs = Math.max(17.8, q.targetMs * 0.75); // built-in graphics aim lower (36 ms), so recover at 27
-  // the booth is heavier than the home page: on a PC start one step below full resolution and earn
-  // the rest back when frames keep up, rather than starting too high and dropping
-  if (!q.mobile && q.profile === 'full' && !TEST) gov.step = 1;
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
+  // the booth is heavier than the home page: except on the strongest cards, a PC starts one step below its
+  // usual resolution and earns the rest back when frames keep up, rather than starting too high and dropping
+  if (!q.mobile && !q.ultra && q.profile === 'full' && !TEST) gov.step = Math.min(q.lastStep, Math.max(1, q.startStep));
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
@@ -464,6 +468,7 @@ async function boot() {
     // the show below is already running when you arrive
     const power = powerAt(elapsed + 8, !MOTION);
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    show.update({ time, dt, power, camera, motion: MOTION ? 1 : 0 });
     if (primeFeeds) { feeds.prime(time); }
     // a struggling device drops to one camera feed a frame before giving up more resolution
     // while the camera glides the live feeds hold their last frame (1.7 s, nobody notices), so every
@@ -481,7 +486,7 @@ async function boot() {
     arena.anim.dust.material.uniforms.uAperture.value = 30 * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (!window.__noRefl && (reflFrame % Math.max(q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
+    if (!window.__noRefl && (reflFrame % Math.max(q.mobile || q.profile === 'light' ? 4 : 2, q.reflEvery) === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, reflHide);
     composer.render(dt);
     css.render(cssScene, camera);
   }
@@ -512,7 +517,7 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.profile} · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
       }
     }
   }

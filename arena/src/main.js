@@ -7,19 +7,26 @@ import {
   SMAAEffect, SMAAPreset,
 } from 'postprocessing';
 import { buildArena, buildEnvironment } from './arena.js';
+import { buildShow } from './show.js';
+import { N8AOPostPass } from 'n8ao';
 import { fogUniforms } from './materials.js';
 import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
-import { placeCamera, powerAt, placeScreen, serviceState } from './choreography.js';
+import { placeCamera, powerAt, placeScreen, serviceState, KEYS, PRIZE } from './choreography.js';
 import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
-import { walkCamera, walkPower, buildFlashes, WALK } from './walkout.js';
+import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
+import { buildWalkFx } from './walkfx.js';
 import { initWalkout } from './walkout-ui.js';
 import { GrainEffect, SharpenEffect } from './effects.js';
 import { seamAll } from './seam.js';
+import { initContact } from './contact.js';
+import { fillCounts } from './tournament/teams.js';
 
 // buttons and menu links: words on a line of light, glass rising on hover
 seamAll();
+initContact();
+fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -137,9 +144,12 @@ if (MOTION && !TEST) {
 
 // ---------- walkout intro ----------
 let walkoutPaused = false;
+// the intro's second half is live: seconds into the walk, handed over by the video (walkout-ui.js)
+let walk = null;
 document.addEventListener('hr-walkout', (e) => {
   if (e.detail === 'pause') walkoutPaused = true;
   if (e.detail === 'resume') walkoutPaused = false;
+  if (typeof e.detail === 'object') { walk = e.detail; walkoutPaused = false; }
   if (e.detail === 'done') { walkoutPaused = false; lenis?.start(); window.scrollTo(0, 0); }
 });
 if (initWalkout()) { lenis?.stop(); window.scrollTo(0, 0); }
@@ -158,6 +168,10 @@ document.addEventListener('click', (e) => {
   scrollToY(id === '#top' ? 0 : el.getBoundingClientRect().top + window.scrollY);
   try { history.replaceState(null, '', id); } catch (err) { /* sandboxed frame */ }
 });
+
+// Tabbing to a link that has scrolled away (or not arrived yet) brings its part of the show to the front.
+svcEls.forEach((el, i) => el.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) scrollToY((i + 1) * unit); }));
+heroEl.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible') && window.scrollY > unit * 0.2) scrollToY(0); });
 
 // ---------- glass glint: the highlight on glass and gloss follows the pointer ----------
 if (matchMedia('(pointer: fine)').matches) {
@@ -332,8 +346,15 @@ async function boot() {
   ]).catch(() => {});
 
   setAccent(ACCENT ? ACCENT.css : null);
-  const arena = buildArena({ quality: q, renderer, accent: ACCENT, walkout: TEST && q.profile === 'film' });
+  const arena = buildArena({ quality: q, renderer, accent: ACCENT, booths: false, walkout: TEST && q.profile === 'film' }); // the tunnel exists only for the intro video
   scene.add(arena.root);
+  // the same stage, people and trophy as the tournament page
+  // sparks, photographers and their flashes for the walk-in; turn: how far the front rows face the walkway
+  const fx = buildWalkFx({ mobile: q.mobile });
+  fx.turn = { value: 0 };
+  fx.root.visible = false;
+  scene.add(fx.root);
+  const show = await buildShow({ scene, arena, renderer, quality: q, accent: ACCENT, type: bufferType, walk: fx });
 
   const SW = 4.8;
   const SH = 2.7;
@@ -385,6 +406,7 @@ async function boot() {
   // light profile: cheaper beams, haze and floor; heavy see-through layers skip the reflection
   let reflFrame = 0;
   const reflHide = [...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh)];
+  const reflSkip = [...(q.reflHide ? reflHide : []), ...(arena.anim.tunnelFloor ? [arena.anim.tunnelFloor] : [])];
   if (q.cheap) {
     arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
     arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
@@ -395,6 +417,13 @@ async function boot() {
 
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  if (show.strong && !params.has('noao')) {
+    // corner shading measured on the live picture, as on the tournament page
+    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    Object.assign(ao.configuration, { aoRadius: 0.55, distanceFalloff: 0.6, intensity: 2.4, halfRes: true, gammaCorrection: false, transparencyAware: false });
+    ao.setQualityMode(q.ultra ? 'High' : 'Medium');
+    composer.addPass(ao);
+  }
   composer.addPass(glassPass);
   // Diagnostics via the URL hash (the only part of the URL the artifact host passes through), e.g.
   // #crack-nosmaa. crack: frame behind the glass in magenta; nosmaa / nosharp: drop those passes;
@@ -427,7 +456,7 @@ async function boot() {
   // Resizing the canvas clears it. Requests are applied at the start of the next frame, before it
   // renders, so a quality step or window resize never leaves an empty (black) frame on screen.
   let pendingResize = 0;
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
   // Feature switches (used by the weak-GPU profile and the #bench run).
   const features = { dpr: null, reflection: true };
   function resize(force = false) {
@@ -445,6 +474,7 @@ async function boot() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     reflection.setSize(w * dpr, h * dpr, q.refl * gov.current.refl);
+    show.setSize(w * dpr, h * dpr, (q.ultra ? 0.75 : show.strong ? 0.5 : q.refl) * gov.current.refl);
     floorU.tRefl.value = reflection.sharp;
     floorU.tReflBlur.value = reflection.blurred;
     viewH = h * dpr;
@@ -466,6 +496,13 @@ async function boot() {
   let prevT = camT;
   let velocity = 0;
   let startTime = null;
+
+  // before the big screens light, the lamp under them is free: it follows the sparks down the walkway instead
+  const lampHome = arena.anim.haloLight.position.clone(), lampColor = arena.anim.haloLight.color.clone();
+  function walkLight(t) {
+    const l = arena.anim.haloLight, [k, z] = fx.lamp(t), free = 1 - THREE.MathUtils.smoothstep(t, WALK.hit2 - 0.4, WALK.hit2 - 0.05);
+    if (k * free > 0) { l.position.set(0, 2.2, z); l.color.setRGB(1, 0.6, 0.28); l.intensity = 34 * k * free; } else { l.position.copy(lampHome); l.color.copy(lampColor); }
+  }
 
   function renderFrame({ T, time, elapsed, dt, walk = null }) {
     const mobile = camera.aspect < 0.9 || mobileMQ.matches;
@@ -495,11 +532,17 @@ async function boot() {
     for (let i = 0; i < 3; i++) screenFocus = Math.max(screenFocus, serviceState(i, T).focus);
     power.screenFocus = screenFocus;
     arena.update({ time, power, motion: MOTION ? 1 : 0, camera, viewHeight: viewH, pixelRatio: renderer.getPixelRatio() });
+    show.update({ time, dt: dt || 0, power, camera, motion: MOTION ? 1 : 0 });
+    fx.turn.value = walk === null ? 0 : 1 - THREE.MathUtils.smoothstep(walk, WALK.hit2 - 0.2, WALK.craneEnd - 0.4);
+    fx.update(walk === null ? -1 : walk, time * (MOTION ? 1 : 0), fx.turn.value, camera, viewH);
+    show.figures?.update({ time: time * (MOTION ? 1 : 0), wz: walk === null ? 19.5 : walkZ(walk), k: fx.turn.value, power: power.crowd });
+    if (walk !== null) walkLight(walk);
     arena.anim.dust.material.uniforms.uFocus.value = focusDist;
     arena.anim.dust.material.uniforms.uAperture.value = (mobile ? 26 : 38) * (viewH / 1000);
     scene.updateMatrixWorld();
     reflFrame++;
-    if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) reflection.update(scene, camera, arena.floor, q.reflHide ? reflHide : []);
+    if (features.reflection && (reflFrame % q.reflEvery === 0 || reflFrame < 3)) { reflection.update(scene, camera, arena.floor, reflSkip); }
+    show.reflect(camera);
     composer.render(dt);
   }
 
@@ -519,9 +562,10 @@ async function boot() {
     if (now - statsAt < 400) return;
     statsAt = now;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.profile} · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
   }
 
+  let ahead = null; // the film's clock starts at 20: taking over from it, the arena keeps its time, so nobody jumps
   let raf = 0;
   let last = performance.now();
   function loop(now) {
@@ -538,7 +582,13 @@ async function boot() {
     camT = MOTION ? damp(camT, targetT, 5.0, dt) : targetT;
     velocity = damp(velocity, (camT - prevT) / dt, 8, dt);
     prevT = camT;
-    renderFrame({ T: camT, time: now / 1000, elapsed: (now - startTime) / 1000, dt });
+    let step = null;
+    if (walk) {
+      step = walk.at();
+      if (step >= WALK.end) { walk.over(); walk = null; step = null; }
+      else { if (ahead === null) ahead = 20 + step - now / 1000; pointer.x = pointer.y = 0; startTime = Math.min(startTime, now - 30000); }
+    }
+    renderFrame({ T: camT, time: now / 1000 + (ahead ?? 0), elapsed: (now - startTime) / 1000, dt, walk: step });
     updateDOM(camT, (now - startTime) / 1000);
     gov.sample(dtMs, now);
     updateStats(dtMs, now);
@@ -569,11 +619,11 @@ async function boot() {
   syncContent();
 
   if (TEST) {
-    let flashes = null;
     html.classList.add('gl-ready', 'test');
     window.__hr = {
       quality: q,
       screens,
+      keys: KEYS, prize: PRIZE, // for trying camera places by hand
       renderAt({ T = 0, time = 12, elapsed = 12, frames = 2, vel = 0 } = {}) {
         velocity = vel;
         for (let i = 0; i < frames; i++) renderFrame({ T, time: time + i / 60, elapsed: elapsed + i / 60, dt: 1 / 60 });
@@ -584,11 +634,9 @@ async function boot() {
       // (motion blur) via the canvas; returns nothing, read the canvas afterwards
       walk: WALK,
       walkAt({ t = 0, fps = 30, warm = 2 } = {}) {
-        if (!flashes) { flashes = buildFlashes(); scene.add(flashes.points); }
         // a couple of warm frames so temporal bits (reflection, springs) are settled
         for (let i = warm; i >= 0; i--) {
           const tt = Math.max(0, t - i / fps);
-          flashes.update(tt, camera, viewH);
           renderFrame({ T: 0, time: 20 + t - i / fps, elapsed: 30, dt: 1 / fps, walk: tt });
         }
         return true;

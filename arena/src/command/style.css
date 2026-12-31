@@ -2,7 +2,7 @@
 body.command { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height: 100vh; height: 100svh; background: #000; }
 .command main { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .command main a, .command main button { pointer-events: auto; }
-.command .menu a.back { display: inline-block; }
+.command .menu a.back { display: inline-flex; }
 
 /* the browser-drawn screen layer: over the 3D canvas, under the shade and the page */
 .cc-screens { position: fixed !important; left: 0; top: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.9s ease; }
@@ -126,7 +126,10 @@ html.cc-open-right .cc-brief { right: var(--pad); }
   filter: drop-shadow(0 0.05em 0 color-mix(in srgb, var(--accent) 70%, #10142a));
 }
 .cc-lead { margin: 14px 0 0; font-size: 17px; line-height: 1.45; color: var(--ink); }
-.cc-where { margin: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--body); }
+.cc-places { margin: 14px 0 0; display: grid; gap: 6px; }
+.cc-places div { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: baseline; }
+.cc-places dt { font-weight: 720; font-size: 15px; color: #fff; }
+.cc-places dd { margin: 0; font-size: 15px; line-height: 1.4; color: var(--body); }
 .cc-brief .cc-slots { gap: 7px; }
 .cc-slots li { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
 .cc-tier { font: 500 11px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
@@ -136,7 +139,7 @@ html.cc-open-right .cc-brief { right: var(--pad); }
 .cc-brief li { position: relative; padding-left: 20px; font-size: 15px; line-height: 1.5; color: var(--body); }
 .cc-brief li::before { content: ''; position: absolute; left: 0; top: 0.72em; width: 10px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .cc-turn { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 15px; color: var(--ink); }
-.cc-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
+.cc-brief-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px; margin-top: 18px; }
 .cc-brief-actions .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
 .cc-back { position: relative; isolation: isolate; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--mute); font: 500 13px/1 var(--sans); cursor: pointer; }
 .cc-back:hover { color: var(--ink); }
@@ -149,7 +152,7 @@ html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-
   .cc-desks .cc-dot { display: none; }
   .cc-brief, html.cc-open-left .cc-brief, html.cc-open-right .cc-brief {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none;
-    max-height: 56vh; max-height: 56svh; border-radius: 22px 22px 0 0;
+    max-height: 66vh; max-height: 66svh; border-radius: 22px 22px 0 0;
     padding: 18px var(--pad) calc(18px + env(safe-area-inset-bottom, 0px));
     animation-name: cc-sheet-in; animation-delay: 0.7s;
   }
@@ -164,8 +167,10 @@ html.cc-test .cc-brief, html.cc-test .cc-marker, html.cc-test .cc-head, html.cc-
   .cc-brief { animation: none; }
 }
 
-/* without WebGL: a dark room colour instead of a blank screen (a still of the room comes in step 4) */
-html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #12103a 0%, #05050c 60%, #000 100%); }
+/* without WebGL: a still of this same room, PC or phone framing. The desks open from their buttons. */
+html.no-gl body.command { background: #05050c url('./still-pc.jpg') center / cover no-repeat; }
+@media (max-aspect-ratio: 9/10) { html.no-gl body.command { background-image: url('./still-phone.jpg'); background-position: center top; } }
+html.no-gl .cc-hint { display: none; }
 
 @media (max-width: 760px) {
   .cc-head { right: var(--pad); }
@@ -175,7 +180,7 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
   .cc-preview { top: calc(var(--pad) * 0.6 + 58px); bottom: auto; }
 }
 /* narrow phones: the logo is the way home, so Tournament and Contact both fit */
-@media (max-width: 400px) {
+@media (max-width: 374px) {
   .command .menu a.back { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -184,8 +189,27 @@ html.no-gl body.command { background: radial-gradient(120% 80% at 50% 30%, #1210
 }
 
 /* v2: how to move through the room (shown at the overview until the first step) */
-.cc-hint { margin: 16px 0 0; font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.72); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.8); transition: opacity 0.5s ease; }
+.cc-hint { max-width: 25em; margin: 16px 0 0; font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.72); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.8); transition: opacity 0.5s ease; }
 .cc-hint-touch { display: none; }
 @media (pointer: coarse) { .cc-hint-fine { display: none; } .cc-hint-touch { display: inline; } }
 @media (prefers-reduced-motion: reduce) { .cc-hint-look { display: none; } }
 html.cc-toured .cc-hint { opacity: 0; }
+
+/* v2.2: on wide screens the heading moves to the top left, so nothing covers the director's console */
+@media (min-width: 761px) {
+  .cc-head { top: clamp(84px, 12.5vh, 136px); bottom: auto; }
+  .cc-title { transform-origin: 0% 0%; font-size: clamp(28px, min(2.9vw, 5.4vh), 52px); }
+  .cc-sub { margin-top: 10px; font-size: 15px; }
+  .cc-desks { margin-top: 14px; }
+  .cc-shade {
+    background:
+      linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 18%),
+      radial-gradient(38% 52% at 0% 17%, rgba(2,2,10,0.96) 0%, rgba(2,2,10,0.92) 58%, rgba(2,2,10,0) 100%),
+      linear-gradient(to top, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 9%);
+  }
+}
+
+/* phones: the heading sits over the console, so the console sinks into shadow behind it */
+@media (max-width: 760px), (max-aspect-ratio: 9/10) {
+  .cc-shade { background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 14%), linear-gradient(to top, rgba(0,0,0,0.94) 0%, rgba(0,0,0,0.88) 22%, rgba(0,0,0,0.5) 32%, rgba(0,0,0,0) 40%); }
+}

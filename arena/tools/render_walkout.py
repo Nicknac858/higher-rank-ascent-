@@ -1,6 +1,6 @@
 """Render the walkout intro frame by frame with headless Chrome (SwiftShader) and save PNGs.
 
-usage: python3 -I tools/render_walkout.py <dist_dir> <out_dir> <desktop|phone> <t_start> <t_end> [fps] [supersample]
+usage: python3 -I tools/render_walkout.py <dist_dir> <out_dir> <desktop|phone> <t_start> <t_end> [fps] [supersample] [warm]
 Frames are rendered at supersample x the output size; encode with ffmpeg (lanczos down-scale).
 Output sizes: desktop 1920x1080, phone 1080x2340 (390x845 CSS at 2.77x).
 """
@@ -11,6 +11,7 @@ dist, out, which = sys.argv[1], sys.argv[2], sys.argv[3]
 t0, t1 = float(sys.argv[4]), float(sys.argv[5])
 fps = int(sys.argv[6]) if len(sys.argv) > 6 else 30
 ss = float(sys.argv[7]) if len(sys.argv) > 7 else 1.5
+warm = int(sys.argv[8]) if len(sys.argv) > 8 else 2  # 0 when frames are taken in order, three times quicker
 os.makedirs(out, exist_ok=True)
 
 if which == 'desktop':
@@ -45,7 +46,7 @@ try:
             if os.path.exists(path):
                 continue  # resumable: keep frames already rendered
             ts = time.time()
-            page.evaluate(f'window.__hr.walkAt({{t: {n / fps}, fps: {fps}}})')
+            page.evaluate(f'window.__hr.walkAt({{t: {n / fps}, fps: {fps}, warm: {warm}}})')
             data = page.evaluate('document.getElementById("gl").toDataURL("image/png")')
             with open(path + '.tmp', 'wb') as f:
                 f.write(base64.b64decode(data.split(',', 1)[1]))

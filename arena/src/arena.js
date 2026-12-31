@@ -346,6 +346,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   const innerEdge = new THREE.Mesh(flatTorus(2.2, 0.02, DIM.stageH + 0.005, 6, 160), stripMaterial({ color: ACC ?? 0x2f7dff, intensity: 2.6 }));
   stage.add(innerEdge);
   anim.strips.push({ mat: innerEdge.material, group: 'stage' });
+  anim.innerEdge = innerEdge;
 
   // centre pedestal and the light column that links stage and halo
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.32, 96), M.metal);
@@ -720,7 +721,8 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
   }
   root.add(new THREE.Mesh(merge(bowlGeos), M.bowl));
   if (walkout) {
-    const tunnel = buildTunnel(M, ACC);
+    const tunnel = buildTunnel(M, ACC, floorMat);
+    anim.tunnelFloor = tunnel.group.userData.floor;
     root.add(tunnel.group);
     anim.strips.push(...tunnel.strips);
   }
@@ -972,7 +974,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
       u.uOffset.value = (time * l.speed * motion) % 1;
       u.uBoot.value = P[l.group] ?? 1;
       if (l.base === undefined) l.base = u.uIntensity.value;
-      u.uIntensity.value = l.base * (1 - 0.32 * (P.screenFocus || 0));
+      u.uIntensity.value = l.base * (1 - 0.5 * (P.screenFocus || 0));
     }
     for (const s of anim.strips) {
       s.mat.uniforms.uTime.value = time;
@@ -1079,7 +1081,7 @@ export function buildArena({ quality, renderer, accent = null, booths = true, wa
     }
   }
 
-  return { root, anim, floor, update, M };
+  return { root, anim, floor, stageTop: top, update, M };
 }
 
 // Studio-style environment so metal and lacquer pick up believable highlights.

@@ -72,11 +72,11 @@ html.no-gl .poster { display: block; }
   opacity: var(--veil-bottom);
   background:
     linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.42) 24%, rgba(0,0,0,0) 46%),
-    linear-gradient(to bottom, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 16%);
+    linear-gradient(to bottom, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.6) 8%, rgba(0,0,0,0) 20%);
 }
 .veil-side {
   opacity: var(--veil-side);
-  background: linear-gradient(90deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.42) 34%, rgba(0,0,0,0) 58%);
+  background: linear-gradient(90deg, rgba(0,0,2,0.93) 0%, rgba(0,0,2,0.82) 26%, rgba(0,0,2,0.34) 40%, rgba(0,0,2,0) 58%);
 }
 
 /* nav */
@@ -111,7 +111,7 @@ html.no-gl .poster { display: block; }
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75);
   transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s;
 }
-.btn { min-height: 50px; padding: 0 22px; font-weight: 680; font-size: 15px; letter-spacing: 0.01em; }
+.btn { min-height: 50px; padding: 0 22px; font-family: var(--sans); font-weight: 680; font-size: 15px; letter-spacing: 0.01em; }
 .btn.primary, .btn.hot { color: #fff; font-weight: 720; }
 .btn:focus-visible, .menu a:focus-visible, .skip-dive:focus-visible, .cc-back:focus-visible { border-radius: 15px; outline-offset: 2px; }
 
@@ -144,8 +144,14 @@ html.no-gl .poster { display: block; }
 .seam-line path { stroke-width: 1.6; stroke-linecap: round; transition: opacity 0.22s ease; }
 .seam-line .arc { opacity: 0; stroke-width: 2.1; }
 
-/* main actions: a faint pane at rest, a brighter line */
-.btn.primary .seam-glass, .btn.hot .seam-glass { opacity: 0.4; transform: none; -webkit-backdrop-filter: blur(8px) saturate(150%); backdrop-filter: blur(8px) saturate(150%); }
+/* main actions, the same on every page: lit violet glass, so the first thing to press is never in doubt.
+   Everything quieter stays words on a line. */
+.btn.primary .seam-glass, .btn.hot .seam-glass {
+  opacity: 1; transform: none;
+  background: linear-gradient(180deg, #8f5bff, #5a1fe0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 26px -10px #000;
+}
+.btn.primary, .btn.hot { text-shadow: 0 1px 2px rgba(40, 8, 120, 0.7); }
 .btn.primary .seam-line path, .btn.hot .seam-line path { stroke-width: 2; }
 .btn.primary .seam-line, .btn.hot .seam-line { filter: drop-shadow(0 0 4px rgba(192, 75, 255, 0.95)); }
 /* quieter links and the menu: a dimmer line until you point at them */
@@ -158,6 +164,7 @@ html.no-gl .poster { display: block; }
 .hot-edge { display: none; }
 
 @media (hover: hover) {
+  .btn.primary:hover .seam-glass, .btn.hot:hover .seam-glass { background: linear-gradient(180deg, #a578ff, #6a2ff0); }
   .seam:hover .seam-glass {
     opacity: 1; transform: none;
     -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.1); backdrop-filter: blur(14px) saturate(170%) brightness(1.1);
@@ -185,8 +192,17 @@ html.no-gl .poster { display: block; }
 html.lite .seam-glass, html.lite .seam:hover .seam-glass, html.diag-noblur .seam-glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(12, 12, 30, 0.6); }
 
 /* nav: no bar, just the links on their lines; one glass pane glides under the pointer */
-.menu { position: relative; display: flex; align-items: center; gap: 2px; }
-.menu a { padding: 12px 16px; font: 600 14px/1 var(--sans); letter-spacing: 0.005em; color: var(--body); white-space: nowrap; }
+.menu { position: relative; isolation: isolate; display: flex; align-items: center; gap: 2px; }
+/* the arena's screens pass behind the menu: the air there is darker and out of focus, with no edge to see */
+.menu::before {
+  content: ''; position: absolute; z-index: -1; inset: -40px -60px -34px -190px; pointer-events: none;
+  background: rgba(3, 3, 12, 0.5);
+  -webkit-backdrop-filter: blur(16px) brightness(0.5); backdrop-filter: blur(16px) brightness(0.5);
+  -webkit-mask: linear-gradient(90deg, transparent, rgba(0,0,0,0.35) 90px, #000 180px), linear-gradient(180deg, #000 calc(100% - 44px), transparent);
+  -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, rgba(0,0,0,0.35) 90px, #000 180px), linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-composite: intersect;
+}
+html.lite .menu::before, html.diag-noblur .menu::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(3, 3, 12, 0.86); }
+.menu a { min-height: 44px; padding: 12px 16px; font: 640 15px/1 var(--sans); letter-spacing: 0.005em; color: #e3e9f8; white-space: nowrap; }
 .menu a[aria-current], .menu a.hot, .menu a.cta { color: var(--ink); }
 .menu a.hot { font-weight: 720; }
 .menu-pill {
@@ -337,8 +353,8 @@ main { position: relative; z-index: 2; }
 
 /* the way into the tournament: a ticket-shaped tab ringed by every colour of the site, running like a lit LED edge */
 @property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.svc-link { display: inline-block; margin-top: 16px; padding-bottom: 5px; font: 600 14px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #fff; text-decoration: none; border-bottom: 2px solid var(--accent, #9d00ff); text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.85); }
-.svc-link:hover, .svc-link:focus-visible { border-bottom-color: #fff; }
+.svc-link { margin-top: 20px; }
+.svc-link.ghost { margin-left: -14px; }
 .arena-tab {
   --spin: 0deg;
   position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 14px;
@@ -414,6 +430,11 @@ main { position: relative; z-index: 2; }
   font: 400 11px/1.5 var(--mono); letter-spacing: 0.08em; color: var(--mute);
 }
 
+.lede, .svc p, .close p { text-wrap: pretty; }
+.foot { align-items: center; }
+.foot nav { display: flex; gap: 4px; margin: 0 -10px; }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font: 600 14px/1 var(--sans); letter-spacing: 0.005em; color: #e3e9f8; text-underline-offset: 4px; }
+
 /* desktop: title at about half width, above the intro (phones keep the full-width stacked title) */
 @media (min-width: 761px) and (min-aspect-ratio: 9/10) {
   .giant { order: -1; width: fit-content; margin-bottom: clamp(18px, 2.4vw, 36px); }
@@ -422,8 +443,9 @@ main { position: relative; z-index: 2; }
 
 @media (max-width: 760px) {
   .menu a:not(.cta), .menu-pill { display: none; }
-  .menu a.cta { padding: 12px 14px; font-size: 13px; }
-  .menu a.to-tourney { display: inline-block; padding: 12px 16px; font-size: 13px; }
+  .menu a.cta { padding: 12px 14px; font-size: 14px; }
+  .menu::before { inset: -40px -30px -26px -90px; }
+  .menu a.to-tourney { display: inline-flex; padding: 12px 16px; font-size: 14px; }
   .cta.quiet .long { display: none; }
   .cta.quiet .short { display: inline; }
   .menu { gap: 6px; }
@@ -447,7 +469,8 @@ main { position: relative; z-index: 2; }
   .veil-side {
     background: linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 30%, rgba(0,0,0,0) 52%);
   }
-  .foot { flex-direction: column; gap: 4px; }
+  .foot { flex-direction: column; align-items: flex-start; gap: 0; }
+  .foot nav { order: -1; }
 }
 
 /* narrow phones: the chevron alone stands for the brand so Tournament and the main action both fit */
@@ -524,6 +547,8 @@ html.wo-playing .wo-brand { transition: opacity 0.35s; }
 .wo-hint { margin: 0; display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
 .wo-hint svg { width: 16px; height: 16px; fill: currentColor; }
 /* hand-over: the site rises in behind the fading video */
+html.wo-live .wo-layer { background: none; }
+html.wo-live .wo-video { opacity: 0; transition: opacity 0.55s linear; }
 html.wo-out .wo-layer { opacity: 0; pointer-events: none; }
 html.wo-in main, html.wo-in .nav, html.wo-in .veil { animation: wo-fade 1.1s ease both; }
 html.wo-in .giant, html.wo-in .hero-copy { animation: wo-rise 1.2s cubic-bezier(0.2, 0.9, 0.2, 1) both; }

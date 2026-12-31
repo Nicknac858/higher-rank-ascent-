@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
-    <!-- concept preview with placeholder footage: keep it out of search results until launch -->
+    <!-- LAUNCH: delete the noindex line here, in tournament.html and in command.html to let search engines in -->
     <meta name="robots" content="noindex" />
     <title>Higher Rank — Zero Build duos tournament</title>
     <meta name="claude:search" content="The Higher Rank tournament site: a short walk into a lit esports arena, then a live 3D arena home page that scrolls through the prize, the players and the backers of an invite-only Zero Build duos tournament, with links to the tournament stage and the Command Center booth." />
     <meta name="description" content="An invite-only Zero Build duos tournament: twenty players, ten teams, one trophy. Produced by Higher Rank." />
+    <link rel="canonical" href="https://tournament.higherrankmedia.com/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- link previews (Messages, Slack, Discord, email) -->
     <meta property="og:type" content="website" />
@@ -21,6 +22,12 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@graph":[
+        {"@type":"Organization","@id":"https://tournament.higherrankmedia.com/#org","name":"Higher Rank","url":"https://tournament.higherrankmedia.com/","logo":"https://tournament.higherrankmedia.com/icon-512.png","email":"N.Young@HigherRankMedia.com"},
+        {"@type":"WebSite","name":"Higher Rank","url":"https://tournament.higherrankmedia.com/","publisher":{"@id":"https://tournament.higherrankmedia.com/#org"}}
+      ]}
+    </script>
     <script>
       // Walkout intro: plays by itself (no button, no sound) on the first visit this session, motion allowed, no deep link. ?walk forces it, ?nowalk skips it.
       (function () {
@@ -68,7 +75,7 @@
       </nav>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="hero-row">
           <div class="hero-copy">
@@ -90,7 +97,7 @@
         <div class="pin">
           <article class="svc" data-svc="0" data-kind="events">
             <h2 class="solid" data-text="The prize"><span class="face">The prize</span></h2>
-            <p>One trophy, on the centre stage. Zero Build duos, invite only.</p>
+            <p>One trophy, on the center stage. Zero Build duos, invite only.</p>
             <a class="arena-tab" href="./tournament.html#enter">
               <span class="tab-halo" aria-hidden="true"></span>
               <span class="tab-shine" aria-hidden="true"></span>
@@ -114,13 +121,13 @@
           </article>
           <article class="svc" data-svc="1" data-kind="marketing">
             <h2 class="solid" data-text="The players"><span class="face">The players</span></h2>
-            <p>Ten duos, twenty seats. Four teams are locked in and the rest are being filled.</p>
-            <a class="svc-link" href="./tournament.html#enter">See the teams</a>
+            <p>Ten duos, twenty seats. <span data-count>Four teams are confirmed, six spots are open.</span></p>
+            <a class="btn ghost svc-link" href="./tournament.html#enter">See the teams</a>
           </article>
           <article class="svc" data-svc="2" data-kind="web">
             <h2 class="solid" data-text="The backers"><span class="face">The backers</span></h2>
-            <p>Presented by Higher Rank, with a clan partner and an esports partner to be announced. Two sponsor slots are open.</p>
-            <a class="svc-link" href="#contact">Become a sponsor</a>
+            <p>Higher Rank does digital marketing, consulting and live events, and presents this tournament. A clan partner and an esports partner are to be announced. Two sponsor slots are open.</p>
+            <a class="btn primary svc-link" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20sponsorship" data-contact="sponsor">Become a sponsor</a>
           </article>
         </div>
         <span class="anchor" id="events" aria-hidden="true"></span>
@@ -131,14 +138,14 @@
           <h2 id="close-title" class="solid" data-text="Want in?"><span class="face">Want in?</span></h2>
           <p>Players: ask for an invite. Brands: two sponsor slots are open.</p>
           <div class="actions">
-            <a class="btn primary" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20invite%20request">Request an invite</a>
-            <a class="btn ghost" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20sponsorship">Become a sponsor</a>
+            <a class="btn primary" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20invite%20request" data-contact="player">Request an invite</a>
+            <a class="btn ghost" href="mailto:N.Young@HigherRankMedia.com?subject=Tournament%20sponsorship" data-contact="sponsor">Become a sponsor</a>
             <a class="email" href="mailto:N.Young@HigherRankMedia.com">N.Young@HigherRankMedia.com</a>
           </div>
         </div>
         <footer class="foot">
           <span>© 2026 Higher Rank</span>
-          <span>Sponsor slots marked open are placeholders.</span>
+          <nav aria-label="Pages"><a href="./tournament.html#enter">Tournament</a><a class="to-command" href="./command.html">Command Center</a></nav>
         </footer>
       </section>
     </main>
