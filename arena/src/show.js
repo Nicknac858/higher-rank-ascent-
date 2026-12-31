@@ -62,7 +62,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
   const hide = [...arena.anim.beams.map((b) => b.beam), arena.anim.pedestalBeam, arena.anim.flares, arena.anim.crowd, ...arena.anim.hazes.map((h) => h.mesh)];
   const pools = floorU.uPoolCols.value;
   const wash = arena.anim.beams.filter((b) => b.kind === 'wash');
-  let frame = 0;
+  let frame = 0, eased = false;
 
   // the trophy mirrors this hall: one look round from its place with everything lit
   {
@@ -99,6 +99,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
 
   return {
     stage, trophy, venue, people, figures, strong,
+    ease() { eased = true; }, // a machine near its limit: the desk monitors and the shadows stand still
     setSize(w, h, k) {
       if (!mirror) return;
       mirror.setSize(w, h, k);
@@ -114,7 +115,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
         p.slot.uniforms.uDraw.value = k;
       });
       stage.update({ time, motion });
-      if (!far && motion) feed.update(time);
+      if (!far && motion && !eased) feed.update(time);
       trophy.update({ time, dt, rise: 1, ignite: up, surge: 0, motion });
       venue.update({ time, power: up, motion: !!motion });
       lights({ camera, lit: up * dim });
@@ -136,7 +137,7 @@ export async function buildShow({ scene, arena, renderer, quality: q, accent, ty
       pools.forEach((c) => c.multiplyScalar(0.2));
       frame++;
       // only the crystals turn, slowly: their shadow does not need every frame
-      if (frame < 4 || frame % (strong ? 2 : far ? 40 : 6) === 0) renderer.shadowMap.needsUpdate = true;
+      if (frame < 4 || frame % (eased || far ? 40 : strong ? 2 : 6) === 0) renderer.shadowMap.needsUpdate = true;
     },
     // the deck's own mirror, on the frames the floor's is not drawn where the device alternates
     reflect(camera) {

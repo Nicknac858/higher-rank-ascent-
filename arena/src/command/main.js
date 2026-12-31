@@ -13,10 +13,11 @@ import { buildShow } from '../show.js';
 import { fogUniforms } from '../materials.js';
 import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
-import { detectQuality, Governor } from '../quality.js';
+import { detectQuality, Governor, floorStep } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
 import { warmScene, warmPasses } from '../warm.js';
+import { setPace, hopeless, remembered, remember } from '../pace.js';
 import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
@@ -34,6 +35,7 @@ initContact();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const NET = !TEST && params.get('pace') !== '0'; // ?pace=0: no self-test, no still (for checks on machines without a graphics card)
 const REDUCED = params.has('reduced') || (matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion'));
 const MOTION = !REDUCED;
 const ACCENT = { hex: 0x9d00ff, css: '#9d00ff' };
@@ -73,6 +75,7 @@ async function boot() {
   if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
+  if (remembered().rest && !TEST) return fallback('too-slow');
 
   const canvas = document.getElementById('gl');
   let renderer;
@@ -80,6 +83,12 @@ async function boot() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
   } catch (e) {
     return fallback('renderer-failed');
+  }
+  if (NET && hopeless(renderer, q)) {
+    remember({ rest: 1 });
+    renderer.dispose(); renderer.forceContextLoss();
+    html.classList.add('lite');
+    return fallback('too-slow');
   }
   renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
@@ -193,13 +202,36 @@ async function boot() {
   finish.dithering = true;
   composer.addPass(finish);
 
+  let raf = 0;
   // ---------- sizing ----------
   let viewH = innerHeight;
   let lastW = 0;
   let lastH = 0;
   let pendingResize = 0;
   let view = shot(innerWidth / innerHeight);
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill, floor: floorStep(q.dpr, q.mobile, 0.5) } : {});
+  // near this machine's limit, and past it: as on the home page (main.js)
+  let eased = false, resting = false;
+  function easeOff() {
+    eased = true;
+    q.reflEvery = 8;
+    if (composer.multisampling) composer.multisampling = 0;
+    arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
+    arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uCheap.value = 1; });
+    floorU.uCheap.value = 1;
+    show.ease();
+  }
+  function toStill() {
+    if (resting || remembered().insist) return;
+    resting = true;
+    remember({ rest: 1 });
+    cancelAnimationFrame(raf);
+    html.classList.add('lite');
+    html.classList.remove('gl-ready');
+    fallback('too-slow');
+    setTimeout(() => { renderer.dispose(); renderer.forceContextLoss(); }, 1200);
+  }
   // the booth is heavier than the home page: except on the strongest cards, a PC starts one step below its
   // usual resolution and earns the rest back when frames keep up, rather than starting too high and dropping
   if (!q.mobile && !q.ultra && q.profile === 'full' && !TEST) gov.step = Math.min(q.lastStep, Math.max(1, q.startStep));
@@ -477,7 +509,7 @@ async function boot() {
     // frame of the move costs the same and a little less. (The floor mirror keeps its usual cadence:
     // its projection is anchored in the world, so a mirror a few frames old still lines up.)
     const gliding = cam.k < 1;
-    const sw = feeds.update(time, { cam: camera, budget: gliding ? 0 : gov.step >= 2 ? 1 : undefined });
+    const sw = feeds.update(time, { cam: camera, budget: gliding || (eased && reflFrame % 3) ? 0 : gov.step >= 2 ? 1 : undefined });
     stations.update({ time, dt, sw, crowd: power.waveOn || 0, force: primeFeeds });
     primeFeeds = false;
     room.update({ time, camera, clear: 1, lightsOn: 1 });
@@ -501,7 +533,6 @@ async function boot() {
   }
   let fps = 60;
   let statsAt = 0;
-  let raf = 0;
   let last = performance.now();
   let start = null;
   function loop(now) {
@@ -519,19 +550,20 @@ async function boot() {
       if (now - statsAt > 400) {
         statsAt = now;
         const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+        statsEl.textContent = `${fps.toFixed(0)} fps\n${size.x}x${size.y}\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · step ${gov.step} · ${renderer.info.render.calls} calls\n${q.gpu.slice(0, 48)}\npace ${html.dataset.probe || "-"}ms · ${html.dataset.pace || '-'}${gov.eased ? ' · eased' : ''}\nbuild ${__BUILD__}`;
       }
     }
   }
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    if (resting) return;
     cancelAnimationFrame(raf);
     html.classList.remove('gl-ready');
     fallback('context-lost');
   });
   document.addEventListener('visibilitychange', () => {
-    if (TEST) return;
+    if (TEST || resting) return;
     if (document.hidden) cancelAnimationFrame(raf);
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
@@ -540,6 +572,13 @@ async function boot() {
   placeCamera(0);
   // prepared in the form they are drawn in, so the first look round the room does not stop to build shaders
   await Promise.all([warmScene(renderer, composer.inputBuffer, scene, camera), warmScene(renderer, composer.inputBuffer, roomScene, camera), warmPasses(renderer, composer, camera)]);
+  if (!TEST) {
+    renderFrame({ time: 1, elapsed: 1, dt: 1 / 60 });
+    const ready = await setPace({ renderer, gov, q, resize, draw: (i) => renderFrame({ time: 1 + i / 60, elapsed: 1, dt: 1 / 60 }) });
+    if (!ready) return toStill();
+    pendingResize = 0;
+    primeFeeds = true;
+  }
   html.classList.add('gl-ready');
   if (TEST) {
     window.__hr = {

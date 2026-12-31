@@ -65,9 +65,13 @@ a { color: inherit; }
 html.gl-ready #gl { opacity: 1; }
 .poster {
   position: fixed; inset: 0; z-index: 0; display: none;
-  background: #000 url('./poster.jpg') center 42% / cover no-repeat;
+  background: #000 url('./poster.webp') center / cover no-repeat;
 }
-html.no-gl .poster { display: block; }
+@media (max-aspect-ratio: 9/10) { .poster { background-image: url('./poster-phone.webp'); } }
+html.no-gl .poster, html.waiting .poster { display: block; }
+.try-3d { display: none; }
+html.still-mode .try-3d { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 0; background: none; font: 600 14px/1 var(--sans); color: #e3e9f8; text-underline-offset: 4px; cursor: pointer; }
+html.still-mode .try-3d:hover { text-decoration: underline; }
 .probe { position: absolute; top: 0; left: 0; width: 1px; height: 100vh; height: 100svh; visibility: hidden; pointer-events: none; }
 
 .veil { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
