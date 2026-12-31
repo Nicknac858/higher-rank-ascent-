@@ -97,11 +97,12 @@ try:
             h = open(f'{dist}/{f}').read()
             check(f'{f}: new address, one title, description, one h1', 'vercel.app' not in h and f'rel="canonical" href="https://tournament.higherrankmedia.com{path}"' in h and h.count('<title>') == 1 and 'name="description"' in h and len(re.findall('<h1[ >]', h)) == 1)
         check('robots.txt, sitemap, icon', all(os.path.getsize(f'{dist}/{f}') > 50 for f in ('robots.txt', 'sitemap.xml', 'icon-512.png')))
-        # the intro comes in three codecs: the light ones only where a chip plays them, the plain one everywhere else
+        # the intro comes in three codecs: the light ones only where a chip plays them, the plain one everywhere else;
+        # a PC with no video chip at all gets the plain one with fewer dots
         SAY = "navigator.mediaCapabilities.decodingInfo = (c) => { const k = c.video.contentType; %s; };"
         yes = lambda codec: SAY % f"return Promise.resolve({{ supported: true, smooth: true, powerEfficient: k.includes('{codec}') }})"
         for view, cut in ((dict(viewport={'width': 1280, 'height': 720}), 'pc'), (dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True), 'phone')):
-            for label, say, want in (('AV1 chip', yes('av01'), 'av1'), ('HEVC chip', yes('hvc1'), 'hevc'), ('no chip', yes('none'), ''), ('browser refuses to say', SAY % "return Promise.reject(new TypeError('no'))", ''), ('browser never answers', SAY % 'return new Promise(() => {})', '')):
+            for label, say, want in (('AV1 chip', yes('av01'), 'av1'), ('HEVC chip', yes('hvc1'), 'hevc'), ('ordinary chip', yes('avc1'), ''), ('no chip', yes('none'), '720' if cut == 'pc' else ''), ('browser refuses to say', SAY % "return Promise.reject(new TypeError('no'))", ''), ('browser never answers', SAY % 'return new Promise(() => {})', '')):
                 cx = b.new_context(**view); cx.add_init_script(say); pg = cx.new_page(); films = []
                 pg.on('request', lambda r: '.mp4' in r.url and films.append(r.url))
                 pg.goto(f'{base}/index.html?nogl&walk', wait_until='domcontentloaded')
