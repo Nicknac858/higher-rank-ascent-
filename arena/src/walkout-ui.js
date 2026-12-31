@@ -6,6 +6,7 @@
 import pcAv1 from './walkout/walkout-pc.av1.mp4?url';
 import pcHevc from './walkout/walkout-pc.hevc.mp4?url';
 import pcH264 from './walkout/walkout-pc.mp4?url';
+import pcSmall from './walkout/walkout-pc.720.mp4?url';
 import phoneAv1 from './walkout/walkout-phone.av1.mp4?url';
 import phoneHevc from './walkout/walkout-phone.hevc.mp4?url';
 import phoneH264 from './walkout/walkout-phone.mp4?url';
@@ -13,15 +14,20 @@ import phoneH264 from './walkout/walkout-phone.mp4?url';
 // The same walk in three codecs. The first two run at 60 frames a second and are a fraction of the size, but only
 // help where a chip plays them: in software they would fight the 3D for the processor. The last plays anywhere.
 const CUTS = {
-  pc: { width: 1920, height: 1080, any: pcH264, best: [[pcAv1, 'av01.0.09M.10'], [pcHevc, 'hvc1.2.4.L123.B0']] },
+  pc: { width: 1920, height: 1080, any: pcH264, small: pcSmall, best: [[pcAv1, 'av01.0.09M.10'], [pcHevc, 'hvc1.2.4.L123.B0']] },
   phone: { width: 1080, height: 2340, any: phoneH264, best: [[phoneAv1, 'av01.0.12M.10'], [phoneHevc, 'hvc1.2.4.L150.B0']] },
 };
-async function pick({ width, height, any, best }) {
+async function pick({ width, height, any, small, best }) {
   const ask = async () => {
     for (const [url, codec] of best) {
       const contentType = `video/mp4; codecs="${codec}"`;
       const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width, height, bitrate: 4e6, framerate: 60 } });
       if (can.supported && can.smooth && can.powerEfficient) return url;
+    }
+    // no chip for the plain one either: the processor has to draw every frame, so give it fewer dots
+    if (small) {
+      const plain = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType: 'video/mp4; codecs="avc1.640028"', width, height, bitrate: 7e6, framerate: 30 } });
+      if (!plain.smooth || !plain.powerEfficient) return small;
     }
     return any;
   };
@@ -33,11 +39,16 @@ const RESUME_AT = 8.4; // seconds into the video: the arena starts drawing again
 const LIVE_FROM = 3.8; // clear of the tunnel: from here the live camera can take over
 const FADE_AT = 9.3; // cross-fade to the live site (video is 10.2 s and lands on the opening view)
 
-const run = { started: false, state: 'done', rolling: null };
+const run = { started: false, state: 'done', rolling: null, over: null, strained: 0 };
 // for main.js, which arrives later: where the opening stands, and when it is safe to start heavy work
 export const walkoutState = () => run.state;
 // The film is moving and has a couple of seconds in hand (or there is no film)
 export const filmRolling = () => run.rolling || Promise.resolve();
+export const filmOver = () => run.over || Promise.resolve();
+// The film is dropping frames: whoever is building the arena behind it waits a moment (not for ever)
+export async function filmSteady() {
+  for (let i = 0; i < 12 && run.state === 'playing' && performance.now() - run.strained < 600; i++) await new Promise((r) => setTimeout(r, 100));
+}
 
 export function initWalkout() {
   if (run.started) return run.state !== 'done';
@@ -56,9 +67,10 @@ export function initWalkout() {
 
   const portrait = innerHeight / innerWidth > 1.25;
 
-  let state = 'idle', rolled = null;
+  let state = 'idle', rolled = null, ended = null;
   run.rolling = new Promise((r) => { rolled = r; setTimeout(r, 5000); });
-  const now = (s) => { state = run.state = s; if (s !== 'playing') rolled(); };
+  run.over = new Promise((r) => { ended = r; });
+  const now = (s) => { state = run.state = s; if (s !== 'playing') { rolled(); ended(); } };
   function finish(fast) {
     if (state === 'done' || state === 'out') return;
     now('out');
@@ -69,6 +81,7 @@ export function initWalkout() {
     html.classList.remove('wo-hold');
     layer.style.transitionDuration = fast ? '0.45s' : '0.9s';
     behind.forEach((el) => { if (el) el.inert = false; });
+    if (!html.classList.contains('gl-ready') && !html.classList.contains('no-gl')) html.classList.add('waiting'); // the arena is still being built: its still until then
     setTimeout(() => {
       now('done');
       html.classList.remove('wo', 'wo-playing', 'wo-out');
@@ -105,13 +118,23 @@ export function initWalkout() {
   // A slow connection shouldn't hold anyone at the door, or halfway down the tunnel. Watch the picture
   // itself: if it has not moved for a while, go on to the site. Time while the page is hidden or too busy
   // to run this doesn't count against the video.
-  let at = 0, still = 0, seen = performance.now(), live = 0;
+  let at = 0, still = 0, seen = performance.now(), live = 0, choppy = 0;
+  const drops = [];
   const watchdog = setInterval(() => {
     const t = performance.now(), dt = Math.min(500, t - seen);
     seen = t;
     if (document.hidden) return;
     if (state === 'live') { live += dt; if (live > 12000) finish(true); return; } // the 3D stopped mid-walk
     if (state !== 'playing') return;
+    // frames thrown away over the last second and a half
+    const f = video.getVideoPlaybackQuality?.();
+    if (f && video.currentTime > 0.5) {
+      drops.push([f.totalVideoFrames, f.droppedVideoFrames]);
+      if (drops.length > 6) drops.shift();
+      const [n0, d0] = drops[0], n = f.totalVideoFrames - n0, d = f.droppedVideoFrames - d0;
+      if (drops.length === 6 && n > 15 && d / n > 0.4) { run.strained = t; choppy += dt; } else choppy = Math.max(0, choppy - dt);
+      if (choppy > 3000 && video.currentTime < 7) { finish(true); return; } // it is not going to get better: straight in
+    }
     if (video.currentTime !== at) { at = video.currentTime; still = 0; return; }
     still += dt;
     if (still > (at === 0 ? 6000 : 2500)) finish(true);
@@ -143,7 +166,7 @@ export function initWalkout() {
   video.addEventListener('timeupdate', () => {
     if (video.currentTime > 0.25) rolled();
     if (state !== 'playing') return;
-    if (video.currentTime >= LIVE_FROM && video.currentTime < 8 && html.classList.contains('gl-ready') && !html.classList.contains('lite')) return handOver();
+    if (video.currentTime >= LIVE_FROM && video.currentTime < 8 && html.classList.contains('gl-ready') && !html.classList.contains('lite') && !html.classList.contains('film-on')) return handOver();
     if (video.currentTime >= RESUME_AT && !layer.dataset.resumed) { layer.dataset.resumed = '1'; emit('resume'); }
     if (video.currentTime >= FADE_AT) finish(false);
   });

@@ -15,8 +15,9 @@ import { detectQuality, Governor } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
 import { buildWalkFx } from './walkfx.js';
-import { walkoutState, filmRolling } from './walkout-ui.js';
+import { walkoutState, filmRolling, filmOver, filmSteady } from './walkout-ui.js';
 import { warmScene, warmPasses, warmTextures, breathe } from './warm.js';
+import { setPace, hopeless, remembered, remember } from './pace.js';
 import { GrainEffect, SharpenEffect, edgeSmoothing } from './effects.js';
 import { TemporalPass, SPINS } from './temporal.js';
 import { seamAll } from './seam.js';
@@ -32,6 +33,7 @@ fillCounts();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const NET = !TEST && params.get('pace') !== '0'; // ?pace=0: no self-test, no still (for checks on machines without a graphics card)
 if (params.has('poster')) document.documentElement.classList.add('posterize');
 const REDUCED = params.has('reduced') || (matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion'));
 const MOTION = !REDUCED;
@@ -315,6 +317,7 @@ function updateDOM(T, elapsed = 99) {
 function fallback(reason) {
   html.classList.add('no-gl');
   html.dataset.fallback = reason;
+  html.classList.remove('waiting');
   const loop = () => {
     lenis?.raf(performance.now());
     updateDOM(window.scrollY / unit, performance.now() / 1000);
@@ -333,11 +336,14 @@ async function boot() {
   if (params.has('nogl')) return fallback('forced');
   if (!q.ok) return fallback(q.reason);
   if (q.software && !TEST && !params.has('force')) return fallback('software-renderer');
+  if (remembered().rest && !TEST) { html.classList.add('still-mode'); return fallback('too-slow'); }
 
   // the opening film is on: let it get moving first, then build the arena behind it in small steps
   const FILM = walkoutState() === 'playing';
-  const pause = () => (FILM ? breathe() : null);
-  if (FILM) await filmRolling();
+  const pause = async () => { if (FILM) { await breathe(); await filmSteady(); } };
+  if (FILM) await (q.old ? filmOver() : filmRolling()); // an old PC can play the film or build an arena, not both
+  // still nothing to see after a second: the picture of the place, not a black page (after the film it is up already)
+  else if (!TEST) setTimeout(() => { if (!html.classList.contains('gl-ready') && !html.classList.contains('no-gl')) html.classList.add('waiting'); }, 1000);
   performance.mark('hr:boot');
   const canvas = document.getElementById('gl');
   let renderer;
@@ -348,6 +354,12 @@ async function boot() {
     });
   } catch (e) {
     return fallback('renderer-failed');
+  }
+  if (NET && hopeless(renderer, q)) {
+    remember({ rest: 1 });
+    renderer.dispose(); renderer.forceContextLoss();
+    html.classList.add('still-mode', 'lite');
+    return fallback('too-slow');
   }
   renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
@@ -453,9 +465,10 @@ async function boot() {
 
   const composer = new EffectComposer(renderer, { frameBufferType: bufferType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
+  let ao = null;
   if (show.strong && !params.has('noao')) {
     // corner shading measured on the live picture, as on the tournament page
-    const ao = new N8AOPostPass(scene, camera, 4, 4);
+    ao = new N8AOPostPass(scene, camera, 4, 4);
     Object.assign(ao.configuration, { aoRadius: 0.55, distanceFalloff: 0.6, intensity: 2.4, halfRes: true, gammaCorrection: false, transparencyAware: false });
     ao.setQualityMode(q.ultra ? 'High' : 'Medium');
     composer.addPass(ao);
@@ -489,6 +502,7 @@ async function boot() {
   finishPass.dithering = true;
   composer.addPass(finishPass);
 
+  let raf = 0;
   // ---------- sizing ----------
   let viewH = innerHeight;
   let lastW = 0;
@@ -496,7 +510,33 @@ async function boot() {
   // Resizing the canvas clears it. Requests are applied at the start of the next frame, before it
   // renders, so a quality step or window resize never leaves an empty (black) frame on screen.
   let pendingResize = 0;
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep);
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill } : {});
+  // near this machine's limit: mirrors every sixth frame and without the haze and crowd, no corner shading or
+  // multisampling, the plainer beams, monitors and shadows standing still
+  function easeOff() {
+    q.reflEvery = 6;
+    reflHide.forEach((o) => { if (!reflSkip.includes(o)) reflSkip.push(o); });
+    if (ao) ao.enabled = false;
+    if (composer.multisampling) composer.multisampling = 0;
+    arena.anim.beams.forEach((b) => { b.beam.material.uniforms.uCheap.value = 1; });
+    arena.anim.pedestalBeam.material.uniforms.uCheap.value = 1;
+    arena.anim.hazes.forEach((h) => { h.mesh.material.uniforms.uCheap.value = 1; });
+    floorU.uCheap.value = 1;
+    show.ease();
+  }
+  // past its limit: the still, with everything on the page working. Better a sharp picture than a slide show
+  let resting = false;
+  function toStill() {
+    if (resting || remembered().insist) return;
+    resting = true;
+    remember({ rest: 1 });
+    cancelAnimationFrame(raf);
+    if (walk) { walk.over(); walk = null; }
+    html.classList.add('still-mode', 'lite');
+    html.classList.remove('gl-ready');
+    fallback('too-slow');
+    setTimeout(() => { renderer.dispose(); renderer.forceContextLoss(); }, 1200);
+  }
   // Feature switches (used by the weak-GPU profile and the #bench run).
   const features = { dpr: null, reflection: true };
   function resize(force = false) {
@@ -606,13 +646,12 @@ async function boot() {
     if (now - statsAt < 400) return;
     statsAt = now;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\nbuild ${__BUILD__}`;
+    statsEl.textContent = `${fpsEma.toFixed(0)} fps\n${size.x}x${size.y} (${renderer.getPixelRatio().toFixed(2)}x)\n${q.ultra ? 'ultra' : q.profile} · screen ${(1000 / gov.refresh).toFixed(0)} Hz · MSAA ${q.msaa}${q.smaa ? ' · SMAA' : ''} · step ${gov.step} · glass ${glassPass.ss.toFixed(2)}x\n${q.gpu.slice(0, 48)}\npace ${html.dataset.probe || "-"}ms · ${html.dataset.pace || '-'}${gov.eased ? ' · eased' : ''}\nbuild ${__BUILD__}`;
   }
 
   let walkFrames = 0;
   const liveAt = performance.now();
   let ahead = null; // the film's clock starts at 20: taking over from it, the arena keeps its time, so nobody jumps
-  let raf = 0;
   let last = performance.now();
   function loop(now) {
     raf = requestAnimationFrame(loop);
@@ -623,7 +662,10 @@ async function boot() {
     const dt = Math.min(0.1, Math.max(0.001, dtMs / 1000));
     if (pendingResize) { const force = pendingResize === 2; pendingResize = 0; resize(force); }
     lenis?.raf(now);
-    if (startTime === null) startTime = now;
+    if (startTime === null) {
+      startTime = html.classList.contains('waiting') ? now - 30000 : now; // taking over from the still: the lights are on
+      if (html.classList.contains('waiting')) setTimeout(() => html.classList.remove('waiting'), 1500);
+    }
     const targetT = window.scrollY / unit;
     camT = MOTION ? damp(camT, targetT, 5.0, dt) : targetT;
     velocity = damp(velocity, (camT - prevT) / dt, 8, dt);
@@ -645,12 +687,13 @@ async function boot() {
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    if (resting) return;
     cancelAnimationFrame(raf);
     html.classList.remove('gl-ready');
     fallback('context-lost');
   });
   document.addEventListener('visibilitychange', () => {
-    if (TEST) return;
+    if (TEST || resting) return;
     if (document.hidden) cancelAnimationFrame(raf);
     else { last = performance.now(); raf = requestAnimationFrame(loop); }
   });
@@ -677,6 +720,11 @@ async function boot() {
     await pause();
     renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60 });
     await pause();
+    // how fast is this machine, really?
+    const ready = await setPace({ renderer, gov, q, pause, resize, draw: (i) => renderFrame({ T: 0, time: t + i / 60, elapsed: 30, dt: 1 / 60 }) });
+    if (!ready) return toStill();
+    pendingResize = 0;
+    renderFrame({ T: 0, time: t, elapsed: 30, dt: 1 / 60 });
   }
 
   performance.mark('hr:compiled');
@@ -777,6 +825,12 @@ async function boot() {
     requestAnimationFrame(tick);
   }
 }
+
+// "Try the full 3D" in the footer, for a machine that was given the still
+document.querySelector('.try-3d')?.addEventListener('click', () => {
+  try { sessionStorage.setItem('hr-pace', '{"insist":1}'); } catch (e) { /* private window */ }
+  location.reload();
+});
 
 boot().catch((e) => {
   console.error(e);

@@ -23,7 +23,7 @@ try:
         for name, kw, q in (('PC', dict(viewport={'width': 960, 'height': 540}), '&q=high'), ('phone', dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True), '')):
             pg = b.new_context(**kw).new_page(); pg.set_default_timeout(240000); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e))); pg.add_init_script(INIT)
-            pg.goto(f'http://127.0.0.1:{port}/index.html?force&walk{q}', wait_until='commit')
+            pg.goto(f'http://127.0.0.1:{port}/index.html?force&pace=0&walk{q}', wait_until='commit')
             pg.wait_for_function("document.documentElement.classList.contains('wo-live')")
             pg.wait_for_function("!document.getElementById('walkout')"); pg.wait_for_timeout(5000)
             E = pg.evaluate('__E'); first = lambda n: next((t for t, k in E if k == n), None)
