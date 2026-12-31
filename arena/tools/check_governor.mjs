@@ -1,6 +1,6 @@
 // The frame-rate governor and the device levels, on simulated screens and graphics cards.
 // usage: node tools/check_governor.mjs
-import { Governor, STEPS, plan } from '../src/quality.js';
+import { Governor, STEPS, plan, floorStep } from '../src/quality.js';
 import { judge } from '../src/pace.js';
 let ok = true;
 const check = (name, cond, detail = '') => { ok = ok && !!cond; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ` ${detail}`}`); };
@@ -84,19 +84,20 @@ for (const [want, list] of Object.entries(NAMES)) {
 const cut = (res) => 0.12 + 0.88 * res * res;
 const rows = [];
 for (const light of [false, true]) for (const full of [2, 5, 8, 12, 16, 20, 25, 30, 40, 55, 75, 100, 140, 200, 300, 500, 800]) {
-  const startStep = 0, lastStep = light ? 4 : 3, target = light ? 27 : 18.5;
-  const v = judge({ ms: full, at: startStep, startStep, lastStep, light });
+  const dpr = light ? 1 : 1.5, floor = floorStep(dpr, false), startStep = 0, lastStep = Math.min(floor, light ? 4 : 3), target = light ? 27 : 18.5;
+  const v = judge({ ms: full, at: startStep, startStep, lastStep, light, floor });
   if (v.rest) { rows.push([light, full, 'still at once', 0]); continue; }
-  const gov = new Governor(() => {}, target, v.step, v.ease ? 5 : lastStep);
+  const gov = new Governor(() => {}, target, v.step, v.ease ? floor : lastStep, { rest: () => {}, floor });
   if (v.ease) gov.eased = true;
   const o = run({ hz: 60, seconds: 40, gov, net: true, cost: (res, t, less) => full * cut(res) * (v.ease || less ? 0.78 : 1) });
-  rows.push([light, full, o.rest ? 'still' : `step ${o.step}${gov.eased ? ' eased' : ''}`, o.rest ? 0 : o.fps, o.rest]);
+  rows.push([light, full, o.rest ? 'still' : `step ${o.step}${gov.eased ? ' eased' : ''}`, o.rest ? 0 : o.fps, o.rest, dpr * STEPS[o.step].res]);
 }
 const slow = rows.filter((x) => x[2].startsWith('step') && x[3] < 25);
 check('no machine, however slow, is left on a slide show', !slow.length, JSON.stringify(slow));
+check('and none is shown a blurred arena', rows.every((x) => !x[2].startsWith('step') || x[5] >= 0.7), JSON.stringify(rows.filter((x) => x[5] < 0.7)));
 check('a machine that is quick enough loses nothing', rows.filter((x) => x[1] <= 16).every((x) => x[2] === 'step 0' && x[3] > 59), JSON.stringify(rows.filter((x) => x[1] <= 16)));
 check('a hopeless one gets the still before the page shows', rows.filter((x) => x[1] >= 300).every((x) => x[2] === 'still at once'), JSON.stringify(rows.filter((x) => x[1] >= 300)));
-if (process.argv.includes('-v')) rows.forEach((x) => console.log(x[0] ? 'light' : 'full ', String(x[1]).padStart(4), 'ms at full ->', x[2].padEnd(14), x[3] ? `${x[3].toFixed(0)} fps` : '', x[4] ? `after ${(x[4] / 1000).toFixed(1)} s` : ''));
+if (process.argv.includes('-v')) rows.forEach((x) => console.log(x[0] ? 'light' : 'full ', String(x[1]).padStart(4), 'ms at full ->', x[2].padEnd(14), x[3] ? `${x[3].toFixed(0)} fps, sharpness ${x[5].toFixed(2)}` : '', x[4] ? `after ${(x[4] / 1000).toFixed(1)} s` : ''));
 // an app hogging the machine for a moment must not cost anyone the live arena
 r = run({ hz: 60, net: true, cost: (res, t) => (t > 9000 && t < 9500 ? 160 : 9 * res * res) });
 check('half a second of trouble changes nothing', !r.rest && !r.eased && r.step === 0, JSON.stringify([r.rest, r.eased, r.seen]));

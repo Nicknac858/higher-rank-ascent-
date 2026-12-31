@@ -77,6 +77,14 @@ export function plan({ gpu = '', mobile, dev, w, h, tier = 0 }) {
   return { dpr, startStep, lastStep, light, ultra, old };
 }
 
+// The softest the live picture may get: about three quarters of the screen's own dots on a PC. Below that a blurred arena sells the
+// place worse than the sharp still does, so the governor stops there and hands over to the still.
+export function floorStep(dpr, mobile, least = mobile ? 0.95 : 0.7) {
+  let s = STEPS.length - 1;
+  while (s > 0 && dpr * STEPS[s].res < least) s--;
+  return s;
+}
+
 export function detectQuality(params) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(screen.width, screen.height) < 820;
@@ -125,7 +133,9 @@ export function detectQuality(params) {
 // is as fast as it can look, and counts as room to try the next step up.
 export class Governor {
   // ease: leave out the costly extras (once). rest: this machine cannot draw the place live; show the still.
-  constructor(onChange, targetMs = 18.5, startStep = 0, lastStep = STEPS.length - 1, { ease = null, rest = null } = {}) {
+  constructor(onChange, targetMs = 18.5, startStep = 0, lastStep = STEPS.length - 1, { ease = null, rest = null, floor = STEPS.length - 1 } = {}) {
+    this.floor = floor;
+    if (rest) { lastStep = Math.min(lastStep, floor); startStep = Math.min(startStep, floor); }
     this.ease = ease;
     this.rest = rest;
     this.eased = false;
@@ -162,7 +172,7 @@ export class Governor {
   }
   cut(nowMs) {
     this.eased = true;
-    this.lastStep = STEPS.length - 1;
+    this.lastStep = this.floor;
     this.crawl = this.crawled = 0;
     this.chain = null;
     this.holdUntil = 0;

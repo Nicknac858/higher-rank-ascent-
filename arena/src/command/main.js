@@ -13,7 +13,7 @@ import { buildShow } from '../show.js';
 import { fogUniforms } from '../materials.js';
 import { setAccent } from '../textures.js';
 import { powerAt } from '../choreography.js';
-import { detectQuality, Governor } from '../quality.js';
+import { detectQuality, Governor, floorStep } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
 import { warmScene, warmPasses } from '../warm.js';
@@ -209,7 +209,7 @@ async function boot() {
   let lastH = 0;
   let pendingResize = 0;
   let view = shot(innerWidth / innerHeight);
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill } : {});
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill, floor: floorStep(q.dpr, q.mobile, 0.5) } : {});
   // near this machine's limit, and past it: as on the home page (main.js)
   let eased = false, resting = false;
   function easeOff() {
