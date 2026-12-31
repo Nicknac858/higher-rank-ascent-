@@ -11,7 +11,7 @@ import { fogUniforms } from './materials.js';
 import { GlassPass, paneGeometry, glassMaterial, screenContentMaterial } from './glass.js';
 import { makeScreenTexture, setAccent } from './textures.js';
 import { placeCamera, powerAt, placeScreen, serviceState, KEYS, PRIZE } from './choreography.js';
-import { detectQuality, Governor } from './quality.js';
+import { detectQuality, Governor, floorStep } from './quality.js';
 import { createReflection } from './reflection.js';
 import { walkCamera, walkPower, walkZ, WALK } from './walkout.js';
 import { buildWalkFx } from './walkfx.js';
@@ -510,7 +510,7 @@ async function boot() {
   // Resizing the canvas clears it. Requests are applied at the start of the next frame, before it
   // renders, so a quality step or window resize never leaves an empty (black) frame on screen.
   let pendingResize = 0;
-  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill } : {});
+  const gov = new Governor(() => { pendingResize = 2; }, q.targetMs, TEST ? 0 : q.startStep, q.lastStep, NET ? { ease: easeOff, rest: toStill, floor: floorStep(q.dpr, q.mobile) } : {});
   // near this machine's limit: mirrors every sixth frame and without the haze and crowd, no corner shading or
   // multisampling, the plainer beams, monitors and shadows standing still
   function easeOff() {

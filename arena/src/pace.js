@@ -33,14 +33,14 @@ const share = (res) => 0.12 + 0.88 * res * res;
 const EASED = 0.78; // what is left of a frame's cost without the extras
 
 // ms: one frame at step `at`. Says which step to start on, whether to leave out the extras, or to show the still.
-export function judge({ ms, at, startStep, lastStep, light }) {
+export function judge({ ms, at, startStep, lastStep, light, floor = STEPS.length - 1 }) {
   const full = ms / share(STEPS[at].res), good = light ? 24 : 15;
   // cards asleep between frames look slower than they are: small shortfalls are left to the governor
   if (ms * share(STEPS[startStep].res) / share(STEPS[at].res) < good * 1.5) return { step: startStep, ease: false, rest: false };
   for (let s = startStep; s <= lastStep; s++) if (full * share(STEPS[s].res) <= good) return { step: s, ease: false, rest: false };
-  const low = STEPS.length - 1;
+  const low = floor;
   for (let s = lastStep; s <= low; s++) if (full * EASED * share(STEPS[s].res) <= 30) return { step: s, ease: true, rest: false };
-  return { step: low, ease: true, rest: full * EASED * share(STEPS[low].res) > 62 };
+  return { step: low, ease: true, rest: full * EASED * share(STEPS[low].res) > 55 };
 }
 
 // Time the page as it is about to be shown and settle where the governor starts. False: show the still instead.
@@ -48,10 +48,10 @@ export async function setPace({ renderer, gov, q, draw, pause, resize }) {
   if (!gov.rest) return true; // switched off for a check
   const known = remembered(), at = gov.step;
   const ms = await timeFrame(renderer, draw, pause);
-  const v = judge({ ms, at, startStep: at, lastStep: gov.lastStep, light: q.profile === 'light' });
+  const v = judge({ ms, at, startStep: at, lastStep: gov.lastStep, light: q.profile === 'light', floor: gov.floor });
   document.documentElement.dataset.pace = `${ms.toFixed(1)}ms step ${v.step}${v.ease ? ' eased' : ''}${v.rest ? ' rest' : ''}`;
   if (v.rest && !known.insist) return false;
-  if (v.ease || known.ease) { gov.eased = true; gov.lastStep = STEPS.length - 1; gov.ease?.(); }
+  if (v.ease || known.ease) { gov.eased = true; gov.lastStep = gov.floor; gov.ease?.(); }
   // where the last page of this visit ended up counts too: it had longer to find out
   const step = Math.min(gov.lastStep, Math.max(v.step, known.step || 0));
   if (step !== gov.step || gov.eased) { gov.step = step; resize(true); }

@@ -4,8 +4,8 @@ body.tourney { --accent: #9d00ff; --accent-hi: #c9a0ff; overflow: hidden; height
 .tourney main button, .tourney main .grid, .tourney main .btn { pointer-events: auto; }
 .tourney [hidden] { display: none !important; }
 /* the still shown when WebGL can't run: a frame of this page's own stage */
-.tourney .poster { background-image: url('./poster.jpg'); background-position: center; filter: brightness(0.86); }
-@media (max-aspect-ratio: 9/10) { .tourney .poster { background-image: url('./poster-phone.jpg'); } }
+.tourney .poster { background-image: url('./poster.webp'); background-position: center; filter: brightness(0.9); }
+@media (max-aspect-ratio: 9/10) { .tourney .poster { background-image: url('./poster-phone.webp'); } }
 
 /* while the 3D loads: the arena from the very place its camera starts, drifting in. The live picture fades up over it */
 .still {
