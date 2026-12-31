@@ -1,19 +1,14 @@
-// Cloudflare hosting for the tournament site (tournament.higherrankmedia.com).
-// Cloudflare builds the branch claude/cloudflare-live only. This file goes live when that branch gets it.
+// REVIEW COPY ONLY. Cloudflare builds the branch claude/review to higher-rank-review.higher-rank.workers.dev,
+// so a version can be looked at before it goes live. The live site has its own settings on claude/cloudflare-live:
+// never bring this file over there. No mail here: the contact form says it could not send.
 {
-  "name": "higher-rank-ascent",
-  "main": "worker/index.js",
+  "name": "higher-rank-review",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    "not_found_handling": "404-page"
   },
-  "send_email": [{ "name": "EMAIL", "destination_address": "N.Young@HigherRankMedia.com" }],
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
-  "workers_dev": false,
-  "preview_urls": false,
-  "observability": { "enabled": true }
+  "workers_dev": true,
+  "preview_urls": false
 }
