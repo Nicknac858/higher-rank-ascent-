@@ -16,6 +16,7 @@ import { powerAt } from '../choreography.js';
 import { detectQuality, Governor } from '../quality.js';
 import { createReflection } from '../reflection.js';
 import { GrainEffect, SharpenEffect, edgeSmoothing } from '../effects.js';
+import { warmScene, warmPasses } from '../warm.js';
 import { buildRoom, BOOTH, ROOM } from './room.js';
 import { createFeeds } from './feeds.js';
 import { buildStations } from './stations.js';
@@ -80,6 +81,7 @@ async function boot() {
   } catch (e) {
     return fallback('renderer-failed');
   }
+  renderer.debug.checkShaderErrors = TEST; // asking stops the page until every shader is built
   renderer.setClearColor(0x000000, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -536,7 +538,8 @@ async function boot() {
 
   briefsUI = initBriefs({ gl: true });
   placeCamera(0);
-  try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(roomScene, camera); } catch (e) { /* compile lazily */ }
+  // prepared in the form they are drawn in, so the first look round the room does not stop to build shaders
+  await Promise.all([warmScene(renderer, composer.inputBuffer, scene, camera), warmScene(renderer, composer.inputBuffer, roomScene, camera), warmPasses(renderer, composer, camera)]);
   html.classList.add('gl-ready');
   if (TEST) {
     window.__hr = {

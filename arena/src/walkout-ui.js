@@ -33,7 +33,15 @@ const RESUME_AT = 8.4; // seconds into the video: the arena starts drawing again
 const LIVE_FROM = 3.8; // clear of the tunnel: from here the live camera can take over
 const FADE_AT = 9.3; // cross-fade to the live site (video is 10.2 s and lands on the opening view)
 
+const run = { started: false, state: 'done', rolling: null };
+// for main.js, which arrives later: where the opening stands, and when it is safe to start heavy work
+export const walkoutState = () => run.state;
+// The film is moving and has a couple of seconds in hand (or there is no film)
+export const filmRolling = () => run.rolling || Promise.resolve();
+
 export function initWalkout() {
+  if (run.started) return run.state !== 'done';
+  run.started = true;
   const html = document.documentElement;
   const layer = document.getElementById('walkout');
   if (!html.classList.contains('wo') || !layer) {
@@ -48,10 +56,12 @@ export function initWalkout() {
 
   const portrait = innerHeight / innerWidth > 1.25;
 
-  let state = 'idle';
+  let state = 'idle', rolled = null;
+  run.rolling = new Promise((r) => { rolled = r; setTimeout(r, 5000); });
+  const now = (s) => { state = run.state = s; if (s !== 'playing') rolled(); };
   function finish(fast) {
     if (state === 'done' || state === 'out') return;
-    state = 'out';
+    now('out');
     clearInterval(watchdog);
     try { sessionStorage.setItem('hr-walked', '1'); } catch (e) { /* ignore */ }
     emit('resume');
@@ -60,7 +70,7 @@ export function initWalkout() {
     layer.style.transitionDuration = fast ? '0.45s' : '0.9s';
     behind.forEach((el) => { if (el) el.inert = false; });
     setTimeout(() => {
-      state = 'done';
+      now('done');
       html.classList.remove('wo', 'wo-playing', 'wo-out');
       video.pause();
       video.removeAttribute('src');
@@ -73,12 +83,14 @@ export function initWalkout() {
 
   // the live arena picks the walk up at the second the video has reached
   function handOver() {
-    state = 'live';
+    now('live');
     const c0 = video.currentTime, t0 = performance.now();
     const over = () => finish(true);
     skipped = () => emit({ at: () => 1e9, over });
-    emit({ at: () => c0 + (performance.now() - t0) / 1000, over });
-    setTimeout(() => html.classList.add('wo-live'), 140); // two or three live frames are up before the video lets go
+    // the video lets go once live frames are really on screen, however long the first of them takes
+    const shown = () => html.classList.add('wo-live');
+    emit({ at: () => c0 + (performance.now() - t0) / 1000, over, shown });
+    setTimeout(shown, 1500);
     // the rest of the film isn't needed: stop it, and stop downloading it
     setTimeout(() => { if (state !== 'live') return; video.pause(); video.removeAttribute('src'); video.load(); }, 900);
   }
@@ -86,7 +98,7 @@ export function initWalkout() {
   const leave = () => (state === 'live' ? skipped() : finish(true));
 
   // start straight away: muted video is allowed to play by itself everywhere
-  state = 'playing';
+  now('playing');
   html.classList.add('wo-playing');
   emit('pause');
   video.muted = true;
@@ -95,8 +107,8 @@ export function initWalkout() {
   // to run this doesn't count against the video.
   let at = 0, still = 0, seen = performance.now(), live = 0;
   const watchdog = setInterval(() => {
-    const now = performance.now(), dt = Math.min(500, now - seen);
-    seen = now;
+    const t = performance.now(), dt = Math.min(500, t - seen);
+    seen = t;
     if (document.hidden) return;
     if (state === 'live') { live += dt; if (live > 12000) finish(true); return; } // the 3D stopped mid-walk
     if (state !== 'playing') return;
@@ -111,7 +123,14 @@ export function initWalkout() {
     film = url;
     video.preload = 'auto';
     video.src = url;
-    video.play().catch(() => fail(url));
+    // Start with something in hand: a film that begins on its first few frames runs dry and stutters. The first
+    // frame is already up as the still behind it. Phones that load nothing until asked are asked at once.
+    const t0 = performance.now();
+    const go = () => { clearInterval(wait); if (state === 'playing' && url === film) video.play().catch(() => fail(url)); };
+    const wait = setInterval(() => {
+      const t = performance.now() - t0, b = video.buffered, got = b.length ? b.end(b.length - 1) : 0;
+      if (video.readyState === 4 || got > 2 || t > 1600 || (t > 500 && video.readyState === 0)) go();
+    }, 40);
   }
   // a light film that won't start after all: the plain one. If that won't either, straight in to the site
   function fail(url) {
@@ -122,6 +141,7 @@ export function initWalkout() {
   skip.addEventListener('click', leave);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'done') leave(); });
   video.addEventListener('timeupdate', () => {
+    if (video.currentTime > 0.25) rolled();
     if (state !== 'playing') return;
     if (video.currentTime >= LIVE_FROM && video.currentTime < 8 && html.classList.contains('gl-ready') && !html.classList.contains('lite')) return handOver();
     if (video.currentTime >= RESUME_AT && !layer.dataset.resumed) { layer.dataset.resumed = '1'; emit('resume'); }
