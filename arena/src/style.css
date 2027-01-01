@@ -64,7 +64,7 @@ a { color: inherit; }
 }
 html.gl-ready #gl { opacity: 1; }
 .poster {
-  position: fixed; inset: 0; z-index: 0; display: none;
+  position: fixed; inset: 0; height: 100lvh; z-index: 0; display: none; /* the same box as #gl and the film, so all three line up */
   background: #000 url('./poster.webp') center / cover no-repeat;
 }
 @media (max-aspect-ratio: 9/10) { .poster { background-image: url('./poster-phone.webp'); } }
@@ -166,7 +166,7 @@ html.still-mode .try-3d:hover { text-decoration: underline; }
 .menu a .seam-line { opacity: 0.32; }
 .menu a[aria-current] .seam-line { opacity: 1; }
 /* the live one: its line runs through every colour of the site */
-.menu a.hot .seam-line, .btn.hot .seam-line { animation: seam-hue 4s linear infinite; opacity: 1; }
+.menu a.hot .seam-line, .btn.hot .seam-line { animation: seam-hue 4s steps(48) infinite; opacity: 1; } /* twelve small steps a second: this filter is redrawn by hand */
 @keyframes seam-hue { to { filter: drop-shadow(0 0 4px rgba(192, 75, 255, 0.95)) hue-rotate(360deg); } }
 .hot-edge { display: none; }
 
@@ -498,6 +498,8 @@ main { position: relative; z-index: 2; }
   .menu a.hot .seam-line, .btn.hot .seam-line { animation: none; }
 }
 
+.svc.off .arena-tab, .svc.off .tab-halo, .svc.off .tab-shine::before { animation-play-state: paused; }
+
 html.posterize main, html.posterize .nav, html.posterize .veil { display: none !important; }
 
 /* diagnostics */
@@ -507,7 +509,7 @@ html.diag-flat .giant .depth { text-shadow: none; }
 .wo-layer { display: none; }
 html.wo { overflow: hidden; }
 html.wo .wo-layer {
-  display: block; position: fixed; inset: 0; z-index: 100; background: #000;
+  display: block; position: fixed; inset: 0; height: 100lvh; z-index: 100;
   background: #000 url('./walkout/poster-pc.jpg') center / cover no-repeat;
   transition: opacity 0.9s ease;
 }
@@ -515,6 +517,7 @@ html.wo .wo-layer {
   html.wo .wo-layer { background-image: url('./walkout/poster-phone.jpg'); }
 }
 html.wo main, html.wo .nav, html.wo .veil { opacity: 0; }
+html.wo-hold main, html.wo-hold .nav { visibility: hidden; } /* nothing behind the film is drawn */
 .wo-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 html.wo-playing .wo-video { opacity: 1; }
 .wo-ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--pad) * 0.6) var(--pad) clamp(28px, 7vh, 72px); }
@@ -553,9 +556,7 @@ html.wo-playing .wo-brand { transition: opacity 0.35s; }
 @media (max-width: 520px) { .wo-go { font-size: clamp(15px, 4.6vw, 20px); letter-spacing: 0.1em; padding: 20px clamp(26px, 7vw, 40px); } }
 .wo-hint { margin: 0; display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
 .wo-hint svg { width: 16px; height: 16px; fill: currentColor; }
-/* hand-over: the site rises in behind the fading video */
-html.wo-live .wo-layer { background: none; }
-html.wo-live .wo-video { opacity: 0; transition: opacity 0.55s linear; }
+/* the site rises in behind the fading film */
 html.wo-out .wo-layer { opacity: 0; pointer-events: none; }
 html.wo-in main, html.wo-in .nav, html.wo-in .veil { animation: wo-fade 1.1s ease both; }
 html.wo-in .giant, html.wo-in .hero-copy { animation: wo-rise 1.2s cubic-bezier(0.2, 0.9, 0.2, 1) both; }

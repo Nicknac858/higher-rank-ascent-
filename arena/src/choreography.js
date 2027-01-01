@@ -54,7 +54,10 @@ function sampleKeys(keys, T) {
 
 const _look = new THREE.Vector3();
 
-export function placeCamera(camera, T, { mobile, time, pointer, motion }) {
+// The film and the still are one fixed shape, cropped to fill the window. match: 1 = framed exactly as they are,
+// 0 = the window's own framing.
+const SHAPE = { desktop: 16 / 9, mobile: 390 / 844 };
+export function placeCamera(camera, T, { mobile, time, pointer, motion, match = 0 }) {
   const k = sampleKeys(mobile ? KEYS.mobile : KEYS.desktop, T);
   const drift = motion ? 1 : 0;
   const th = THREE.MathUtils.degToRad(k.th + Math.sin(time * 0.06) * 1.6 * drift + pointer.x * 1.8 * drift);
@@ -66,7 +69,9 @@ export function placeCamera(camera, T, { mobile, time, pointer, motion }) {
   // frustum breaks the mirrored camera used for the floor reflection.
   camera.fov = k.fov;
   const vf = THREE.MathUtils.degToRad(k.fov);
-  const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const shape = mobile ? SHAPE.mobile : SHAPE.desktop;
+  const hf = 2 * Math.atan(Math.tan(vf / 2) * (camera.aspect + (shape - camera.aspect) * match));
+  camera.zoom = 1 + (Math.max(1, camera.aspect / shape) - 1) * match;
   camera.rotateY(-k.ox * hf);
   camera.rotateX(-k.oy * vf);
   camera.updateProjectionMatrix();
