@@ -11,9 +11,9 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*", "/assets/*.mp4"]
   },
-  // Mail from the contact form: put this line back once Email Service is set up (README, "Going live", step 1).
-  // Until then the form says it could not send and hands the visitor their message to email.
-  // "send_email": [{ "name": "EMAIL", "destination_address": "N.Young@HigherRankMedia.com" }],
+  // Mail from the contact form. Needs, in Cloudflare's Email Service: this address confirmed as a destination, and
+  // notify.higherrankmedia.com onboarded as a sending domain (README, "Going live", step 1).
+  "send_email": [{ "name": "EMAIL", "destination_address": "N.Young@HigherRankMedia.com" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "workers_dev": false,
   "preview_urls": false,
